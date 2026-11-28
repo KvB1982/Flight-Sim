@@ -7,11 +7,11 @@ import { teileVon, dateiVon } from './sprache.js';
 // Zahlen zum Einstellen
 const STIMME_LAUT = { jule: 1.0, info: 1.5, pilot: 1.4, ansage: 0.9 };   // Lautstärke je Stimme (der Funk verliert im Filter Kraft, deshalb mehr)
 const LUECKE = 0.07;              // Pause in Sekunden zwischen zwei Stücken eines Funkspruchs
-const FUNK_TIEF = 420, FUNK_HOCH = 2700;   // Funkgerät: alles unter und über diesen Tonhöhen (Hertz) wird abgeschnitten
-const FUNK_KRATZEN = 2.2;         // wie stark die Stimme im Funk verzerrt (1 = gar nicht)
+const FUNK_TIEF = 550, FUNK_HOCH = 2400;   // Funkgerät: alles unter und über diesen Tonhöhen (Hertz) wird abgeschnitten
+const FUNK_KRATZEN = 3.6;         // wie stark die Stimme im Funk verzerrt (1 = gar nicht)
 const amFunk = wer => wer === 'info' || wer === 'pilot';   // diese Stimmen kommen aus dem Funkgerät
-const FUNK_RAUSCHEN = 0.03;       // Rauschen, solange der Flugleiter spricht
-const FUNK_KLICK = 0.13;          // kurzes lautes Rauschen, wenn der Funk auf- und zugeht
+const FUNK_RAUSCHEN = 0.055;       // Rauschen, solange jemand funkt
+const FUNK_KLICK = 0.17;          // kurzes lautes Rauschen, wenn der Funk auf- und zugeht
 
 export class Klang {
   constructor() { this.ctx = null; this.stumm = false; this.puffer = new Map(); this.schlange = []; this.spricht = null; this.sprechNr = 0; this.quellen = []; }
@@ -61,8 +61,8 @@ export class Klang {
   // Das Funkgerät: Die Stimme des Flugleiters klingt dünn und kratzig, dazu rauscht es leise, solange er spricht.
   funkBauen() {
     const c = this.ctx, ein = c.createGain(), hp = c.createBiquadFilter(), tp = c.createBiquadFilter(), nase = c.createBiquadFilter(), kratz = c.createWaveShaper(), aus = c.createGain();
-    hp.type = 'highpass'; hp.frequency.value = FUNK_TIEF; hp.Q.value = 0.9; tp.type = 'lowpass'; tp.frequency.value = FUNK_HOCH; tp.Q.value = 0.9;
-    nase.type = 'peaking'; nase.frequency.value = 1500; nase.Q.value = 1; nase.gain.value = 6;
+    hp.type = 'highpass'; hp.frequency.value = FUNK_TIEF; hp.Q.value = 1.3; tp.type = 'lowpass'; tp.frequency.value = FUNK_HOCH; tp.Q.value = 1.3;
+    nase.type = 'peaking'; nase.frequency.value = 1500; nase.Q.value = 1; nase.gain.value = 9;
     const kurve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; kurve[i] = Math.tanh(FUNK_KRATZEN * x) / Math.tanh(FUNK_KRATZEN); }
     kratz.curve = kurve; aus.gain.value = 0.8;
     ein.connect(hp); hp.connect(nase); nase.connect(kratz); kratz.connect(tp); tp.connect(aus); aus.connect(c.destination);

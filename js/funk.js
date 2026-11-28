@@ -9,7 +9,7 @@ import { FT, GRAD } from './flugzeuge.js';
 import { NM, NN } from './region.js';
 import { grad3 } from './navigation.js';
 
-export const RUF = 'D-ELRC', RUF_LAUT = 'Delta Echo Lima Romeo Charlie';
+export const RUF = 'D-ELRC', RUF_LAUT = 'Delta, Ecko, Lima, Romeo, Tscharli';   // so geschrieben, damit die Stimme es deutsch ausspricht und nicht englisch
 // So spricht die Stimme einen Spruch: Kennzeichen buchstabiert, Bahn-Zahlen einzeln („zwo fünf“)
 const ZIFFER = ['null', 'eins', 'zwo', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
 export const laut = text => text.replaceAll(RUF, RUF_LAUT).replace(/Piste (\d)(\d)/g, (m, a, b) => `Piste ${ZIFFER[a]} ${ZIFFER[b]}`).replace(/QNH (\d)(\d)(\d)(\d)/g, (m, a, b, c, d) => `Q N H ${ZIFFER[a]} ${ZIFFER[b]} ${ZIFFER[c]} ${ZIFFER[d]}`);
