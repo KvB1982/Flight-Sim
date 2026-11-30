@@ -178,7 +178,9 @@ function tabelle() {
     let fl = 3000; for (const f of FLUESSE) { if (fl < 1) break; const d = abstandLinie(f, x, z, 3200) - f.breit; if (d < fl) fl = d; } F[k] = fl;
     for (const o of ORTE) { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx) > o.r || Math.abs(dz) > o.r) continue; if (Math.hypot(dx, dz) < o.r * (0.75 + 0.25 * Math.sin(Math.atan2(dz, dx) * 5 + o.x))) { O[k] = o.gross; break; } }
   }
-  return TAB = { nx, nz, H, B, F, O };
+  TAB = { nx, nz, H, B, F, O };
+  dorfPlan();
+  return TAB;
 }
 function lies(feld, x, z) {
   const T = TAB, u = clamp((x - GRENZE.x0) / ZELLE, 0, T.nx - 1.001), v = clamp((z - GRENZE.z0) / ZELLE, 0, T.nz - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * T.nx + i;
@@ -201,20 +203,93 @@ export function bodenHoehe(x, z) {
   }
   return h;
 }
-// Was liegt hier? 'see', 'fluss', 'ort', 'wald', 'feld', 'alm', 'fels', 'schnee' – für die Farben in 3D und auf der Karte
-export function bodenArt(x, z, h = bodenHoehe(x, z)) {
+// ---------------------------------------------------------------- Dörfer und Landstraßen
+// Im Alpenvorland liegt alle zwei bis drei Kilometer ein Dorf oder ein Weiler. Die echten Dörfer sind nicht eingetragen
+// (das wären Tausende): Das Spiel verteilt sie selbst, immer an dieselben Stellen (fester „Zufall“ aus dem Ort).
+// Ein Dorf: x, z, r (Halbmesser in Metern), nr (für den Zufall beim Bauen der Häuser), weiler (true = nur ein paar Höfe).
+// Landstraßen verbinden jedes Dorf mit seinen zwei nächsten Nachbarn (Dorf oder Stadt): [ax, az, mx, mz, bx, bz] mit Knick in der Mitte.
+export const DORF_RASTER = 2400;
+const DOERFER_LISTE = [], STRASSEN_LISTE = [];
+const wirr2 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+// Liegt hier ein Flugplatz oder seine Anflug-Schneise? Dort wächst kein Wald und steht kein Haus.
+export function amPlatz(x, z, mehr = 0) {
+  for (const P of PLAETZE) {
+    const dx = x - P.mx, dz = z - P.mz; if (dx * dx + dz * dz > (P.lang + 5600) ** 2) continue;
+    if (dx * dx + dz * dz < (P.flach * 0.55 + mehr) ** 2) return true;
+    const [lx, lz] = platzLokal(P, x, z); if (Math.abs(lx) < 320 + mehr && lz > -5000 && lz < P.lang + 5000) return true;
+  }
+  return false;
+}
+function dorfPlan() {
+  const T = TAB;
+  for (let j = 0; ; j++) {
+    const zc = GRENZE.z0 + j * DORF_RASTER; if (zc > GRENZE.z1) break;
+    for (let i = 0; ; i++) {
+      const xc = GRENZE.x0 + i * DORF_RASTER; if (xc > GRENZE.x1) break;
+      const a = wirr2(i, j), b = wirr2(i + 31, j - 17), c = wirr2(i - 7, j + 53), d = wirr2(i + 91, j + 13);
+      if (c > 0.8) continue;
+      const x = xc + (0.15 + 0.7 * a) * DORF_RASTER, z = zc + (0.15 + 0.7 * b) * DORF_RASTER, weiler = d < 0.3, r = weiler ? 170 : 280 + 260 * wirr2(i * 3, j * 5);
+      const meer = lies(T.H, x, z), berg = lies(T.B, x, z);
+      if (meer > 1250 || berg > 0.55 || lies(T.F, x, z) < 120 + r * 0.4) continue;                 // nicht auf Berghänge, nicht in den Fluss
+      let frei = true;
+      for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (seeBei(x + u * r * 1.3, z + v * r * 1.3)) frei = false;
+      for (const o of ORTE) if (Math.hypot(x - o.x, z - o.z) < o.r + r + 500) frei = false;
+      if (!frei || amPlatz(x, z, r + 250)) continue;
+      DOERFER_LISTE.push({ x, z, r, weiler, nr: DOERFER_LISTE.length });
+    }
+  }
+  // in die Tabelle eintragen: 4 = Dorf
+  for (const D of DOERFER_LISTE) {
+    const i0 = Math.floor((D.x - D.r - GRENZE.x0) / ZELLE), i1 = Math.ceil((D.x + D.r - GRENZE.x0) / ZELLE), j0 = Math.floor((D.z - D.r - GRENZE.z0) / ZELLE), j1 = Math.ceil((D.z + D.r - GRENZE.z0) / ZELLE);
+    for (let j = Math.max(0, j0); j <= Math.min(T.nz - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(T.nx - 1, i1); i++) {
+      const x = GRENZE.x0 + i * ZELLE, z = GRENZE.z0 + j * ZELLE; if (!T.O[j * T.nx + i] && Math.hypot(x - D.x, z - D.z) < D.r * 0.85) T.O[j * T.nx + i] = 4;
+    }
+  }
+  // Landstraßen: jedes Dorf zu seinen zwei nächsten Nachbarn, nicht über einen See
+  const alle = [...DOERFER_LISTE, ...ORTE], schon = new Set();
+  alle.forEach((A, ia) => {
+    if (ia >= DOERFER_LISTE.length) return;
+    const nah = alle.map((B, ib) => [Math.hypot(A.x - B.x, A.z - B.z), ib]).filter(([d, ib]) => ib !== ia && d < 6500).sort((p, q) => p[0] - q[0]).slice(0, 2);
+    for (const [d, ib] of nah) {
+      const key = Math.min(ia, ib) + ':' + Math.max(ia, ib); if (schon.has(key)) continue; schon.add(key);
+      const B = alle[ib], knick = (wirr2(ia, ib) - 0.5) * 0.25 * d, mx = (A.x + B.x) / 2 + (B.z - A.z) / d * knick, mz = (A.z + B.z) / 2 - (B.x - A.x) / d * knick;
+      let ueberSee = false; for (let t = 0.1; t < 1; t += 0.1) { const u = 1 - t, x = u * u * A.x + 2 * u * t * mx + t * t * B.x, z = u * u * A.z + 2 * u * t * mz + t * t * B.z; if (seeBei(x, z)) ueberSee = true; }
+      if (!ueberSee) STRASSEN_LISTE.push([A.x, A.z, mx, mz, B.x, B.z]);
+    }
+  });
+}
+export const doerfer = () => (tabelle(), DOERFER_LISTE);
+export const landstrassen = () => (tabelle(), STRASSEN_LISTE);
+
+// Wald oder Feld im Flachland: ein Muster aus Wellen (genau dieselbe Rechnung steht im Malprogramm in gelaende3d.js,
+// damit der Waldrand im Bild scharf ist und die Bäume genau dort stehen, wo das Bild Wald zeigt)
+export const waldFleck = (x, z) => Math.sin(x * 0.0011 + 1) * Math.cos(z * 0.0009 - 2) + 0.7 * Math.sin(x * 0.0037 + z * 0.0023) + 0.4 * Math.sin(z * 0.0071 - x * 0.0043) + 0.07 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.019);
+export const WALD_AB = 0.42;
+
+// Was liegt hier genau? Für das Bild des Bodens:
+// 'see', 'fluss', 'ort' (Stadt), 'dorf', 'schnee', 'fels', 'alm', 'bergwald', 'bergwiese',
+// 'land' (Flachland: Wald oder Felder je nach waldFleck), 'frei' (Felder, aber nie Wald: Flugplätze und Anflug-Schneisen)
+export function bodenFlaeche(x, z, h = bodenHoehe(x, z)) {
   if (seeBei(x, z)) return 'see';
   tabelle();
   const meer = h + NN, berg = lies(TAB.B, x, z);
   if (lies(TAB.F, x, z) < 0) return 'fluss';
-  const u = clamp(Math.round((x - GRENZE.x0) / ZELLE), 0, TAB.nx - 1), v = clamp(Math.round((z - GRENZE.z0) / ZELLE), 0, TAB.nz - 1);
-  if (TAB.O[v * TAB.nx + u]) return 'ort';
+  const u = clamp(Math.round((x - GRENZE.x0) / ZELLE), 0, TAB.nx - 1), v = clamp(Math.round((z - GRENZE.z0) / ZELLE), 0, TAB.nz - 1), o = TAB.O[v * TAB.nx + u];
+  if (o) return o === 4 ? 'dorf' : 'ort';
   if (meer > 2450) return 'schnee';
   if (meer > 1900) return 'fels';
   if (meer > 1550) return 'alm';
-  if (berg > 0.35) return meer > 1000 || buckel(x * 0.7, z * 0.7) > -0.25 ? 'wald' : 'feld';
-  const fleck = Math.sin(x * 0.0011 + 1) * Math.cos(z * 0.0009 - 2) + 0.7 * Math.sin(x * 0.0037 + z * 0.0023) + 0.4 * Math.sin(z * 0.0071 - x * 0.0043);
-  return fleck > 0.42 ? 'wald' : 'feld';
+  if (amPlatz(x, z)) return 'frei';
+  if (berg > 0.35) return meer > 1000 || buckel(x * 0.7, z * 0.7) > -0.25 ? 'bergwald' : 'bergwiese';
+  return 'land';
+}
+// Was liegt hier? 'see', 'fluss', 'ort', 'dorf', 'wald', 'feld', 'alm', 'fels', 'schnee' – für die Farben in 3D, auf der Karte und für die Bäume
+export function bodenArt(x, z, h = bodenHoehe(x, z)) {
+  return artVon(bodenFlaeche(x, z, h), x, z);
+}
+export function artVon(a, x, z) {
+  if (a === 'land') return waldFleck(x, z) > WALD_AB ? 'wald' : 'feld';
+  return a === 'bergwald' ? 'wald' : a === 'bergwiese' || a === 'frei' ? 'feld' : a;
 }
 // Wie nah ist der nächste Fluss? (Meter, höchstens 3000; kleiner als 0 = im Fluss)
 export const flussNah = (x, z) => (tabelle(), lies(TAB.F, x, z));
