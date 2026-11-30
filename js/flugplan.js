@@ -6,22 +6,19 @@
 //    wie schnell, wie viel Sprit schon weg ist. So ein Blatt füllen Piloten vor jedem Überlandflug aus.
 //
 // Die Zeiten und der Sprit stimmen mit dem Flugplaner überein (rechne in navigation.js). Neu ist hier nur, dass der Flug
-// in Steigflug, Reiseflug, Sinkflug und Platzrunde aufgeteilt wird.
+// in Steigflug, Reiseflug, Sinkflug und die Stücke des Anflugs (anflug.js: Einflug, Gegenanflug, Queranflug, Endanflug) aufgeteilt wird.
 import { FT, GRAD } from './flugzeuge.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, platzVon, platzWelt, bahnBeiWind, bahnKurs, bodenHoehe, NN, NM } from './region.js';
 import { rechne, kursVon, wickel, grad3, FEUER, REISE } from './navigation.js';
+import { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, reiseGas, IST_ANFLUG } from './anflug.js';
+export { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, IST_ANFLUG };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const auf100 = ft => Math.ceil(ft / 100 - 1e-9) * 100;
-export const fussMeer = y => (y + NN) / FT;                  // Höhe im Spiel (Meter ab Lerchenfeld) → Fuß über dem Meer
 
 // ---------------------------------------------------------------- Zahlen zum Einstellen
-export const RUNDE_HOCH = 1000;      // die Platzrunde liegt so viele Fuß über dem Platz
-export const RUNDE_AB = 1500;        // der Gegenanflug liegt so viele Meter neben der Bahn
-export const RUNDE_VOR = 2000;       // so weit vor dem Bahnanfang dreht man in den Endanflug (Meter)
-export const RUNDE_NACH = 1000;      // so weit hinter dem Bahnende dreht man nach dem Start ab (Meter)
+// (die Maße der Platzrunde stehen in anflug.js)
 export const SINKEN = 500;           // geplanter Sinkflug: Fuß je Minute
-export const EBEN_VOR = 3;           // so viele Meilen vor dem Zielplatz will man schon auf der Höhe der Platzrunde sein
 export const STARTLAUF = 330;        // so viele Meter braucht die Lerche ungefähr bis zum Abheben (nachgemessen in tools/flugtest.mjs)
 // Funk-Frequenzen der Flugleiter. Im Spiel muss man sie nicht einstellen – sie stehen nur auf dem Blatt wie bei einem echten.
 // Alle Zahlen sind ausgedacht (nicht die echten Frequenzen der Plätze).
@@ -31,10 +28,6 @@ const HIMMEL = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
 export const himmel = kurs => HIMMEL[Math.round(((kurs / GRAD) % 360 + 360) % 360 / 45) % 8];
 
 // ---------------------------------------------------------------- Das Flugplatz-Blatt
-// Ort von der Landebahn aus (laengs = Meter hinter dem Bahnanfang in Landerichtung, quer = Meter rechts der Mitte) → Ort in der Welt.
-// ende 0 = erste Bahn (Richtung P.kurs), 1 = die Gegenrichtung. Das ist die Umkehrung von bahnLage in region.js.
-export const bahnOrt = (P, ende, laengs, quer) => ende ? platzWelt(P, quer, P.lang - laengs) : platzWelt(P, -quer, laengs);
-
 // Die Platzrunde für eine Landerichtung: ein Rechteck links herum. Gibt die Ecken zurück (in der Welt) und die Kurse der vier Seiten.
 export function rundeVon(P, ende) {
   const k = bahnKurs(P, ende), L = P.lang;
@@ -119,20 +112,21 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
   // Alle Stellen, an denen sich etwas ändert, der Reihe nach
   const stellen = [{ s: 0, art: 'start', name: S.name }];
   if (hoch > hS + 1) stellen.push({ s: sToc, art: 'toc', name: 'Reisehöhe erreicht' });
-  for (let i = 1; i < B.length; i++) stellen.push({ s: anfang[i], art: 'punkt', name: B[i].von.name, punkt: B[i].von });
-  if (hoch > hUnten + 1) { stellen.push({ s: sTod, art: 'tod', name: 'Sinkflug beginnen' }); stellen.push({ s: eben, art: 'eben', name: 'Höhe der Platzrunde' }); }
-  stellen.push({ s: D, art: 'ziel', name: Z.name });
-  const rang = { start: 0, toc: 1, punkt: 2, tod: 3, eben: 4, ziel: 5 };
+  // Wegpunkte im letzten Stück vor dem Ziel fliegt man nicht mehr an – dort beginnt schon der Anflug
+  for (let i = 1; i < B.length; i++) if (anfang[i] < eben - 1e-6) stellen.push({ s: anfang[i], art: 'punkt', name: B[i].von.name, punkt: B[i].von });
+  if (hoch > hUnten + 1) stellen.push({ s: sTod, art: 'tod', name: 'Sinkflug beginnen' });
+  stellen.push({ s: eben, art: 'eben', name: hoch > hUnten + 1 ? 'Höhe der Platzrunde' : 'Anflug beginnen' });
+  const rang = { start: 0, toc: 1, punkt: 2, tod: 3, eben: 4 };
   stellen.sort((a, b) => a.s - b.s || rang[a.art] - rang[b.art]);
   const ortBei = s => { let i = B.findIndex((b, n) => s <= anfang[n + 1] + 1e-9); if (i < 0) i = B.length - 1; const b = B[i], u = b.strecke ? clamp((s - anfang[i]) / b.strecke, 0, 1) : 0; return { i, x: b.von.x + (b.nach.x - b.von.x) * u, z: b.von.z + (b.nach.z - b.von.z) * u }; };
   const feuerBei = (x, z) => { let best = null; for (const F of FEUER) { const nm = Math.hypot(F.x - x, F.z - z) / NM; if (!best || nm < best.nm) best = { id: F.id, name: F.kurz, nm, kurs: kursVon(x, z, F.x, F.z) }; } return best; };
-  const NAME = { steig: 'Steigflug', reise: 'Reiseflug', sink: 'Sinkflug', eben: 'Geradeaus zur Platzrunde', runde: 'Platzrunde und Landung' };
+  const NAME = { steig: 'Steigflug', reise: 'Reiseflug', sink: 'Sinkflug' };
   // Die Stücke zwischen den Stellen
   const stuecke = []; let t = 0, liter = REISE.rollen, h = hS;
   for (let n = 1; n < stellen.length; n++) {
     const a = stellen[n - 1], e = stellen[n], lang = e.s - a.s; if (lang < 1e-6) continue;
     const mitte = (a.s + e.s) / 2, i = ortBei(mitte).i, b = B[i];
-    const art = mitte < sToc ? 'steig' : mitte > sTod && mitte < eben && hoch > hUnten + 1 ? 'sink' : mitte >= eben && hoch > hUnten + 1 ? 'eben' : 'reise';
+    const art = mitte < sToc ? 'steig' : mitte > sTod && hoch > hUnten + 1 ? 'sink' : 'reise';
     const grund = b.grund * (art === 'steig' ? k : 1), min = lang / grund * 60, je = art === 'steig' ? REISE.steigVerbrauch : REISE.verbrauch;
     const h1 = art === 'steig' ? Math.min(hoch, h + min * REISE.steigen) : art === 'sink' ? Math.max(hUnten, h - min * SINKEN) : h;
     const A = ortBei(a.s), E = ortBei(e.s);
@@ -141,29 +135,41 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
       x0: A.x, z0: A.z, x1: E.x, z1: E.z, sicher: auf100(b.hoch + 1000), gelaende: b.hoch });
     t += min; liter += min / 60 * je; h = h1;
   }
-  // Zum Schluss die Platzrunde am Ziel: fünf Minuten mit wenig Gas, von der Höhe der Platzrunde bis auf die Bahn
-  const bz = bahnBeiWind(Z, wind.aus * GRAD, wind.kn), kz = bahnKurs(Z, bz), lz = REISE.anflug / 60 * REISE.anflugVerbrauch;
-  stuecke.push({ art: 'runde', name: NAME.runde, bein: B.length - 1, von: Z.name, nach: `Piste ${Z.bahnen[bz]}`, nachPunkt: Z.name, s0: D, s1: D, lang: 0, t0: t, t1: t + REISE.anflug, min: REISE.anflug, h0: h, h1: hZ, kurs: kz, steuer: kz, vor: 0, grund: 0,
-    ias: 65, steig: -(h - hZ) / REISE.anflug, liter0: liter, liter1: liter + lz, je: REISE.anflugVerbrauch, x0: Z.mx, z0: Z.mz, x1: Z.mx, z1: Z.mz, sicher: hRunde, gelaende: hZ });
-  t += REISE.anflug; liter += lz;
+  // Zum Schluss der Anflug Stück für Stück (gerechnet in anflug.js, derselbe wie im Flugplaner): in die Platzrunde und bis auf die Bahn
+  const AN = R.anflug, bz = AN.ende; let s = eben;
+  AN.teile.forEach((q, n) => {
+    const je = reiseGas(q.art) ? REISE.verbrauch : REISE.anflugVerbrauch, h0 = n ? q.h0 : h;
+    stuecke.push({ art: q.art, name: q.name, tun: q.tun, klappen: q.klappen, ecke: q.ecke, bein: B.length - 1, von: n ? q.ecke : stellen[stellen.length - 1].name, nach: AN.teile[n + 1] ? AN.teile[n + 1].ecke : 'Aufsetzpunkt', nachPunkt: Z.name,
+      s0: s, s1: s + q.nm, lang: q.nm, t0: t, t1: t + q.min, min: q.min, h0, h1: q.h1, kurs: q.kurs, steuer: q.steuer, vor: q.vor, grund: q.grund, ias: q.ias, steig: q.min ? (q.h1 - h0) / q.min : 0,
+      liter0: liter, liter1: liter + q.min / 60 * je, je, x0: q.a[0], z0: q.a[1], x1: q.b[0], z1: q.b[1], sicher: null, gelaende: hZ });
+    s += q.nm; t += q.min; liter += q.min / 60 * je; h = q.h1;
+  });
+  const weit = s;
   // Die Zeilen des Plans: jede Stelle mit Zeit, Höhe und Sprit – und was von dort an zu tun ist
   const tank = Number.isFinite(plan.sprit) ? plan.sprit : null;
-  const WAS = { start: 'Start', toc: 'Reisehöhe erreicht', punkt: 'Wegpunkt', tod: 'Sinkflug beginnen', eben: 'Höhe der Platzrunde', ziel: 'Über dem Zielplatz', landung: 'Landung' };
+  const WAS = { start: 'Start', toc: 'Reisehöhe erreicht', punkt: 'Wegpunkt', tod: 'Sinkflug beginnen', eben: hoch > hUnten + 1 ? 'Höhe der Platzrunde' : 'Anflug beginnen', landung: 'Landung' };
   const zeilen = stellen.map(st => {
-    const davor = [...stuecke].reverse().find(x => x.art !== 'runde' && x.s1 <= st.s + 1e-6), danach = stuecke.find(x => x.s0 >= st.s - 1e-6 && (x.lang > 0 || st.art === 'ziel'));
+    const davor = [...stuecke].reverse().find(x => x.s1 <= st.s + 1e-6), danach = stuecke.find(x => x.s0 >= st.s - 1e-6 && x.lang > 0);
     const zeit = davor ? davor.t1 : 0, verbraucht = davor ? davor.liter1 : REISE.rollen, o = ortBei(st.s);
-    return { art: st.art, was: WAS[st.art], name: st.name, s: st.s, rest: D - st.s, zeit, hoehe: davor ? davor.h1 : hS, verbraucht, tank: tank === null ? null : tank - verbraucht, x: o.x, z: o.z, feuer: feuerBei(o.x, o.z), danach: danach || null };
+    return { art: st.art, was: WAS[st.art], name: st.name, s: st.s, rest: weit - st.s, zeit, hoehe: davor ? davor.h1 : hS, verbraucht, tank: tank === null ? null : tank - verbraucht, x: o.x, z: o.z, feuer: feuerBei(o.x, o.z), danach: danach || null };
   });
-  zeilen.push({ art: 'landung', was: WAS.landung, name: `${Z.name}, Piste ${Z.bahnen[bz]}`, s: D, rest: 0, zeit: t, hoehe: hZ, verbraucht: liter, tank: tank === null ? null : tank - liter, x: Z.mx, z: Z.mz, feuer: feuerBei(Z.mx, Z.mz), danach: null });
+  // Die Ecken des Anflugs: an jeder beginnt ein neues Stück mit eigenem Kurs, Tempo, Klappen
+  for (const q of stuecke) if (IST_ANFLUG(q.art) && q.ecke) zeilen.push({ art: 'anflug', teil: q.art, was: q.ecke, name: q.ecke, s: q.s0, rest: weit - q.s0, zeit: q.t0, hoehe: q.h0, verbraucht: q.liter0,
+    tank: tank === null ? null : tank - q.liter0, x: q.x0, z: q.z0, feuer: feuerBei(q.x0, q.z0), danach: q });
+  const [lx, lz] = stuecke[stuecke.length - 1] ? [stuecke[stuecke.length - 1].x1, stuecke[stuecke.length - 1].z1] : [Z.mx, Z.mz];
+  zeilen.push({ art: 'landung', was: WAS.landung, name: `${Z.name}, Piste ${Z.bahnen[bz]}`, s: weit, rest: 0, zeit: t, hoehe: hZ, verbraucht: liter, tank: tank === null ? null : tank - liter, x: lx, z: lz, feuer: feuerBei(lx, lz), danach: null });
   // Wann wird gefunkt? (so wie das Spiel die Funksprüche auslöst)
   const funk = [{ zeit: 0, text: `Vor dem Start: ${S.name} Info rufen (${FREQUENZ[S.id]}), Piste und QNH zurücklesen.` }];
-  const minBei = s => { const x = stuecke.find(q => q.lang > 0 && s <= q.s1 + 1e-9) || stuecke[stuecke.length - 2]; return x.t0 + (clamp(s, x.s0, x.s1) - x.s0) / (x.lang || 1) * x.min; };
-  if (D > 5) funk.push({ zeit: minBei(Math.min(D, 4000 / NM)), text: 'Platzrunde verlassen: Abflug melden.' });
-  funk.push({ zeit: minBei(Math.max(0, D - 16000 / NM)), text: `Etwa 8 Meilen vor dem Ziel: ${Z.name} Info rufen (${FREQUENZ[Z.id]}), Ort und Höhe sagen, Piste zurücklesen.` });
-  funk.push({ zeit: t - 1.5, text: 'Im Endanflug melden.' }, { zeit: t, text: 'Nach der Landung melden und zum Vorfeld rollen.' });
+  // minBei: Minute an einer Stelle der Linie (Meilen ab dem Start). Hinter dem Beginn des Anflugs gilt der Anfang des Anflugs.
+  const minBei = s => { const x = stuecke.find(q => q.lang > 0 && s <= q.s1 + 1e-9) || stuecke[0]; return x.t0 + (clamp(s, x.s0, x.s1) - x.s0) / (x.lang || 1) * x.min; };
+  const endAn = stuecke.find(q => q.art === 'end');
+  if (D > 5) funk.push({ zeit: minBei(Math.min(eben, 4000 / NM)), text: 'Platzrunde verlassen: Abflug melden.' });
+  funk.push({ zeit: minBei(Math.min(eben, Math.max(0, D - 16000 / NM))), text: `Etwa 8 Meilen vor dem Ziel: ${Z.name} Info rufen (${FREQUENZ[Z.id]}), Ort und Höhe sagen, Piste zurücklesen.` });
+  funk.push({ zeit: endAn ? endAn.t0 : t - 1.5, text: 'Im Endanflug melden.' }, { zeit: t, text: 'Nach der Landung melden und zum Vorfeld rollen.' });
   const hinweise = [...R.hinweise];
   if (gekuerzt) hinweise.push({ art: 'warn', text: `Die Strecke ist zu kurz für ${plan.hoehe} ft: Mehr als ${Math.floor(hoch / 100) * 100} ft schaffst du nicht, bevor du wieder sinken musst. Plane tiefer.` });
-  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit: D, hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
+  zeilen.sort((a, b) => a.zeit - b.zeit);
+  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
     tas: R.tas, tank, reserve: REISE.reserve / 60 * REISE.verbrauch, noetig: R.noetig, hinweise, wind };
 }
 
@@ -174,11 +180,11 @@ export function planBei(F, minute) {
   const x = q.x0 + (q.x1 - q.x0) * u, z = q.z0 + (q.z1 - q.z0) * u, s = q.s0 + q.lang * u;
   // Die nächste Stelle im Plan und der nächste Wegpunkt
   const naechste = F.zeilen.find(Z => Z.zeit > t + 1e-6) || F.zeilen[F.zeilen.length - 1];
-  const punkt = F.zeilen.find(Z => Z.zeit > t + 1e-6 && (Z.art === 'punkt' || Z.art === 'ziel')) || F.zeilen[F.zeilen.length - 1];
+  const punkt = F.zeilen.find(Z => Z.zeit > t + 1e-6 && (Z.art === 'punkt' || Z.art === 'landung')) || F.zeilen[F.zeilen.length - 1];
   const boden = Math.max(...[[0, 0], [1000, 0], [-1000, 0], [0, 1000], [0, -1000]].map(([a, b]) => bodenHoehe(x + a, z + b)));
-  return { zeit: t, stueck: q, art: q.art, name: q.name, x, z, s, rest: F.weit - s, restMin: F.zeit - t, hoehe: q.h0 + (q.h1 - q.h0) * u, steig: q.steig, kurs: q.kurs, steuer: q.steuer, vor: q.vor, grund: q.grund, ias: q.ias,
+  return { zeit: t, stueck: q, art: q.art, name: q.name, tun: q.tun || null, klappen: q.klappen || 0, x, z, s, rest: F.weit - s, restMin: F.zeit - t, hoehe: q.h0 + (q.h1 - q.h0) * u, steig: q.steig, kurs: q.kurs, steuer: q.steuer, vor: q.vor, grund: q.grund, ias: q.ias,
     verbraucht: q.liter0 + (q.liter1 - q.liter0) * u, tank: F.tank === null ? null : F.tank - (q.liter0 + (q.liter1 - q.liter0) * u), naechste, bisNaechste: naechste.zeit - t,
-    punkt, bisPunktMin: punkt.zeit - t, bisPunktNm: Math.max(0, punkt.s - s), gelaende: fussMeer(boden), sicher: q.sicher };
+    punkt, bisPunktMin: punkt.zeit - t, bisPunktNm: Math.max(0, punkt.s - s), gelaende: fussMeer(boden), sicher: q.sicher, anflug: IST_ANFLUG(q.art) };
 }
 // Minuten als „12:30“
 export const uhr = min => { const sek = Math.round(Math.max(0, min) * 60); return Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0'); };

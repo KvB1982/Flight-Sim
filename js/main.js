@@ -97,7 +97,7 @@ function los(lektion) {
     listeAuf = E.liste !== 'selbst' && window.innerHeight >= 500;                  // auf dem kleinen Handy-Bildschirm fängt die Liste zugeklappt an
     if (park) { f.sys.spritSoll = Math.ceil(reise.rechnung.noetig); ablauf.ueberland = true; }
   }
-  ansicht.neu(reise, f);
+  ansicht.neu(reise, f); ansicht.planUm(E.plankurz);
   eingabe.e.gas = s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; pause = false; imMenue = false; kam.mitte(true);
   $('menue').classList.add('zu'); $('meldungen').innerHTML = '';
@@ -215,6 +215,8 @@ eingabe.wenn = {
   pause() { if (unterlagen.an) { unterlagen.zu(); return; } if (imMenue || ergebnisAuf) return; pause = !pause; $('pause').classList.toggle('an', pause); },
   neu() { menue(); },
   karte() { ansicht.karteUm(); },
+  // F3: der kleine Flugplan im Überlandflug ein und aus (gemerkt für den nächsten Flug)
+  plankurz() { if (!reise || ergebnisAuf) return; E.plankurz = !E.plankurz; merke(); ansicht.planUm(E.plankurz); melde(E.plankurz ? 'Flugplan eingeblendet (F3 = wieder weg).' : 'Flugplan ausgeblendet.', 'info', 2); },
   raffer() { if (!reise || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
   // Autopilot: ein Teil an oder aus, Ziel verstellen (für den Teil, den man zuletzt angefasst hat), alles aus
   apHoehe() { apSchalte('hoehe'); }, apKurs() { apSchalte('kurs'); }, apTempo() { apSchalte('tempo'); },

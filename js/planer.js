@@ -108,7 +108,7 @@ export class Planer {
         + (Math.abs(b.vor) > 1.5 * GRAD ? ` · Linie ${grad3(b.kurs)}°, ${Math.round(Math.abs(b.vor) / GRAD)}° gegen den Wind vorhalten` : '') + ` · höchstes Gelände ${Math.round(b.hoch / 100) * 100} ft`;
       beine.appendChild(d);
     }
-    $('plSumme').textContent = !R.beine.length ? '' : `Zusammen ${R.weit.toFixed(0)} NM in etwa ${Math.round(R.zeit)} Minuten: ${Math.round(R.zeitBeine)} Minuten Strecke, dazu Steigflug und ${REISE.anflug} Minuten Anflug. `
+    $('plSumme').textContent = !R.beine.length ? '' : `Zusammen ${R.weit.toFixed(0)} NM in etwa ${Math.round(R.zeit)} Minuten: ${Math.round(R.zeitBeine)} Minuten Strecke, dazu Steigflug, und die letzten ${R.anflug ? R.anflug.abNm.toFixed(0) : 3} Meilen fliegst du den Anflug in die Platzrunde (${R.anflug ? Math.round(R.anflug.min) : 0} Minuten bis zur Landung). `
       + `Reise mit ${REISE.tempo} kn auf dem Fahrtmesser (in ${P.hoehe} ft sind das in Wahrheit ${Math.round(R.tas)} kn). `
       + `Sprit: ${Math.ceil(R.liter)} Liter, mit ${REISE.reserve} Minuten Reserve ${Math.ceil(R.noetig)} Liter. Mindesthöhe ${R.mindest} ft.`;
     const h = $('plHinweise'); h.innerHTML = '';

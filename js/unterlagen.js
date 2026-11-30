@@ -5,7 +5,7 @@
 import { Karte } from './karte.js';
 import { PLAETZE, platzVon, platzWelt, NM } from './region.js';
 import { grad3 } from './navigation.js';
-import { flugplan, planBei, platzBlatt, uhr, himmel, fussMeer, bahnOrt, STARTLAUF, RUNDE_HOCH } from './flugplan.js';
+import { flugplan, planBei, platzBlatt, uhr, himmel, fussMeer, bahnOrt, STARTLAUF, RUNDE_HOCH, IST_ANFLUG } from './flugplan.js';
 import { FT, GRAD } from './flugzeuge.js';
 
 const $ = id => document.getElementById(id);
@@ -13,7 +13,9 @@ const el = (tag, cls, text, eltern) => { const e = document.createElement(tag); 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rund = (v, auf = 100) => Math.round(v / auf) * auf;
 const ft = v => `${rund(v, 10)} ft`;
-const WAS_FARBE = { steig: '#5fd07a', reise: '#7fc4ff', sink: '#ffc43c', eben: '#ffc43c', runde: '#ff9a5a' };
+export const WAS_FARBE = { steig: '#5fd07a', reise: '#7fc4ff', sink: '#ffc43c', zufahrt: '#ffa04a', einflug: '#ff8a5a', querein: '#ff8a5a', gegen: '#ff7a6a', gegenSink: '#ff6a8a', quer: '#f06ab0', end: '#d878ff' };
+// Kurze Namen für das Höhenprofil (dort ist wenig Platz)
+const KURZ = { start: null, toc: 'oben', tod: 'sinken', eben: 'Anflug', landung: 'Landung', Einflugpunkt: 'Einflug', Querabflug: 'quer', Gegenanflug: 'Gegen', 'Querab Bahnanfang': 'querab', Queranflug: 'Quer', Endanflug: 'End' };
 // Die drei Ausschnitte der Flugplatzkarte: so viele Meter sind von der Platzmitte bis zum Bildrand (an der kürzeren Seite) zu sehen
 const AUSSCHNITTE = { platz: { name: 'Platz', halb: p => p.lang / 2 + 300 }, runde: { name: 'Platzrunde', halb: p => p.lang / 2 + 3300 }, umgebung: { name: 'Umgebung', halb: () => 12 * NM } };
 
@@ -69,14 +71,15 @@ export class Unterlagen {
       el('td', '', ft(Z.hoehe), tr);
       if (d) {
         const art = el('td', '', null, tr); el('i', 'punkt', null, art).style.background = WAS_FARBE[d.art]; el('span', '', d.name + (d.steig ? ` (${d.steig > 0 ? '+' : '−'}${rund(Math.abs(d.steig), 50)} ft/min)` : ''), art);
-        const boden = d.art === 'runde';
-        el('td', 'fett', boden ? `Piste ${F.bahnZiel}` : grad3(d.steuer) + '°' + (Math.abs(d.vor) > 1.5 * GRAD ? ` (${d.vor > 0 ? '+' : '−'}${Math.round(Math.abs(d.vor) / GRAD)}° Wind)` : ''), tr);
-        el('td', '', boden ? '–' : grad3(d.kurs) + '°', tr);
-        el('td', '', boden ? `${d.ias} kn im Anflug` : `${d.ias} kn (${Math.round(d.grund)} über Grund)`, tr);
-        el('td', '', boden ? '–' : `${d.lang.toFixed(1)} NM`, tr); el('td', '', uhr(d.min), tr);
+        // Im Anflug steht unter dem Namen, was zu tun ist (Gas, Klappen, Tempo)
+        if (d.tun) el('small', 'tun', (d.klappen ? `Klappen ${d.klappen}° · ` : '') + d.tun, art);
+        el('td', 'fett', grad3(d.steuer) + '°' + (Math.abs(d.vor) > 1.5 * GRAD ? ` (${d.vor > 0 ? '+' : '−'}${Math.round(Math.abs(d.vor) / GRAD)}° Wind)` : ''), tr);
+        el('td', '', grad3(d.kurs) + '°', tr);
+        el('td', '', `${d.ias} kn (${Math.round(d.grund)} über Grund)`, tr);
+        el('td', '', d.lang < 0.95 ? `${Math.round(d.lang * NM / 10) * 10} m` : `${d.lang.toFixed(1)} NM`, tr); el('td', '', uhr(d.min), tr);
       } else for (let i = 0; i < 6; i++) el('td', '', i ? '' : 'gelandet', tr);
       el('td', '', `${Z.verbraucht.toFixed(1)} l`, tr); el('td', Z.tank !== null && Z.tank < F.reserve ? 'rot' : '', Z.tank === null ? '–' : `${Math.round(Z.tank)} l`, tr);
-      el('td', '', d && d.art !== 'runde' ? `${d.sicher} ft` : '', tr);
+      el('td', '', d && d.sicher ? `${d.sicher} ft` : d ? `${rund(d.h1 - F.hZiel, 10)} ft über dem Platz` : '', tr);
       el('td', '', Z.feuer ? `${Z.feuer.id} ${grad3(Z.feuer.kurs)}° · ${Z.feuer.nm.toFixed(1)} NM` : '', tr);
     }
     const tank = F.tank === null ? 'Getankt wird beim Außencheck – dort steht, wie viel der Flug braucht.' : `Im Tank beim Start: ${Math.round(F.tank)} Liter.`;
@@ -84,7 +87,9 @@ export class Unterlagen {
       + `„Steuerkurs“ ist die Zahl, die du am Kurskreisel fliegst (der Wind ist schon eingerechnet). „Sichere Höhe“ = 1000 ft über dem höchsten Gelände auf dem Bein. „Funkfeuer“ = Kurs und Entfernung zum nächsten Sender an dieser Stelle – zum Nachprüfen.`;
     const fu = $('ulFunk'); fu.innerHTML = ''; for (const x of F.funk) { const li = el('li', '', null, fu); el('b', '', uhr(x.zeit) + ' ', li); el('span', '', x.text, li); }
     const h = $('ulHinweise'); h.innerHTML = ''; for (const x of F.hinweise) el('div', x.art, x.text, h);
-    this.karte.passe(P.punkte, 7000); this.maleJetzt();
+    // Der Weg des Anflugs für die Karte, dazu die Ecken (für den nahen Ausschnitt)
+    this.anflugWeg = F.stuecke.filter(q => IST_ANFLUG(q.art)).flatMap((q, i) => i ? [[q.x1, q.z1]] : [[q.x0, q.z0], [q.x1, q.z1]]); this.kartenNah = null;
+    this.maleJetzt();
   }
   // Ränder des Höhenprofils und die Umrechnung Zeit ↔ Bildpunkt
   profilMasse() { const c = $('ulProfil'), r = c.getBoundingClientRect(); return { W: Math.max(50, r.width), H: Math.max(50, r.height), l: 48, r: 12, o: 34, u: 24 }; }
@@ -93,19 +98,22 @@ export class Unterlagen {
   maleJetzt() {
     const F = this.F, J = planBei(F, this.minute); if (!J) return;
     this.maleProfil(J);
-    this.karte.male({ plan: this.plan.punkte, f: { p: [J.x, 0, J.z], kurs: J.art === 'runde' ? J.kurs : J.steuer } });
+    // Im Anflug zeigt die Karte nur den Zielplatz mit dem Weg in die Platzrunde, sonst den ganzen Plan
+    if (this.kartenNah !== J.anflug) { this.kartenNah = J.anflug; if (J.anflug) this.karte.passe([...this.anflugWeg.map(([x, z]) => ({ x, z }))], 600); else this.karte.passe(this.plan.punkte, 7000); }
+    this.karte.male({ plan: this.plan.punkte, anflug: this.anflugWeg, f: { p: [J.x, 0, J.z], kurs: J.steuer } });
     $('ulRegler').value = String(Math.round(this.minute / F.zeit * 1000));
     const k = $('ulJetzt'); k.innerHTML = '';
     const feld = (name, wert, cls) => { const d = el('div', cls || '', null, k); el('small', '', name, d); el('b', '', wert, d); };
     el('h3', '', `Minute ${uhr(J.zeit)} – ${J.name}`, k).style.borderColor = WAS_FARBE[J.art];
     feld('Höhe', ft(J.hoehe) + (J.steig ? ` ${J.steig > 0 ? '↗' : '↘'} ${rund(Math.abs(J.steig), 50)} ft/min` : ' halten'));
-    feld('Steuerkurs', J.art === 'runde' ? `Platzrunde Piste ${F.bahnZiel}` : grad3(J.steuer) + '°'); feld('Kurs über Grund', J.art === 'runde' ? '–' : grad3(J.kurs) + '°');
-    feld('Fahrtmesser', `${J.ias} kn`); feld('Über Grund', J.art === 'runde' ? '–' : `${Math.round(J.grund)} kn`);
+    feld('Steuerkurs', grad3(J.steuer) + '°'); feld('Kurs über Grund', grad3(J.kurs) + '°');
+    feld('Fahrtmesser', `${J.ias} kn` + (J.anflug ? `, Klappen ${J.klappen}°` : '')); feld('Über Grund', `${Math.round(J.grund)} kn`);
+    if (J.tun) feld('Was tun', J.tun, 'breit');
     feld('Nächster Punkt', `${J.punkt.name}: ${J.bisPunktNm.toFixed(1)} NM, ${uhr(J.bisPunktMin)} min`);
     feld('Als Nächstes', `${J.naechste.was} in ${uhr(J.bisNaechste)} min`);
     feld('Bis zur Landung', `${J.rest.toFixed(1)} NM, ${uhr(J.restMin)} min`);
     feld('Sprit', `${J.verbraucht.toFixed(1)} l weg` + (J.tank === null ? '' : `, ${Math.round(J.tank)} l im Tank`), J.tank !== null && J.tank < F.reserve ? 'rot' : '');
-    feld('Gelände darunter', `${rund(J.gelaende)} ft, du bist ${rund(J.hoehe - J.gelaende)} ft darüber`, ['reise', 'sink', 'eben'].includes(J.art) && J.hoehe - J.gelaende < 500 ? 'rot' : '');
+    feld('Gelände darunter', `${rund(J.gelaende)} ft, du bist ${rund(J.hoehe - J.gelaende)} ft darüber`, ['reise', 'sink', 'zufahrt', 'einflug', 'querein', 'gegen'].includes(J.art) && J.hoehe - J.gelaende < 500 ? 'rot' : '');
     if (this.jetzt) { const soll = planBei(F, this.jetzt.minute), ab = this.jetzt.hoehe - soll.hoehe, weg = Math.hypot(this.jetzt.x - soll.x, this.jetzt.z - soll.z) / NM;
       feld('Dein Flug gerade', `${uhr(this.jetzt.minute)} min in der Luft, ${ft(this.jetzt.hoehe)} (${ab >= 0 ? '+' : '−'}${rund(Math.abs(ab), 10)} ft zum Plan), ${weg.toFixed(1)} NM neben der Stelle im Plan`, 'breit'); }
     // die Zeile in der Tabelle hervorheben, in deren Abschnitt der Zeiger steht
@@ -117,7 +125,7 @@ export class Unterlagen {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.fillStyle = '#101820'; g.fillRect(0, 0, W, H);
     // Das Gelände unter der Strecke: nur einmal je Plan ausrechnen
     if (this.profilVon !== F) { this.profilVon = F; this.boden = []; for (let i = 0; i <= 260; i++) this.boden.push(planBei(F, F.zeit * i / 260).gelaende); }
-    const sicherMax = Math.max(...F.stuecke.map(s => s.sicher)), h0 = Math.floor((Math.min(...this.boden, F.hStart, F.hZiel) - 300) / 500) * 500, h1 = Math.ceil((Math.max(F.hoch, sicherMax, ...this.boden) + 400) / 500) * 500;
+    const sicherMax = Math.max(...F.stuecke.map(s => s.sicher || 0)), h0 = Math.floor((Math.min(...this.boden, F.hStart, F.hZiel) - 300) / 500) * 500, h1 = Math.ceil((Math.max(F.hoch, sicherMax, ...this.boden) + 400) / 500) * 500;
     const X = t => m.l + t / F.zeit * (W - m.l - m.r), Y = h => H - m.u - (h - h0) / (h1 - h0) * (H - m.o - m.u);
     // Gitter: Höhen alle 1000 ft (bei wenig Platz alle 2000), Zeiten alle 5 Minuten (bei kurzen Flügen alle 2)
     g.font = '11px sans-serif'; g.textBaseline = 'middle'; g.lineWidth = 1;
@@ -129,17 +137,21 @@ export class Unterlagen {
     g.fillStyle = '#5d6b44'; g.beginPath(); g.moveTo(X(0), H - m.u); this.boden.forEach((h, i) => g.lineTo(X(F.zeit * i / 260), Y(Math.max(h0, h)))); g.lineTo(X(F.zeit), H - m.u); g.closePath(); g.fill();
     // Sichere Höhe je Bein (rot gestrichelt)
     g.strokeStyle = '#ef5a4c'; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.beginPath();
-    for (const s of F.stuecke) if (s.art !== 'runde') { g.moveTo(X(s.t0), Y(s.sicher)); g.lineTo(X(s.t1), Y(s.sicher)); } g.stroke(); g.setLineDash([]);
+    for (const s of F.stuecke) if (s.sicher) { g.moveTo(X(s.t0), Y(s.sicher)); g.lineTo(X(s.t1), Y(s.sicher)); } g.stroke(); g.setLineDash([]);
     // Der geplante Flug: jedes Stück in seiner Farbe
     g.lineWidth = 3.5; g.lineCap = 'round';
     for (const s of F.stuecke) { g.strokeStyle = WAS_FARBE[s.art]; g.beginPath(); g.moveTo(X(s.t0), Y(s.h0)); g.lineTo(X(s.t1), Y(s.h1)); g.stroke(); }
-    // Die Stellen des Plans: senkrechte Striche mit Namen (abwechselnd in zwei Reihen, damit sie sich nicht überdecken)
-    g.font = '600 11px sans-serif'; let reihe = 0, letztesX = -999;
+    // Die Stellen des Plans: senkrechte Striche mit Namen in zwei Reihen. Passt ein Name in keine Reihe mehr (im Anflug liegen
+    // die Ecken dicht beieinander), bleibt nur der Strich – in der Tabelle darunter steht jede Ecke mit Namen.
+    g.font = '600 11px sans-serif'; const ende = [-999, -999];
     for (const Z of F.zeilen) {
-      const x = X(Z.zeit), text = Z.art === 'punkt' || Z.art === 'start' || Z.art === 'ziel' ? Z.name : Z.art === 'toc' ? 'oben' : Z.art === 'tod' ? 'sinken' : Z.art === 'eben' ? 'Runde' : 'Landung';
+      const x = X(Z.zeit), text = Z.art === 'punkt' || Z.art === 'start' ? Z.name : Z.art === 'anflug' ? KURZ[Z.was] || Z.was : KURZ[Z.art] || Z.was;
       g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, m.o - 4); g.lineTo(x, H - m.u); g.stroke(); g.setLineDash([]);
-      reihe = x - letztesX < g.measureText(text).width + 14 ? 1 - reihe : 0; letztesX = x;
-      g.fillStyle = Z.art === 'punkt' || Z.art === 'start' || Z.art === 'ziel' ? '#ff8ad0' : '#cfe0ec'; g.textAlign = x < m.l + 30 ? 'left' : x > W - m.r - 30 ? 'right' : 'center'; g.fillText(text, x, reihe ? 22 : 9);
+      const w = g.measureText(text).width, ausr = x < m.l + 30 ? 'left' : x > W - m.r - 30 ? 'right' : 'center';
+      const von = ausr === 'left' ? x : ausr === 'right' ? x - w : x - w / 2, reihe = ende.findIndex(e => von > e + 6);
+      if (reihe < 0) continue;
+      ende[reihe] = von + w;
+      g.fillStyle = Z.art === 'punkt' || Z.art === 'start' ? '#ff8ad0' : '#cfe0ec'; g.textAlign = ausr; g.fillText(text, x, reihe ? 22 : 9);
     }
     // Wo der echte Flug gerade ist (nur im Flug)
     if (this.jetzt) { g.fillStyle = '#ffffff'; g.strokeStyle = '#1b232b'; g.lineWidth = 2; g.beginPath(); g.arc(X(clamp(this.jetzt.minute, 0, F.zeit)), Y(clamp(this.jetzt.hoehe, h0, h1)), 6, 0, 7); g.fill(); g.stroke(); }
