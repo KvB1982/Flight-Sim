@@ -7,6 +7,7 @@
 import { KN, FT, GRAD } from './flugzeuge.js';
 import { dichte, RHO0 } from './physik.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, ort, NM, NN, hoechstesZwischen, platzVon } from './region.js';
+import { anflug, windDreieck, reiseGas, EBEN_VOR, RUNDE_HOCH } from './anflug.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wickel = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -55,9 +56,11 @@ export const AUSFLUEGE = [
 
 // ---------------------------------------------------------------- Der Flugplaner
 // Reise mit 100 kn auf dem Fahrtmesser und 35 Litern je Stunde, 3 Liter für Anlassen und Rollen, 30 Minuten Reserve.
-// Steigen: 700 Fuß je Minute mit 78 kn und Vollgas (50 Liter je Stunde). Anflug: 5 Minuten für Platzrunde und Landung mit wenig Gas (22 Liter je Stunde).
+// Steigen: 700 Fuß je Minute mit 78 kn und Vollgas (50 Liter je Stunde). In der Platzrunde am Ziel fliegt man mit wenig Gas (22 Liter je Stunde);
+// wie lange der Anflug dauert, rechnet anflug.js Stück für Stück aus (Einflug, Gegenanflug, Queranflug, Endanflug).
 // Die Zahlen sind an der Lerche nachgemessen (künstlicher Pilot, tools/ueberland.mjs).
-export const REISE = { tempo: 100, verbrauch: 35, rollen: 3, reserve: 30, steigen: 700, steigTempo: 78, steigVerbrauch: 50, anflug: 5, anflugVerbrauch: 22 };
+export const REISE = { tempo: 100, verbrauch: 35, rollen: 3, reserve: 30, steigen: 700, steigTempo: 78, steigVerbrauch: 50, anflugVerbrauch: 22 };
+const auf100 = ft => Math.ceil(ft / 100 - 1e-9) * 100;
 // So weit darf man höchstens neben der Linie fliegen, damit es den Navigations-Stern gibt (in NM) – je nach Navi-Stufe
 export const NAVI_STUFEN = { leicht: 'Leicht: Das Navi zeigt Pfeil, Entfernung und Ablage', mittel: 'Mittel: nur die Karte (Taste M)', selbst: 'Selbst: nur Kurs und Stoppuhr vom Planzettel' };
 export const NAVI_GRENZE = { leicht: 1.0, mittel: 1.5, selbst: 2.0 };
@@ -70,16 +73,27 @@ export function rechne(plan, wind = { aus: 0, kn: 0 }) {
   for (let i = 1; i < P.length; i++) {
     const a = P[i - 1], b = P[i], kurs = kursVon(a.x, a.z, b.x, b.z), strecke = Math.hypot(b.x - a.x, b.z - a.z) / NM;
     // Der Wind schiebt das Flugzeug zur Seite. Damit es trotzdem auf der Linie bleibt, hält man die Nase etwas in den Wind (Vorhaltewinkel).
-    const vor = Math.asin(clamp(wind.kn / tas * Math.sin(wAus - kurs), -0.9, 0.9));
-    const grund = Math.max(20, tas * Math.cos(vor) - wind.kn * Math.cos(wAus - kurs));       // Tempo über Grund in kn
+    const { vor, grund } = windDreieck(kurs, tas, wind);                                     // grund = Tempo über Grund in kn
     const min = strecke / grund * 60, hoch = (hoechstesZwischen(a.x, a.z, b.x, b.z) + NN) / FT;
     beine.push({ von: a, nach: b, kurs, steuer: kurs + vor, vor, strecke, grund, min, liter: min / 60 * REISE.verbrauch, hoch });
     weit += strecke; zeit += min; mindest = Math.max(mindest, hoch);
   }
-  // Dazu kommen der Steigflug (langsamer und durstiger als die Reise) und der Anflug am Ziel
-  const S = P[0] && platzVon(P[0].id), steigMin = S ? Math.max(0, plan.hoehe - S.meer / FT) / REISE.steigen : 0, zeitBeine = zeit;
-  zeit += steigMin * (1 - REISE.steigTempo / tas) + (beine.length ? REISE.anflug : 0);
-  const liter = zeit / 60 * REISE.verbrauch + steigMin / 60 * (REISE.steigVerbrauch - REISE.verbrauch) - (beine.length ? REISE.anflug : 0) / 60 * (REISE.verbrauch - REISE.anflugVerbrauch) + REISE.rollen, noetig = liter + REISE.reserve / 60 * REISE.verbrauch;
+  // Dazu kommen der Steigflug (langsamer und durstiger als die Reise) und der Anflug am Ziel. Der Anflug beginnt EBEN_VOR Meilen vor dem
+  // Zielplatz (bei kurzen Flügen nach zwei Dritteln): Das letzte Stück der Linie fliegt man nicht, sondern den Weg in die Platzrunde.
+  const S = P[0] && platzVon(P[0].id), Z = P.length > 1 && platzVon(P[P.length - 1].id), steigMin = S ? Math.max(0, plan.hoehe - S.meer / FT) / REISE.steigen : 0, zeitBeine = zeit;
+  let A = null, abMin = 0;
+  if (beine.length && Z) {
+    let ab = Math.min(EBEN_VOR, weit / 3), i = beine.length - 1;
+    // vom Ziel aus rückwärts über die Beine gehen, bis das abgeschnittene Stück erreicht ist
+    while (i > 0 && ab > beine[i].strecke + 1e-9) { ab -= beine[i].strecke; abMin += beine[i].min; i--; }
+    const b = beine[i], u = b.strecke ? clamp(1 - ab / b.strecke, 0, 1) : 0; abMin += Math.min(ab, b.strecke) / b.grund * 60;
+    A = anflug(Z, { x: b.von.x + (b.nach.x - b.von.x) * u, z: b.von.z + (b.nach.z - b.von.z) * u }, wind, auf100(Z.meer / FT + RUNDE_HOCH));
+    A.abNm = Math.min(EBEN_VOR, weit / 3); A.abMin = abMin; A.liter = A.teile.reduce((s, t) => s + t.min / 60 * (reiseGas(t.art) ? REISE.verbrauch : REISE.anflugVerbrauch), 0);
+  }
+  zeit += steigMin * (1 - REISE.steigTempo / tas) - abMin;
+  const liter = zeit / 60 * REISE.verbrauch + steigMin / 60 * (REISE.steigVerbrauch - REISE.verbrauch) + (A ? A.liter : 0) + REISE.rollen;
+  zeit += A ? A.min : 0;
+  const noetig = liter + REISE.reserve / 60 * REISE.verbrauch;
   mindest = Math.ceil((mindest + 1000) / 500) * 500;                         // 1000 Fuß über dem Höchsten, auf 500 aufgerundet
   if (P.length < 2) hinweise.push({ art: 'schlimm', text: 'Der Plan braucht einen Start und ein Ziel.' });
   if (P.length >= 2 && (P[0].art !== 'platz' || P[P.length - 1].art !== 'platz')) hinweise.push({ art: 'schlimm', text: 'Start und Ziel müssen Flugplätze sein.' });
@@ -87,7 +101,7 @@ export function rechne(plan, wind = { aus: 0, kn: 0 }) {
   else if (plan.sprit < noetig) hinweise.push({ art: 'warn', text: `Knapp: Mit Reserve für ${REISE.reserve} Minuten wären ${Math.ceil(noetig)} Liter richtig.` });
   if (plan.hoehe < mindest) hinweise.push({ art: 'warn', text: `Zu tief geplant: Auf dem Weg liegt Gelände bis ${Math.round((mindest - 1000) / 100) * 100} ft. Flieg mindestens ${mindest} ft.` });
   if (beine.some(b => b.strecke < 2)) hinweise.push({ art: 'warn', text: 'Zwei Punkte liegen sehr dicht beieinander.' });
-  return { beine, weit, tas, zeit, zeitBeine, steigMin, liter, noetig, mindest, hinweise, ok: !hinweise.some(h => h.art === 'schlimm') };
+  return { beine, weit, tas, zeit, zeitBeine, steigMin, anflug: A, liter, noetig, mindest, hinweise, ok: !hinweise.some(h => h.art === 'schlimm') };
 }
 
 // ---------------------------------------------------------------- Das Navi im Flug

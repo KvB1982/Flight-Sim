@@ -183,7 +183,7 @@ if (imKnoten) {
     // -------------------------------------------------------------- 2. Der Flugplaner
     console.log('\nDer Flugplaner');
     const a = AUSFLUEGE[0], plan = planAus(a.punkte, a.hoehe), r0 = rechne(plan), rW = rechne(plan, { aus: 270, kn: 20 });
-    pruefe('Kleines Dreieck: Strecke und Zeit', r0.weit > 35 && r0.weit < 60 && Math.abs(r0.zeitBeine - r0.weit / r0.tas * 60) < 0.01 && r0.tas > 105 && r0.tas < 110 && r0.zeit > r0.zeitBeine + REISE.anflug,
+    pruefe('Kleines Dreieck: Strecke und Zeit', r0.weit > 35 && r0.weit < 60 && Math.abs(r0.zeitBeine - r0.weit / r0.tas * 60) < 0.01 && r0.tas > 105 && r0.tas < 110 && r0.anflug && r0.anflug.min > 3 && r0.anflug.min < 8 && r0.zeit > r0.zeitBeine - r0.anflug.abMin + r0.anflug.min,
       `${r0.weit.toFixed(1)} NM, ${r0.zeit.toFixed(1)} min, ${r0.liter.toFixed(1)} Liter, Mindesthöhe ${r0.mindest} ft`);
     const ost = rW.beine[0];   // erstes Bein geht nach Südosten: Westwind schiebt
     pruefe('Mit 20 kn Westwind: schneller nach Osten, Nase in den Wind gedreht', ost.grund > rW.tas + 5 && wickel(ost.steuer - ost.kurs) > 0.02, `über Grund ${ost.grund.toFixed(0)} kn, Vorhaltewinkel ${(ost.vor / GRAD).toFixed(1)}°`);

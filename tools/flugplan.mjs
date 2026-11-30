@@ -1,9 +1,10 @@
 // Flugsimulator – prüft den Flugplan „wie bei den Profis“ und die Flugplatzkarten (js/flugplan.js), ohne Bildschirm.
 //   node tools/flugplan.mjs          alle Prüfungen
 //   node tools/flugplan.mjs laut     zeigt dazu einen Plan Zeile für Zeile und alle Flugplatzkarten als Text
-import { flugplan, planBei, platzBlatt, alleBlaetter, rundeVon, bahnOrt, uhr, FREQUENZ } from '../js/flugplan.js';
+import { flugplan, planBei, platzBlatt, alleBlaetter, rundeVon, bahnOrt, uhr, FREQUENZ, IST_ANFLUG } from '../js/flugplan.js';
+import { anflug } from '../js/anflug.js';
 import { rechne, punktVon, AUSFLUEGE, grad3 } from '../js/navigation.js';
-import { PLAETZE, bahnLage, bahnKurs, bodenHoehe, NM } from '../js/region.js';
+import { PLAETZE, bahnLage, bahnKurs, bahnBeiWind, bodenHoehe, NM } from '../js/region.js';
 import { WETTER } from '../js/atmosphaere.js';
 import { GRAD, FT } from '../js/flugzeuge.js';
 
@@ -22,7 +23,7 @@ for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
   // Die Stücke hängen lückenlos aneinander: Zeit, Strecke, Höhe, Sprit, Ort
   let ok = F.stuecke.length > 2 && nah(F.stuecke[0].t0, 0);
   for (let i = 1; i < F.stuecke.length; i++) { const a = F.stuecke[i - 1], b = F.stuecke[i];
-    ok = ok && nah(a.t1, b.t0, 1e-6) && nah(a.h1, b.h0, 0.5) && nah(a.liter1, b.liter0, 1e-6) && b.t1 >= b.t0 && (b.art === 'runde' || Math.hypot(a.x1 - b.x0, a.z1 - b.z0) < 1); }
+    ok = ok && nah(a.t1, b.t0, 1e-6) && nah(a.h1, b.h0, 0.5) && nah(a.liter1, b.liter0, 1e-6) && b.t1 >= b.t0 && (Math.hypot(a.x1 - b.x0, a.z1 - b.z0) < 1); }
   pruefe(`${n}: Stücke lückenlos`, ok);
   pruefe(`${n}: höchste Höhe = Reisehöhe (oder gekürzt)`, F.gekuerzt ? F.hoch < A.hoehe : nah(F.hoch, A.hoehe, 1), `${Math.round(F.hoch)} ft`);
   pruefe(`${n}: Platzrunde 1000 ft über dem Ziel`, F.hRunde - F.hZiel >= 1000 && F.hRunde - F.hZiel < 1100, `${Math.round(F.hRunde)} ft, Platz ${Math.round(F.hZiel)} ft`);
@@ -33,7 +34,7 @@ for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
   // Für jeden Zeitpunkt: Höhe, Ort und Sprit ändern sich nicht sprunghaft, der Sprit wird nie mehr
   let spr = true, alt = planBei(F, 0);
   for (let t = 0.05; t <= F.zeit; t += 0.05) { const J = planBei(F, t);
-    if (Math.abs(J.hoehe - alt.hoehe) > 40 || J.verbraucht < alt.verbraucht - 1e-6 || (J.art !== 'runde' && alt.art !== 'runde' && Math.hypot(J.x - alt.x, J.z - alt.z) > 400) || !isFinite(J.kurs) || !J.punkt) spr = false;
+    if (Math.abs(J.hoehe - alt.hoehe) > 40 || J.verbraucht < alt.verbraucht - 1e-6 || Math.hypot(J.x - alt.x, J.z - alt.z) > 400 || !isFinite(J.kurs) || !J.punkt) spr = false;
     alt = J; }
   pruefe(`${n}: jede Minute lückenlos (Höhe, Ort, Sprit)`, spr);
   const E = planBei(F, F.zeit); pruefe(`${n}: am Ende gelandet`, nah(E.hoehe, F.hZiel, 30) && nah(E.verbraucht, F.liter, 0.05) && E.restMin < 0.01);
@@ -43,7 +44,37 @@ for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
   pruefe(`${n}: fünf Funk-Zeiten`, F.funk.length === 5 && F.funk.every((x, i) => !i || x.zeit >= F.funk[i - 1].zeit));
 }
 
-// ---------------------------------------------------------------- 2. Besondere Pläne
+// ---------------------------------------------------------------- 2. Der genaue Anflug am Ziel
+console.log('Anflug: Einflug, Gegenanflug, Queranflug, Endanflug');
+for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
+  const plan = { punkte: A.punkte.map(punktVon), hoehe: A.hoehe, sprit: 90 }, R = rechne(plan, W), F = flugplan(plan, W), n = `${A.name} (${wn})`, AN = F.anflug;
+  const Z = F.ziel, ende = AN.ende, k = bahnKurs(Z, ende), teile = F.stuecke.filter(s => IST_ANFLUG(s.art)), art = teile.map(s => s.art).join(' ');
+  pruefe(`${n}: Anflug wie im Planer (Zeit und Weg)`, nah(AN.min, R.anflug.min, 1e-9) && nah(AN.nm, R.anflug.nm, 1e-9) && nah(teile.reduce((s, q) => s + q.min, 0), R.anflug.min, 1e-9), `${uhr(AN.min)} min, ${AN.nm.toFixed(1)} NM`);
+  pruefe(`${n}: die Stücke in der richtigen Reihenfolge`, /^zufahrt (einflug|querein) gegen gegenSink quer end$/.test(art), art);
+  pruefe(`${n}: gelandet wird gegen den Wind`, AN.ende === bahnBeiWind(Z, W.aus * GRAD, W.kn) && F.bahnZiel === Z.bahnen[ende]);
+  // Kurse wie in der Platzrunde der Flugplatzkarte: Gegenanflug gegen die Landerichtung, Queranflug quer, Endanflug in Landerichtung
+  const T = Object.fromEntries(teile.map(q => [q.art, q]));
+  pruefe(`${n}: Kurse der Platzrunde (links herum)`, winkel(T.gegen.kurs, k + Math.PI) < 0.03 && winkel(T.gegenSink.kurs, k + Math.PI) < 0.03 && winkel(T.quer.kurs, k + Math.PI / 2) < 0.03 && winkel(T.end.kurs, k) < 0.03,
+    `${grad3(T.gegen.kurs)} → ${grad3(T.quer.kurs)} → ${grad3(T.end.kurs)}, Piste ${grad3(k)}°`);
+  pruefe(`${n}: Einflug schräg (45°) oder quer in den Gegenanflug`, T.einflug ? winkel(T.einflug.kurs, k + Math.PI * 0.75) < 0.03 : winkel(T.querein.kurs, k - Math.PI / 2) < 0.03);
+  // Höhen: erst auf der Platzrunde, dann nur noch abwärts; am Ende auf der Bahn. Endanflug auf dem 3°-Gleitweg.
+  const ziel = bahnLage(Z, ende, T.end.x1, T.end.z1), anfangEnd = bahnLage(Z, ende, T.end.x0, T.end.z0), steil = Math.atan((T.end.h0 - T.end.h1) * FT / (ziel.laengs - anfangEnd.laengs)) / GRAD;
+  pruefe(`${n}: Höhen nur abwärts bis auf die Bahn, Endanflug 3°`, teile.every((q, i) => q.h1 <= q.h0 + 1e-6 && (!i || nah(teile[i - 1].h1, q.h0, 1e-6))) && nah(T.gegen.h0, F.hRunde, 1) && nah(T.end.h1, F.hZiel, 1e-6)
+    && nah(ziel.laengs, Z.zielpunkt, 0.5) && Math.abs(ziel.quer) < 0.5 && nah(steil, 3, 0.05), `Gleitweg ${steil.toFixed(2)}°, Endanflug ab ${Math.round(T.end.h0 - F.hZiel)} ft über dem Platz`);
+  pruefe(`${n}: Tempo runter, Klappen raus`, teile.every((q, i) => !i || (q.ias <= teile[i - 1].ias && q.klappen >= teile[i - 1].klappen)) && T.end.klappen === 30 && T.end.ias === 65);
+  pruefe(`${n}: der Anflug liegt in 10 km um den Platz (dort zählt die Navigation nicht)`, teile.every(q => Math.hypot(q.x0 - Z.mx, q.z0 - Z.mz) < 10000 && Math.hypot(q.x1 - Z.mx, q.z1 - Z.mz) < 10000));
+  pruefe(`${n}: im Plan stehen alle Ecken mit Zeit, Höhe und Kurs`, ['Gegenanflug', 'Querab Bahnanfang', 'Queranflug', 'Endanflug'].every(w => F.zeilen.some(z => z.was === w && z.danach && isFinite(z.danach.steuer) && z.danach.tun))
+    && F.zeilen.some(z => z.was === 'Einflugpunkt' || z.was === 'Querabflug'));
+  pruefe(`${n}: Funk „Endanflug“ zu Beginn des Endanflugs`, nah(F.funk[3].zeit, T.end.t0, 1e-9));
+}
+{
+  // Kommt man von rechts und schon weiter vorn an (Augsburg, Piste 25, Anflug von Osten), geht es hinter dem Bahnende hinüber
+  const AUG = PLAETZE.find(p => p.id === 'augsburg'), W = WETTER.ruhig, kz = bahnKurs(AUG, 0), [x, z] = bahnOrt(AUG, 0, AUG.lang + 3000, 4000);
+  const a = anflug(AUG, { x, z }, W, 2000), [x2, z2] = bahnOrt(AUG, 0, AUG.lang / 2, -5000), b = anflug(AUG, { x: x2, z: z2 }, W, 2000);
+  pruefe('von rechts vorn: Einflug über den Querabflug, von links: schräg in den Gegenanflug', a.seite === 'quer' && a.teile[1].art === 'querein' && b.seite === 'gegen' && b.teile[1].art === 'einflug', `${grad3(kz)}°`);
+}
+
+// ---------------------------------------------------------------- 3. Besondere Pläne
 console.log('Flugplan: besondere Fälle');
 {
   const W = WETTER.ruhig, kurz = flugplan({ punkte: ['lerchenfeld', 'koenigsdorf'].map(punktVon), hoehe: 9500, sprit: 60 }, W);
@@ -57,7 +88,7 @@ console.log('Flugplan: besondere Fälle');
   pruefe('Wind aus 050°: in Augsburg ist die Piste 07 in Betrieb', wind.bahnZiel === '07', 'Piste ' + wind.bahnZiel);
 }
 
-// ---------------------------------------------------------------- 3. Die Flugplatzkarten
+// ---------------------------------------------------------------- 4. Die Flugplatzkarten
 console.log('Flugplatzkarten: alle sechs Plätze');
 pruefe('sechs Karten', alleBlaetter(WETTER.ruhig).length === 6 && PLAETZE.length === 6);
 pruefe('jede Frequenz gibt es nur einmal', new Set(Object.values(FREQUENZ)).size === PLAETZE.length && PLAETZE.every(P => FREQUENZ[P.id]));
@@ -91,7 +122,7 @@ if (laut) {
   const A = AUSFLUEGE[0], F = flugplan({ punkte: A.punkte.map(punktVon), hoehe: A.hoehe, sprit: 90 }, WETTER.seite);
   console.log(`\n${A.name} bei Seitenwind: ${F.weit.toFixed(0)} NM, ${uhr(F.zeit)} min, ${F.liter.toFixed(1)} Liter`);
   for (const Z of F.zeilen) { const d = Z.danach; console.log(`  ${uhr(Z.zeit).padStart(5)}  ${(Z.was + ' ' + (Z.name !== Z.was ? Z.name : '')).padEnd(34)} ${String(Math.round(Z.hoehe)).padStart(5)} ft  `
-    + (d ? `${d.name.padEnd(28)} ${d.art === 'runde' ? '    ' : grad3(d.steuer) + '°'} ${d.lang.toFixed(1).padStart(5)} NM ${uhr(d.min).padStart(5)}` : '') + `  ${Z.verbraucht.toFixed(1).padStart(5)} l`); }
+    + (d ? `${d.name.padEnd(28)} ${grad3(d.steuer)}° ${d.lang.toFixed(1).padStart(5)} NM ${uhr(d.min).padStart(5)}` : '') + `  ${Z.verbraucht.toFixed(1).padStart(5)} l`); }
   for (const x of F.funk) console.log(`  Funk ${uhr(x.zeit).padStart(5)}  ${x.text}`);
   for (const B of alleBlaetter(WETTER.seite)) { console.log(`\n${B.name}: ${Math.round(B.meer)} ft, Platzrunde ${B.rundeHoehe} ft, ${B.ruf} ${B.frequenz}, sicher ab ${B.sicher} ft`);
     for (const b of B.bahnen) console.log(`  Piste ${b.nr} ${b.grad}° ${b.lang} × ${b.breit} m ${b.belag}${b.inBetrieb ? '  (in Betrieb)' : ''}  Runde: ${b.runde.teile.map(t => grad3(t.kurs)).join(' → ')}`);
