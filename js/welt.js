@@ -1,8 +1,9 @@
 // Flugsimulator – die Welt in 3D: Himmel, Gelände, Flugplatz mit Bahn, PAPI-Lichter, Windsack, Bäume, Häuser.
 // Alles aus einfachen Formen und selbst gemalten Bildern. three.js kommt als normales Skript (window.THREE).
 import { PLATZ, bodenHoehe, PAPI_WINKEL, anflug, platzrunde, anflugweg } from './platz.js';
-import { PLAETZE, seeBei } from './region.js';
+import { PLAETZE } from './region.js';
 import { Gelaende, baueSeen, baueBaender, baueOrte } from './gelaende3d.js';
+import { Landschaft } from './landschaft.js';
 
 const THREE = window.THREE;
 const zufall = saat => () => { saat = (saat * 1664525 + 1013904223) >>> 0; return saat / 4294967296; };
@@ -44,7 +45,6 @@ function bahnBild(B) {
   });
 }
 
-function grasBild() { return bild(256, 256, (g, w, h) => { g.fillStyle = '#5d8a3c'; g.fillRect(0, 0, w, h); sprenkel(g, w, h, ['#4f7a33', '#6b9944', '#587f38', '#74a04c'], 5000, 4); }); }
 
 export class Welt {
   constructor(canvas) {
@@ -53,7 +53,7 @@ export class Welt {
     this.szene = new THREE.Scene();
     this.kamera = new THREE.PerspectiveCamera(62, 1, 0.3, 140000);
     this.szene.fog = new THREE.Fog(0xbcd3e6, 4000, 95000);            // klare Sicht: Von München aus sieht man die Alpen
-    this.baueHimmel(); this.baueLicht(); this.baueGelaende(); this.bauePlatz(); this.baueBaeume(); this.baueSchatten();
+    this.baueHimmel(); this.baueLicht(); this.baueGelaende(); this.bauePlatz(); this.baueSchatten();
     // Flugwege in der Luft: die Platzrunde (Tore alle 600 m) und der Anflug-Tunnel (Tore alle 250 m). main.js schaltet sie an und aus.
     this.wege = { runde: this.baueWeg(platzrunde(), 600, 34, 22), anflug: this.baueWeg(anflugweg(), 250, 26, 17) }; this.weg = this.wege.runde;
     this.groesse();
@@ -91,14 +91,8 @@ export class Welt {
     // Das Alpenvorland: Gelände, das mit dem Flugzeug mitwandert, dazu Seen, Flüsse, Autobahnen und Städte (js/gelaende3d.js)
     this.gelaende = new Gelaende(this.szene); this.gelaende.schritt(0, 0);
     baueSeen(this.szene); baueBaender(this.szene); baueOrte(this.szene);
-    // Gras rund um jeden Platz mit feinem Muster, damit man dicht über dem Boden das Tempo sieht
-    const gras = grasBild(); gras.wrapS = gras.wrapT = THREE.RepeatWrapping;
-    const grasMat = new THREE.MeshLambertMaterial({ map: gras });
-    for (const P of PLAETZE) {
-      const geo = new THREE.CircleGeometry(P.flach * 0.98, 48); geo.rotateX(-Math.PI / 2);
-      const uv = geo.attributes.uv, pos = geo.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 10, pos.getZ(i) / 10);
-      const nah = new THREE.Mesh(geo, grasMat); nah.position.set(P.mx, P.hoehe, P.mz); this.szene.add(nah);
-    }
+    // Dörfer, Höfe, Städte, Landstraßen und Bäume in der Nähe der Kamera (js/landschaft.js)
+    this.landschaft = new Landschaft(this.szene);
     // eine Landstraße beim Heimatplatz als Landmarke
     const band = (punkte, breit, farbe, y) => {
       const kurve = new THREE.CatmullRomCurve3(punkte.map(p => new THREE.Vector3(p[0], 0, p[1]))), n = 120, v = [], idx = [];
@@ -160,29 +154,6 @@ export class Welt {
     for (let i = 0; i < 12; i++) for (const zz of [-3, L + 3]) { M.makeTranslation(-Br / 2 + 1 + i * (Br - 2) / 11, 0.4, zz); licht.setMatrixAt(n++, M); }
     S.add(licht);
   }
-  baueBaeume() {
-    const z = zufall(11), N = 3500, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), c = new THREE.Color();
-    const krone = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
-    let n = 0;
-    while (n < N) {
-      // Wälder in Flecken, nicht auf der Bahn und nicht in der An- und Abflugschneise
-      const x = (z() - 0.5) * 9000, zz = (z() - 0.5) * 9000 + PLATZ.lang / 2;
-      const fleck = Math.sin(x * 0.0021 + 1) * Math.cos(zz * 0.0017 - 2) + Math.sin(x * 0.006 + zz * 0.004);
-      if (fleck < 0.55 || (Math.abs(x) < 260 && zz > -1500 && zz < PLATZ.lang + 1500) || seeBei(x, zz)) continue;
-      const h = 9 + z() * 9;
-      M.compose(new THREE.Vector3(x, bodenHoehe(x, zz) + h / 2, zz), Q, new THREE.Vector3(2.5 + z() * 2.5, h, 2.5 + z() * 2.5)); krone.setMatrixAt(n, M);
-      c.setHSL(0.27 + z() * 0.06, 0.45, 0.2 + z() * 0.1); krone.setColorAt(n, c); n++;
-    }
-    this.szene.add(krone);
-    // ein Dorf an der Straße
-    const dorf = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), 60);
-    for (let i = 0; i < 60; i++) {
-      const x = -1100 + (z() - 0.5) * 700, zz = -1300 + (z() - 0.5) * 380, h = 5 + z() * 4;
-      M.compose(new THREE.Vector3(x, h / 2, zz), Q, new THREE.Vector3(8 + z() * 6, h, 8 + z() * 6)); dorf.setMatrixAt(i, M);
-      c.set([0xe6dccb, 0xd8c9b0, 0xb5503e, 0xf0e9dc][Math.floor(z() * 4)]); dorf.setColorAt(i, c);
-    }
-    this.szene.add(dorf);
-  }
   baueSchatten() {
     // dunkler Fleck unter dem Flugzeug: Daran sieht man beim Landen, wie hoch man noch ist
     const b = bild(64, 64, (g) => { const v = g.createRadialGradient(32, 32, 2, 32, 32, 30); v.addColorStop(0, 'rgba(0,0,0,0.55)'); v.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = v; g.fillRect(0, 0, 64, 64); });
@@ -235,7 +206,7 @@ export class Welt {
     this.schatten.position.set(f.p[0] + h * 0.25, bodenHoehe(f.p[0], f.p[2]) + 0.09, f.p[2] + h * 0.2);
     this.schatten.scale.set(g, g, 1); this.schatten.material.opacity = Math.max(0, 1 - h / 250);
     this.himmel.position.copy(this.kamera.position);
-    this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.stelleWolken(this.kamera.position.x, this.kamera.position.z);
+    this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.landschaft.schritt(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z); this.stelleWolken(this.kamera.position.x, this.kamera.position.z);
   }
   male() { this.renderer.render(this.szene, this.kamera); }
 }

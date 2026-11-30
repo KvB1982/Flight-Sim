@@ -2,7 +2,7 @@
 // Das Gelände ist viel zu groß, um es überall fein zu zeichnen. Deshalb wandert es mit dem Flugzeug mit:
 // Acht Tücher liegen ineinander. Das innerste ist fein (ein Punkt alle 40 m) und klein, jedes weitere ist doppelt so grob
 // und doppelt so groß. So sieht man nah jeden Hügel und fern noch die Alpen, mit immer gleich vielen Dreiecken.
-import { bodenHoehe, bodenArt, seeBei, flussNah, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
+import { bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, flussNah, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
 
 const THREE = window.THREE;
 const M = 64, N = M + 1;                       // ein Tuch hat 64 × 64 Kästchen
@@ -10,26 +10,106 @@ const FEIN = 40, STUFEN = 8;                   // feinstes Tuch: 40 m, gröbstes
 const bruch = v => v - Math.floor(v);
 const wirr = (a, b) => bruch(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);       // fester „Zufall“ für einen Ort
 
-// Farben je Bodenart. Felder bekommen je Acker eine andere Farbe.
-const FELD = [0x6f9a45, 0x86a84f, 0xb5b062, 0x5e8a3b, 0x9aa455, 0x7c9c58, 0xc2b56a].map(c => new THREE.Color(c));
-const FARBE = { see: 0x34689c, fluss: 0x4a80b4, ort: 0x8d8377, wald: 0x2f5a2c, alm: 0x748f52, fels: 0x77746d, schnee: 0xe9edf2 };
+// Farben je Bodenart. Aus der Nähe malt das Malprogramm unten Felder, Wald und Gärten darüber;
+// diese Farben sieht man nur von weit weg (dann mischen sie sich wie im echten Blick aus großer Höhe).
+const FARBE = { see: 0x34689c, fluss: 0x4a80b4, ort: 0x8a837a, dorf: 0x6f7a58, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x748f52, fels: 0x77746d, schnee: 0xe9edf2 };
 for (const k in FARBE) FARBE[k] = new THREE.Color(FARBE[k]);
-export function bodenFarbe(x, z, h, c) {
-  const art = bodenArt(x, z, h);
-  if (art === 'feld') c.copy(FELD[Math.floor(wirr(Math.floor(x / 700), Math.floor(z / 520)) * FELD.length)]); else c.copy(FARBE[art]);
+export function bodenFarbe(x, z, h, c, art = bodenArt(x, z, h)) {
+  c.copy(FARBE[art]);
   // ein Fluss ist schmal: Nah dran färbt er das Ufer nur ein wenig
   if (art !== 'see' && art !== 'fluss') { const fl = flussNah(x, z); if (fl < 120) c.lerp(FARBE.fluss, 0.5 * (1 - fl / 120)); }
-  const hell = (art === 'feld' ? 0.8 : 1) * (0.92 + 0.16 * wirr(x * 0.37, z * 0.53));
+  const hell = 0.92 + 0.16 * wirr(x * 0.37, z * 0.53);
   c.r *= hell; c.g *= hell; c.b *= hell;
   return c;
+}
+// Welche Muster malt das Malprogramm hier? [Flachland (Felder oder Wald je nach Wellen-Muster), Wald, Siedlung, nur Felder]
+const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 1, 0], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
+const KEIN = [0, 0, 0, 0];
+
+// ---------------------------------------------------------------- Das Malprogramm für den Boden
+// Statt eines Bildes rechnet die Grafikkarte für jeden Bildpunkt aus, was dort liegt: Äcker in Streifen mit Fahrspuren,
+// Wiesen, Raps, Mais, Feldraine zwischen den Äckern, Baumkronen im Wald, Gärten und Wege in den Dörfern.
+// Alles hängt nur vom Ort ab (fester „Zufall“) – derselbe Acker sieht immer gleich aus. Von weit weg wird das Muster
+// sanft weggeblendet, sonst flimmert es.
+export const BODEN_GLSL = `
+varying vec3 vWelt; varying vec4 vMuster;
+float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float rausch(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+// genau wie waldFleck in region.js
+float waldFleck(vec2 w) { return sin(w.x * 0.0011 + 1.0) * cos(w.y * 0.0009 - 2.0) + 0.7 * sin(w.x * 0.0037 + w.y * 0.0023) + 0.4 * sin(w.y * 0.0071 - w.x * 0.0043) + 0.07 * sin(w.x * 0.021 + 1.3) * cos(w.y * 0.019); }
+// Ein Acker: Farbe je nach Frucht, Fahrspuren, Feldrain am Rand. fern = 0 (nah) … 1 (weit weg: nur noch die Grundfarbe)
+vec3 acker(vec2 w, float fern) {
+  vec2 blk = floor(w / 850.0);
+  float ang = (h21(blk) - 0.5) * 1.3, ca = cos(ang), sa = sin(ang);
+  vec2 l = w - blk * 850.0, q = vec2(ca * l.x - sa * l.y, sa * l.x + ca * l.y);
+  float bw = mix(45.0, 150.0, h21(blk + 7.0)), bl = mix(180.0, 430.0, h21(blk + 3.0));
+  float sx = floor(q.x / bw), off = h21(blk + vec2(sx * 1.7, 3.1)) * bl, sy = floor((q.y + off) / bl);
+  vec2 id = vec2(sx, sy) + blk * 37.0; float r = h21(id), r2 = h21(id + 11.0);
+  vec2 inn = vec2(q.x - sx * bw, q.y + off - sy * bl);
+  vec3 c; float streif = 0.0, per = 5.0;
+  if (r < 0.30) { c = mix(vec3(0.33, 0.52, 0.20), vec3(0.45, 0.60, 0.25), r2); streif = 0.06; per = 9.0; }          // Wiese, gemäht
+  else if (r < 0.44) { c = vec3(0.24, 0.40, 0.14); streif = 0.12; per = 2.2; }                                     // Mais
+  else if (r < 0.60) { c = mix(vec3(0.74, 0.66, 0.36), vec3(0.60, 0.64, 0.30), r2); streif = 0.07; per = 3.0; }      // Weizen, Gerste
+  else if (r < 0.645) { c = vec3(0.78, 0.72, 0.20); streif = 0.05; per = 3.0; }                                    // Raps
+  else if (r < 0.81) { c = mix(vec3(0.44, 0.33, 0.22), vec3(0.52, 0.41, 0.28), r2); streif = 0.16; per = 4.0; }      // gepflügter Acker
+  else if (r < 0.90) { c = vec3(0.40, 0.55, 0.22); streif = 0.10; per = 6.0; }                                     // Grünland
+  else { c = mix(vec3(0.52, 0.56, 0.27), vec3(0.62, 0.55, 0.32), r2); streif = 0.08; per = 3.5; }                    // Stoppelfeld
+  // Fahrspuren längs des Ackers (verschwinden, sobald sie kleiner als ein Bildpunkt würden)
+  float fw = fwidth(inn.x), s = abs(fract(inn.x / per) - 0.5) * 2.0;
+  c *= 1.0 + streif * (s - 0.5) * 2.0 * clamp(1.0 - fw * 2.5 / per, 0.0, 1.0);
+  // Flecken im Acker
+  c *= 0.9 + 0.2 * mix(rausch(w / 23.0), 0.5, clamp(fw / 8.0, 0.0, 1.0));
+  // Feldrain: ein schmaler Grasstreifen zwischen zwei Äckern, manchmal ein Feldweg
+  float rand = min(min(inn.x, bw - inn.x), min(inn.y, bl - inn.y)), rw = fwidth(rand) + 0.001, breit = h21(id + 5.0) < 0.2 ? 4.0 : 2.2;
+  float rm = (1.0 - smoothstep(breit - rw, breit + rw, rand)) * clamp(1.6 - rw / 2.0, 0.0, 1.0);
+  c = mix(c, breit > 3.0 ? vec3(0.55, 0.50, 0.40) : vec3(0.28, 0.42, 0.18), rm);
+  // Feldweg an der Grenze zweier Fluren (dort ändert sich die Richtung der Äcker)
+  vec2 lb = abs(l - 425.0); float wr = 425.0 - max(lb.x, lb.y), ww = fwidth(wr) + 0.001;
+  c = mix(c, vec3(0.58, 0.54, 0.45), (1.0 - smoothstep(3.0 - ww, 3.0 + ww, wr)) * clamp(1.6 - ww / 2.0, 0.0, 1.0));
+  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.82);
+}
+vec3 waldKronen(vec2 w) {
+  float fw = fwidth(w.x), n = mix(rausch(w / 7.0), 0.5, clamp(fw / 5.0, 0.0, 1.0)), m = rausch(w / 60.0);
+  vec3 c = mix(vec3(0.12, 0.25, 0.11), vec3(0.20, 0.34, 0.14), m);     // Fichten dunkel, Laubbäume heller
+  return c * (0.62 + 0.7 * n);
+}
+vec3 garten(vec2 w) {
+  float fw = fwidth(w.x), n = mix(step(0.55, rausch(w / 13.0)), 0.45, clamp(fw / 7.0, 0.0, 1.0));
+  return mix(vec3(0.30, 0.44, 0.20), vec3(0.50, 0.48, 0.44), n) * (0.9 + 0.2 * rausch(w / 5.0));
+}
+`;
+export function bodenMaterial() {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 muster; varying vec3 vWelt; varying vec4 vMuster;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWelt = (modelMatrix * vec4(position, 1.0)).xyz; vMuster = muster;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BODEN_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 w = vWelt.xz; float fern = smoothstep(25.0, 110.0, length(fwidth(w)));
+        vec3 grund = diffuseColor.rgb, mus = vec3(0.0); float summe = vMuster.x + vMuster.y + vMuster.z + vMuster.w;
+        if (summe > 0.01 && fern < 0.999) {
+          vec3 wald = waldKronen(w);
+          if (vMuster.x > 0.01) { float f = waldFleck(w), rw = fwidth(f) + 0.004; mus += vMuster.x * mix(acker(w, fern), wald, smoothstep(0.42 - rw, 0.42 + rw, f)); }
+          if (vMuster.y > 0.01) mus += vMuster.y * wald;
+          if (vMuster.w > 0.01) mus += vMuster.w * acker(w, fern);
+          mus = pow(mus, vec3(2.2));                       // die Farben oben sind wie im Malkasten (sRGB) geschrieben
+          if (vMuster.z > 0.01) mus += vMuster.z * mix(pow(garten(w), vec3(2.2)), grund, 0.55);     // Siedlung: Gärten, Höfe, Wege
+          diffuseColor.rgb = mix(grund, mus + grund * (1.0 - min(summe, 1.0)), (1.0 - fern) * min(summe, 1.0));
+        }
+        diffuseColor.rgb *= 0.92 + 0.16 * rausch(w / 900.0);
+      }`);
+  };
+  return mat;
 }
 
 class Tuch {
   constructor(nr, szene, mat) {
     this.nr = nr; this.s = FEIN * 2 ** nr; this.cx = NaN; this.cz = NaN; this.loch = '';
     const g = this.geo = new THREE.BufferGeometry();
-    this.ort = new Float32Array(N * N * 3); this.farbe = new Float32Array(N * N * 3); this.norm = new Float32Array(N * N * 3); this.h = new Float32Array(N * N);
-    g.setAttribute('position', new THREE.BufferAttribute(this.ort, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.farbe, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.norm, 3));
+    this.ort = new Float32Array(N * N * 3); this.farbe = new Float32Array(N * N * 3); this.norm = new Float32Array(N * N * 3); this.h = new Float32Array(N * N); this.muster = new Float32Array(N * N * 4);
+    g.setAttribute('position', new THREE.BufferAttribute(this.ort, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.farbe, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.norm, 3)); g.setAttribute('muster', new THREE.BufferAttribute(this.muster, 4));
     // Das feinste Tuch ist ganz, alle anderen haben in der Mitte ein Loch (dort liegt das feinere Tuch)
     this.index = new Uint16Array((M * M - (nr ? (M / 2) * (M / 2) : 0)) * 6); g.setIndex(new THREE.BufferAttribute(this.index, 1));
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; szene.add(this.mesh);
@@ -56,9 +136,11 @@ class Tuch {
         const hx = (h[j * N + Math.min(M, i + 1)] - h[j * N + Math.max(0, i - 1)]) / ((Math.min(M, i + 1) - Math.max(0, i - 1)) * s);
         const hz = (h[Math.min(M, j + 1) * N + i] - h[Math.max(0, j - 1) * N + i]) / ((Math.min(M, j + 1) - Math.max(0, j - 1)) * s);
         const l = 1 / Math.hypot(hx, 1, hz); norm[k3] = -hx * l; norm[k3 + 1] = l; norm[k3 + 2] = -hz * l;
-        bodenFarbe(wx, wz, h[k], c); farbe[k3] = c.r; farbe[k3 + 1] = c.g; farbe[k3 + 2] = c.b;
+        const fl = bodenFlaeche(wx, wz, h[k]);
+        bodenFarbe(wx, wz, h[k], c, artVon(fl, wx, wz)); farbe[k3] = c.r; farbe[k3 + 1] = c.g; farbe[k3 + 2] = c.b;
+        if (this.nr < 5) this.muster.set(MUSTER[fl] || KEIN, k * 4);       // die groben Tücher sind so weit weg, dass man kein Muster mehr sieht
       }
-      const g = this.geo; g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+      const g = this.geo; g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.normal.needsUpdate = true; g.attributes.muster.needsUpdate = true;
     }
     // das Loch: Wo liegt das feinere Tuch in meinen Kästchen?
     const li = fein ? M / 4 + (fein.cx - cx) / s : -1, lj = fein ? M / 4 + (fein.cz - cz) / s : -1, loch = li + ':' + lj;
@@ -77,7 +159,7 @@ class Tuch {
 
 export class Gelaende {
   constructor(szene) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mat = bodenMaterial();
     this.tuecher = []; for (let i = 0; i < STUFEN; i++) this.tuecher.push(new Tuch(i, szene, mat));
     this.dreiecke = this.tuecher.reduce((s, t) => s + t.index.length / 3, 0);
   }
@@ -120,24 +202,14 @@ export function baueBaender(szene) {
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.frustumCulled = false; szene.add(m); return m;
 }
 
-// ---------------------------------------------------------------- Städte und Dörfer: viele kleine Kisten, dazu ein Kirchturm je Ort
+// ---------------------------------------------------------------- Städte: Kirchturm je Stadt und die Wahrzeichen von München
+// Die Häuser selbst baut js/landschaft.js (nur in der Nähe). Die Türme hier stehen immer – daran erkennt man eine Stadt schon von weitem.
 export function baueOrte(szene) {
-  let saat = 99; const z = () => { saat = (saat * 1664525 + 1013904223) >>> 0; return saat / 4294967296; };
-  const anzahl = [0, 70, 380, 1500], gesamt = ORTE.reduce((s, o) => s + anzahl[o.gross] + 1, 0) + 3;
-  const haus = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), gesamt), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), c = new THREE.Color();
-  const WAND = [0xcfc5b4, 0xbfb29c, 0xd6cfc2, 0xb0a898, 0xa5483a, 0x96402c];
+  const haus = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), ORTE.length + 3), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), c = new THREE.Color();
   let n = 0;
-  const kiste = (x, zz, w, h, l, farbe, dreh = 0) => { Q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), dreh); Mx.compose(new THREE.Vector3(x, bodenHoehe(x, zz) + h / 2 - 0.5, zz), Q, new THREE.Vector3(w, h, l)); haus.setMatrixAt(n, Mx); c.set(farbe); haus.setColorAt(n, c); n++; };
-  for (const o of ORTE) {
-    kiste(o.x, o.z, 9, 38 + o.gross * 10, 9, 0xd9d2c4);                                           // Kirchturm
-    for (let i = 0; i < anzahl[o.gross]; i++) {
-      const r = o.r * 0.8 * Math.sqrt(z()), w = z() * Math.PI * 2, x = o.x + Math.cos(w) * r, zz = o.z + Math.sin(w) * r, mitte = 1 - r / o.r;
-      if (seeBei(x, zz) || flussNah(x, zz) < 30) { kiste(o.x, o.z, 1, 1, 1, 0xd9d2c4); continue; }
-      const gr = o.gross >= 2 ? 22 + z() * 30 : 12 + z() * 12;
-      kiste(x, zz, gr, (o.gross >= 2 ? 10 + z() * 12 * (0.4 + mitte) : 6 + z() * 5) + (o.gross === 3 && mitte > 0.75 ? z() * 30 : 0), gr * (0.6 + z() * 0.8), WAND[Math.floor(z() * WAND.length)], z() * 3);
-    }
-  }
-  // München: zwei Türme mit Hauben (Frauenkirche) und der Fernsehturm im Norden – daran erkennt man die Stadt von weitem
+  const kiste = (x, zz, w, h, l, farbe) => { Mx.compose(new THREE.Vector3(x, bodenHoehe(x, zz) + h / 2 - 0.5, zz), Q, new THREE.Vector3(w, h, l)); haus.setMatrixAt(n, Mx); c.set(farbe); haus.setColorAt(n, c); n++; };
+  for (const o of ORTE) kiste(o.x, o.z, 9, 38 + o.gross * 10, 9, 0xe6e0d4);                     // Kirchturm
+  // München: zwei Türme mit Hauben (Frauenkirche) und der Fernsehturm im Norden
   const mu = ORTE[0]; kiste(mu.x + 60, mu.z, 14, 98, 14, 0xa5563c); kiste(mu.x + 85, mu.z, 14, 98, 14, 0xa5563c); kiste(mu.x + 2600, mu.z + 4000, 9, 290, 9, 0xc9cdd2);
   haus.count = n; szene.add(haus); return haus;
 }
