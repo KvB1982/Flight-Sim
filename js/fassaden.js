@@ -134,14 +134,17 @@ function maleAlles() {
 }
 
 // ---------------------------------------------------------------- Das Material: wiederholt jedes Feld für sich
-let MAT = null;
-export function fassadenMaterial() {
-  if (MAT) return MAT;
+let MAT = null, BODEN = null, BILD = null;
+function bild() {
+  if (BILD) return BILD;
   const t = new THREE.CanvasTexture(maleAlles());
   t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
-  MAT = new THREE.MeshLambertMaterial({ map: t, vertexColors: true });
-  MAT.customProgramCacheKey = () => 'fassade';
-  MAT.onBeforeCompile = s => {
+  return (BILD = t);
+}
+function baueMaterial(name, mehr = {}) {
+  const m = new THREE.MeshLambertMaterial({ map: bild(), vertexColors: true, ...mehr });
+  m.customProgramCacheKey = () => name;
+  m.onBeforeCompile = s => {
     s.vertexShader = 'attribute vec4 zelle;\nvarying vec4 vZelle;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vZelle = zelle;');
     s.fragmentShader = 'varying vec4 vZelle;\n' + s.fragmentShader.replace('#include <map_fragment>', `
     #ifdef USE_MAP
@@ -150,7 +153,13 @@ export function fassadenMaterial() {
       diffuseColor *= sampledDiffuseColor;
     #endif`);
   };
-  return MAT;
+  return m;
+}
+export function fassadenMaterial() { return MAT || (MAT = baueMaterial('fassade')); }
+// Dasselbe Bild für den Boden der Städte (Straßen, Gehwege, Plätze, Parks): wird vor das Gelände geschoben,
+// damit es nicht mit dem Boden darunter flackert
+export function stadtBodenMaterial() {
+  return BODEN || (BODEN = baueMaterial('stadtboden', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
 }
 
 // ---------------------------------------------------------------- Eimer: Wände, Dächer, Flächen

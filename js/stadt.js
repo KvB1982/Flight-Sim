@@ -100,7 +100,7 @@ function zellen(o, d, cw, cl, x0, z0, x1, z1, tu) {
 }
 // Darf auf dieser Zelle gebaut werden? Alle vier Ecken müssen in derselben Zone und demselben Kuchenstück liegen
 // (sonst bleibt sie frei: so entstehen Ringe und Ausfallstraßen), kein Wasser, kein Park, kein Flugplatz.
-function frei(o, x, z, d, w, l, zone, sektor) {
+function frei(o, x, z, d, w, l, zone, sektor, mitte = true) {
   if (flussNah(x, z) < 600 && flussUfer(x, z) < Math.hypot(w, l) / 2 + 12) return false;   // nicht ins Wasser und nicht ans Ufer bauen
   const P = dreh(x, z, d);
   for (const [u, v] of [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2], [0, 0]]) {
@@ -110,7 +110,7 @@ function frei(o, x, z, d, w, l, zone, sektor) {
     if (flussNah(px, pz) < 8 || seeBei(px, pz)) return false;
   }
   if (imPark(x, z, Math.max(w, l) * 0.4) || amPlatz(x, z, 60)) return false;
-  return Math.hypot(x - o.x, z - o.z) > 55;          // Platz vor der Kirche in der Mitte
+  return !mitte || Math.hypot(x - o.x, z - o.z) > 55;          // Platz vor der Kirche in der Mitte
 }
 
 // ---------------------------------------------------------------- Ein Block mit Innenhof (Blockrand)
@@ -223,52 +223,192 @@ const MIT_STADT = new Set();
 for (const o of ORTE) for (let i = Math.floor((o.x - o.r) / STADT_KACHEL); i <= Math.floor((o.x + o.r) / STADT_KACHEL); i++) for (let j = Math.floor((o.z - o.r) / STADT_KACHEL); j <= Math.floor((o.z + o.r) / STADT_KACHEL); j++) MIT_STADT.add(i + ':' + j);
 export const hatStadt = (i, j) => MIT_STADT.has(i + ':' + j);
 
+// Was steht auf einer Zelle? Gibt { art, r } zurück (r = Würfel, mit dem danach die Häuser gebaut werden) oder null (gar nichts, nicht einmal Boden).
+// Arten: alt, block, block2 (Blockrand am Rand der Großstadt), tuerme, gewerbe, zeilen, siedlung, platz, park, sport, leer (Stadtrand, nur Wiese)
+function zellArt(o, Zn, zone, k, d, a, b, x, z) {
+  const saat = Math.round(o.x * 0.37 + o.z * 0.11);
+  if (zone === 'alt') {
+    const [cw, cl, st] = Zn.zalt, r = folge(saat + a * 7919 + b * 104729);
+    if (!frei(o, x, z, d, cw - st, cl - st, 'alt', -1)) return frei(o, x, z, d, cw - st, cl - st, 'alt', -1, false) ? { art: 'markt', r } : null;
+    return { art: r() < 0.06 ? 'platz' : 'alt', r };
+  }
+  if (zone === 'block') {
+    const [cw, cl, st] = Zn.zblock, r = folge(saat + k * 31337 + a * 7919 + b * 104729);
+    if (!frei(o, x, z, d, cw - st, cl - st, 'block', k)) return null;
+    if (r() < 0.05) return { art: r() < 0.55 ? 'platz' : 'park', r };
+    if (o.gross >= 2 && wirr(Math.floor(x / 700) + 3, Math.floor(z / 700)) < 0.07) return { art: 'tuerme', r };
+    return { art: 'block', r };
+  }
+  const [cw, cl, st] = Zn.zaussen, r = folge(saat + k * 7777 + a * 7919 + b * 104729 + 1);
+  if (!frei(o, x, z, d, cw - st, cl - st, 'aussen', k)) return null;
+  const ab = Math.hypot(x - o.x, z - o.z), aussen = (ab - o.r * Zn.block) / Math.max(1, randVon(o, x, z) - o.r * Zn.block);
+  if (r() < 0.25 * aussen * aussen) return { art: 'leer', r };                     // am Stadtrand lockerer
+  const fleck = wirr(Math.floor(x / 560) + o.gross, Math.floor(z / 560) - 3), turmFleck = wirr(Math.floor(x / 900) + 7, Math.floor(z / 900) + 1);
+  if (o.gross >= 2 && turmFleck < (o.gross === 3 ? 0.045 : 0.03) && r() < 0.5) return { art: 'tuerme', r };
+  if (fleck < 0.12) return { art: wirr(a + 0.5, b - 0.5) < 0.22 ? 'sport' : 'park', r };    // Grün: Park oder Sportplatz
+  if (fleck < 0.28) return { art: 'gewerbe', r };
+  if (o.gross === 3 && aussen < 0.3 && fleck > 0.85) return { art: 'block2', r };
+  if (fleck < (o.gross === 1 ? 0.36 : 0.52)) return { art: 'zeilen', r };
+  return { art: 'siedlung', r };
+}
+const rasterVon = (Zn, zone) => zone === 'alt' ? Zn.zalt : zone === 'block' ? Zn.zblock : Zn.zaussen;
+
+// ---------------------------------------------------------------- Boden der Stadt: Straßen, Gehwege, Plätze, Parks
+// Alles liegt LIFT Meter über dem Gelände (jede Ecke für sich) und kommt in einen eigenen Eimer mit eigenem Material (stadtBodenMaterial),
+// das vor das Gelände geschoben wird. Die Flächen überlappen sich nicht (sonst flackern sie): Straße und Gehweg sind Rahmen um die Zelle.
+const LIFT = 0.3;
+const ASPHALT = 0x6c6e72, GEHWEG = 0xc8c3b8, PFLASTER = 0xd4c8b2, HOF = 0x9aa486, RASEN = 0xa9b894, WEG = 0xcdb894, BETON = 0xb3b0a9, ROT = 0xb86a50, LINIE = 0xe8e8e8;
+// Rechteck im Raster der Zelle (u quer, v längs), Ecken auf dem Gelände
+function feld(B, P, u0, v0, u1, v1, zl, farbe, meter = 10, hoch = 0) {
+  const q = [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+  B.flach(q, q.map(([x, z]) => bodenHoehe(x, z) + LIFT + hoch), zl, farbe, meter);
+}
+// Rahmen zwischen einem äußeren (a = halbe Breite, b = halbe Länge) und einem inneren Rechteck
+function rahmen(B, P, a, b, ia, ib, zl, farbe, meter) {
+  feld(B, P, -a, -b, a, -ib, zl, farbe, meter); feld(B, P, -a, ib, a, b, zl, farbe, meter);
+  feld(B, P, -a, -ib, -ia, ib, zl, farbe, meter); feld(B, P, ia, -ib, a, ib, zl, farbe, meter);
+}
+// Park: Rasen mit zwei Wegen (einer längs, einer quer); pu = wo der Längsweg liegt
+const PARKWEG = 3.5;
+const parkWegU = (a, b, ia) => (wirr(a * 1.3, b + 0.7) - 0.5) * ia;
+function parkBoden(B, P, ia, ib, pu) {
+  const w = PARKWEG / 2;
+  feld(B, P, -ia, -ib, pu - w, -w, Z.gras, RASEN, 14); feld(B, P, pu + w, -ib, ia, -w, Z.gras, RASEN, 14);
+  feld(B, P, -ia, w, pu - w, ib, Z.gras, RASEN, 14); feld(B, P, pu + w, w, ia, ib, Z.gras, RASEN, 14);
+  feld(B, P, pu - w, -ib, pu + w, ib, Z.pflaster, WEG, 6);                     // Weg längs
+  feld(B, P, -ia, -w, pu - w, w, Z.pflaster, WEG, 6); feld(B, P, pu + w, -w, ia, w, Z.pflaster, WEG, 6);
+}
+// Sportplatz: Rasen, darauf ein Fußballfeld mit weißen Linien, rundherum eine rote Laufbahn
+function sportBoden(B, P, ia, ib) {
+  const fa = Math.min(ia - 8, 34), fb = Math.min(ib - 8, 52), lw = 0.6;
+  if (fa < 15 || fb < 25) { feld(B, P, -ia, -ib, ia, ib, Z.gras, RASEN, 14); return; }
+  rahmen(B, P, ia, ib, fa + 6, fb + 6, Z.gras, RASEN, 14);
+  rahmen(B, P, fa + 6, fb + 6, fa + 1, fb + 1, Z.pflaster, ROT, 6);           // Laufbahn
+  rahmen(B, P, fa + 1, fb + 1, fa, fb, Z.gras, 0xa9bc90, 14);
+  rahmen(B, P, fa, fb, fa - lw, fb - lw, Z.weiss, LINIE, 6);                   // Außenlinie
+  feld(B, P, -fa + lw, -fb + lw, fa - lw, -lw / 2, Z.gras, 0xb4c69a, 14); feld(B, P, -fa + lw, lw / 2, fa - lw, fb - lw, Z.gras, 0xa4b68c, 14);
+  feld(B, P, -fa + lw, -lw / 2, fa - lw, lw / 2, Z.weiss, LINIE, 6);           // Mittellinie
+}
+// Brunnen mitten auf einem Platz (kommt zu den Häusern, weil er senkrechte Wände hat)
+function brunnen(E, x, z, gross) {
+  const y = bodenHoehe(x, z) + LIFT - 0.1, R = 3.5 + gross * 1.2;
+  drehkoerper(E, x, y, z, [[R, 0], [R, 0.9], [R - 0.5, 0.9]], 16, Z.sandstein, 0xe8e2d4);
+  drehkoerper(E, x, y + 0.75, z, [[R - 0.5, 0], [0.02, 0]], 16, Z.glas, 0x4a7896);
+  drehkoerper(E, x, y, z, [[0.9, 0.7], [0.6, 3.6], [1.5, 3.9], [1.3, 4.2], [0.35, 4.4], [0.3, 6.2], [0.6, 6.6], [0.02, 7.2]], 8, Z.sandstein, 0xddd6c6);
+}
+// Boden einer Zelle. P = Raster der Zelle, cw × cl Zelle, st Straße, art aus zellArt
+function zellBoden(B, E, P, x, z, cw, cl, st, art, a, b, stufe, gross, mitte) {
+  const ha = cw / 2, hb = cl / 2, ia = (cw - st) / 2, ib = (cl - st) / 2, geh = Math.min(2.5, st * 0.18), nah = stufe === 'n';
+  if (art === 'leer') { feld(B, P, -ha, -hb, ha, hb, Z.gras, 0xa6b090, 16); return; }
+  if (art === 'markt') {      // Marktplatz in der Mitte der Altstadt: die ganze Zelle Pflaster, Brunnen in der Mitte der Stadt
+    feld(B, P, -ha, -hb, ha, hb, Z.pflaster, PFLASTER, 5);
+    if (nah && mitte && !FREI.some(F => Math.hypot(mitte[0] - F.x, mitte[1] - F.z) < F.r + 8)) brunnen(E, mitte[0], mitte[1], gross);
+    return;
+  }
+  // Straße rundherum (mit dem Nachbarn zusammen ist sie doppelt so breit), nah dazu ein Gehweg
+  if (nah) { rahmen(B, P, ha, hb, ia + geh, ib + geh, Z.pflaster, ASPHALT, 9); rahmen(B, P, ia + geh, ib + geh, ia, ib, Z.pflaster, GEHWEG, 4); }
+  else rahmen(B, P, ha, hb, ia, ib, Z.pflaster, ASPHALT, 9);
+  switch (art) {
+    case 'alt': case 'block': case 'block2':
+      if (nah) { const t = art === 'alt' ? 11 : 13; if (ia > t + 3 && ib > t + 3) feld(B, P, -ia + t, -ib + t, ia - t, ib - t, Z.gras, HOF, 12); }   // Innenhof (die Häuser stehen auf dem Rest)
+      return;
+    case 'platz': feld(B, P, -ia, -ib, ia, ib, Z.pflaster, PFLASTER, 5); if (nah) brunnen(E, x, z, gross); return;
+    case 'park': parkBoden(B, P, ia, ib, parkWegU(a, b, ia)); return;
+    case 'sport': sportBoden(B, P, ia, ib); return;
+    case 'tuerme': feld(B, P, -ia, -ib, ia, ib, Z.pflaster, PFLASTER, 6); return;
+    case 'gewerbe': feld(B, P, -ia, -ib, ia, ib, Z.pflaster, BETON, 8); return;
+    default: feld(B, P, -ia, -ib, ia, ib, Z.gras, RASEN, 14);                    // Zeilen und Siedlung: Rasen und Gärten
+  }
+}
+// Hauptstraßen zwischen den Kuchenstücken (Ausfallstraßen) und an den Grenzen der Zonen (Ringe).
+// In Stücken von 30 m; jedes Stück gehört der Kachel, in der seine Mitte liegt. Nicht über Wasser, Parks und Flugplätze.
+function hauptstrassen(B, o, Zn, x0, z0, x1, z1) {
+  const stueck = (ax, az, bx, bz, w) => {
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    if (mx < x0 || mx >= x1 || mz < z0 || mz >= z1) return;
+    if (seeBei(mx, mz) || flussNah(mx, mz) < 10 || imPark(mx, mz) || amPlatz(mx, mz, 80) || Math.hypot(mx - o.x, mz - o.z) < 60) return;
+    const l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l * w / 2, nz = (bx - ax) / l * w / 2;
+    const q = [[ax + nx, az + nz], [bx + nx, bz + nz], [bx - nx, bz - nz], [ax - nx, az - nz]];
+    B.flach(q, q.map(([x, z]) => bodenHoehe(x, z) + LIFT), Z.pflaster, ASPHALT, 9);
+  };
+  const S = 30, w = 6 + o.gross * 2;
+  for (let k = 0; k < SEKTOREN; k++) {           // Ausfallstraßen auf den Grenzen der Kuchenstücke
+    const wk = k / SEKTOREN * Math.PI * 2 - Math.PI + 1e-4, c = Math.cos(wk), s = Math.sin(wk);
+    const r0 = Math.max(60, o.r * Zn.alt * 0.5), r1 = randVon(o, o.x + c, o.z + s);
+    for (let r = r0; r < r1; r += S) stueck(o.x + c * r, o.z + s * r, o.x + c * Math.min(r + S, r1), o.z + s * Math.min(r + S, r1), w);
+  }
+  for (const rr of [o.r * Zn.alt, Zn.block > Zn.alt ? o.r * Zn.block : 0]) {   // Ringe
+    if (!rr) continue;
+    const n = Math.ceil(rr * Math.PI * 2 / S);
+    for (let k = 0; k < n; k++) {
+      const w0 = k / n * Math.PI * 2, w1 = (k + 1) / n * Math.PI * 2, ax = o.x + Math.cos(w0) * rr, az = o.z + Math.sin(w0) * rr;
+      if (Math.hypot(ax - o.x, az - o.z) > randVon(o, ax, az)) continue;
+      stueck(ax, az, o.x + Math.cos(w1) * rr, o.z + Math.sin(w1) * rr, w - 2);
+    }
+  }
+}
 export function stadtKachel(i, j, stufe) {
-  const G = STADT_KACHEL, x0 = i * G, z0 = j * G, x1 = x0 + G, z1 = z0 + G, E = new FassadenEimer();
+  const G = STADT_KACHEL, x0 = i * G, z0 = j * G, x1 = x0 + G, z1 = z0 + G, E = new FassadenEimer(), B = new FassadenEimer();
+  const mitBoden = stufe !== 's';
   for (const o of ORTE) {
     if (o.x + o.r < x0 || o.x - o.r > x1 || o.z + o.r < z0 || o.z - o.r > z1) continue;
-    const Zn = ZONEN[o.gross], saat = Math.round(o.x * 0.37 + o.z * 0.11);
+    const Zn = ZONEN[o.gross];
+    // Eine Zelle bauen: Häuser (oder Grün) und Boden
+    const baue = (zone, k, d, cw, cl, st) => (x, z, a, b) => {
+      const c = zellArt(o, Zn, zone, k, d, a, b, x, z); if (!c) return;
+      const { art, r } = c, y = bodenHoehe(x, z) - 1.2;
+      switch (art) {
+        case 'alt': blockrand(E, x, y, z, d, cw - st, cl - st, 11 + r() * 3, r,
+          { stil: 'alt', geschosse: o.gross === 3 ? [4, 6] : o.gross === 2 ? [3, 5] : [2, 4], fassaden: [Z.putz, Z.putz, Z.putz, Z.sandstein], dach: 0.88, laden: 0.7 }, stufe); break;
+        case 'block': blockrand(E, x, y, z, d, cw - st, cl - st, 13 + r() * 2, r,
+          { stil: 'block', geschosse: o.gross === 3 ? [5, 6] : [4, 5], fassaden: [Z.putz, Z.putz, Z.sandstein, Z.modern], dach: 0.55, laden: 0.35 }, stufe); break;
+        case 'block2': blockrand(E, x, y, z, d, cw - st, cl - st, 13, r, { stil: 'block', geschosse: [4, 6], fassaden: [Z.putz, Z.modern, Z.backstein], dach: 0.3, laden: 0.2 }, stufe); break;
+        case 'tuerme': tuerme(E, x, y, z, d, cw, cl, r, o.gross); break;
+        case 'gewerbe': gewerbe(E, x, y, z, d, cw, cl, r); break;
+        case 'zeilen': zeilen(E, x, y, z, d, cw, cl, r, o.gross); break;
+        case 'siedlung': siedlung(E, x, y, z, d, cw, cl, r, stufe); break;
+      }
+      if (!mitBoden) return;
+      // liegt die Mitte der Stadt in dieser Zelle? (dort kommt der Brunnen hin)
+      const du = o.x - x, dv = o.z - z, mu = du * Math.cos(d) - dv * Math.sin(d), mv = du * Math.sin(d) + dv * Math.cos(d);
+      zellBoden(B, E, dreh(x, z, d), x, z, cw, cl, st, art, a, b, stufe, o.gross, Math.abs(mu) < cw / 2 && Math.abs(mv) < cl / 2 ? [o.x, o.z] : null);
+    };
     // Altstadt: ein Raster, kleine Blocks, Giebelhäuser
-    {
-      const d = sektorDreh(o, 99), [cw, cl, st] = Zn.zalt;
-      zellen(o, d, cw, cl, x0, z0, x1, z1, (x, z, a, b) => {
-        const r = folge(saat + a * 7919 + b * 104729);
-        if (!frei(o, x, z, d, cw - st, cl - st, 'alt', -1) || r() < 0.06) return;
-        blockrand(E, x, bodenHoehe(x, z) - 1.2, z, d, cw - st, cl - st, 11 + r() * 3, r,
-          { stil: 'alt', geschosse: o.gross === 3 ? [4, 6] : o.gross === 2 ? [3, 5] : [2, 4], fassaden: [Z.putz, Z.putz, Z.putz, Z.sandstein], dach: 0.88, laden: 0.7 }, stufe);
-      });
-    }
+    { const d = sektorDreh(o, 99), [cw, cl, st] = Zn.zalt; zellen(o, d, cw, cl, x0, z0, x1, z1, baue('alt', -1, d, cw, cl, st)); }
     // Blockrand und Außenbezirke: je Kuchenstück ein eigenes Raster
     for (let k = 0; k < SEKTOREN; k++) {
       const d = sektorDreh(o, k);
-      if (Zn.block > Zn.alt) {
-        const [cw, cl, st] = Zn.zblock;
-        zellen(o, d, cw, cl, x0, z0, x1, z1, (x, z, a, b) => {
-          const r = folge(saat + k * 31337 + a * 7919 + b * 104729);
-          if (!frei(o, x, z, d, cw - st, cl - st, 'block', k) || r() < 0.05) return;
-          const y = bodenHoehe(x, z) - 1.2;
-          if (o.gross >= 2 && wirr(Math.floor(x / 700) + 3, Math.floor(z / 700)) < 0.07) { tuerme(E, x, y, z, d, cw, cl, r, o.gross); return; }
-          blockrand(E, x, y, z, d, cw - st, cl - st, 13 + r() * 2, r,
-            { stil: 'block', geschosse: o.gross === 3 ? [5, 6] : [4, 5], fassaden: [Z.putz, Z.putz, Z.sandstein, Z.modern], dach: 0.55, laden: 0.35 }, stufe);
-        });
-      }
-      const [cw, cl, st] = Zn.zaussen;
-      zellen(o, d, cw, cl, x0, z0, x1, z1, (x, z, a, b) => {
-        const r = folge(saat + k * 7777 + a * 7919 + b * 104729 + 1);
-        if (!frei(o, x, z, d, cw - st, cl - st, 'aussen', k)) return;
-        const ab = Math.hypot(x - o.x, z - o.z), aussen = (ab - o.r * Zn.block) / Math.max(1, randVon(o, x, z) - o.r * Zn.block);
-        if (r() < 0.25 * aussen * aussen) return;                       // am Stadtrand lockerer
-        const y = bodenHoehe(x, z) - 1.2, fleck = wirr(Math.floor(x / 560) + o.gross, Math.floor(z / 560) - 3), turmFleck = wirr(Math.floor(x / 900) + 7, Math.floor(z / 900) + 1);
-        if (o.gross >= 2 && turmFleck < (o.gross === 3 ? 0.045 : 0.03) && r() < 0.5) { tuerme(E, x, y, z, d, cw, cl, r, o.gross); return; }
-        if (fleck < 0.12) return;                                         // Grün: Wiese, Sportplatz, Friedhof
-        if (fleck < 0.28) { gewerbe(E, x, y, z, d, cw, cl, r); return; }
-        if (o.gross === 3 && aussen < 0.3 && fleck > 0.85) { blockrand(E, x, y, z, d, cw - st, cl - st, 13, r, { stil: 'block', geschosse: [4, 6], fassaden: [Z.putz, Z.modern, Z.backstein], dach: 0.3, laden: 0.2 }, stufe); return; }
-        if (fleck < (o.gross === 1 ? 0.36 : 0.52)) { zeilen(E, x, y, z, d, cw, cl, r, o.gross); return; }
-        siedlung(E, x, y, z, d, cw, cl, r, stufe);
-      });
+      if (Zn.block > Zn.alt) { const [cw, cl, st] = Zn.zblock; zellen(o, d, cw, cl, x0, z0, x1, z1, baue('block', k, d, cw, cl, st)); }
+      const [cw, cl, st] = Zn.zaussen; zellen(o, d, cw, cl, x0, z0, x1, z1, baue('aussen', k, d, cw, cl, st));
     }
+    if (mitBoden) hauptstrassen(B, o, Zn, x0, z0, x1, z1);
   }
-  return { stadt: E.leer ? null : E.form() };
+  return { stadt: E.leer ? null : E.form(), stadtBoden: B.leer ? null : B.form() };
+}
+
+// Grün in der Stadt für die Bäume (js/landschaft.js): Liegt (x, z) in einem kleinen Park oder am Rand eines Platzes?
+// Gibt 'park', 'platz' oder null zurück; Wege, Spielfeld und die Mitte des Platzes bleiben frei.
+export function stadtGruen(x, z) {
+  for (const o of ORTE) {
+    if (Math.abs(x - o.x) > o.r || Math.abs(z - o.z) > o.r) continue;
+    const zone = zoneVon(o, x, z); if (!zone) continue;
+    const Zn = ZONEN[o.gross], k = zone === 'alt' ? -1 : sektorVon(o, x, z), d = sektorDreh(o, zone === 'alt' ? 99 : k), [cw, cl, st] = rasterVon(Zn, zone);
+    // in welcher Zelle? (dieselbe Rechnung wie in zellen())
+    const c = Math.cos(d), s = Math.sin(d), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c;
+    const a = Math.floor(u / cw), b = Math.floor(v / cl), lu = u - (a + 0.5) * cw, lv = v - (b + 0.5) * cl;
+    const ia = (cw - st) / 2 - 2, ib = (cl - st) / 2 - 2;
+    if (Math.abs(lu) > ia || Math.abs(lv) > ib) return null;                     // auf der Straße
+    const cx = o.x + (a + 0.5) * cw * c + (b + 0.5) * cl * s, cz = o.z - (a + 0.5) * cw * s + (b + 0.5) * cl * c;
+    const art = zellArt(o, Zn, zone, k, d, a, b, cx, cz)?.art;
+    if (art === 'park') { const pu = parkWegU(a, b, ia + 2); return Math.abs(lu - pu) > PARKWEG + 1.5 && Math.abs(lv) > PARKWEG + 1.5 ? 'park' : null; }
+    if (art === 'sport') return Math.abs(lu) > ia - 4 || Math.abs(lv) > ib - 4 ? 'park' : null;
+    if (art === 'platz') return Math.abs(lu) > ia - 4 || Math.abs(lv) > ib - 4 ? 'platz' : null;
+    // Gärten: in der Siedlung zwischen den zwei Häuserreihen, bei den Wohnzeilen zwischen den langen Häusern
+    if (art === 'siedlung') return Math.abs(lv) < 4 || Math.abs(lv) > ib - 1 ? 'garten' : null;
+    if (art === 'zeilen') { const n = cl > 100 ? 3 : 2; for (let q = 0; q < n; q++) if (Math.abs(lv - (-cl / 2 + (q + 0.5) * cl / n)) < 10) return null; return 'garten'; }
+    return null;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- Wahrzeichen: stehen immer, man sieht sie schon von weitem
