@@ -67,14 +67,57 @@ export const SEEN = [
   see('Forggensee', 47.615, 10.735, 4.0, 1.2, 0, 781), see('Riegsee', 47.697, 11.228, 0.9, 0.5, 0, 659)
 ];
 const linie = (name, breit, ...pp) => { const p = pp.map(([lat, lon]) => ort(lat, lon)), xs = p.map(q => q[0]), zs = p.map(q => q[1]); return { name, breit, p, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; };
+// Flüsse: Die Eckpunkte sind nur grob. maeander() legt eine weiche Kurve hindurch (alle 125 m ein Punkt) und lässt sie
+// in Schleifen hin und her pendeln – in Städten weniger (dort ist der Fluss oft begradigt). breit = Wasser in Metern.
+// Jeder Punkt hat als dritte Zahl die Kiesbank an der Innenseite der Schleife: + = auf der einen Seite, − = auf der anderen, 0 = keine.
+const welle = (s, w) => 0.62 * Math.sin(s / w * 6.283 + 0.7) + 0.28 * Math.sin(s / w * 2.71 + 2.1) + 0.1 * Math.sin(s / w * 13.1);
+function maeander(L, schleife, schlinge) {
+  const P = L.p, dicht = [], SCHRITT = 125;
+  // weiche Kurve durch die Eckpunkte (Catmull-Rom)
+  const pt = (i) => P[Math.max(0, Math.min(P.length - 1, i))];
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = pt(i - 1), b = pt(i), c = pt(i + 1), d = pt(i + 2), n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / SCHRITT));
+    for (let k = 0; k < n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t, f = (u, v, w, q) => 0.5 * (2 * v + (-u + w) * t + (2 * u - 5 * v + 4 * w - q) * t2 + (-u + 3 * v - 3 * w + q) * t3);
+      dicht.push([f(a[0], b[0], c[0], d[0]), f(a[1], b[1], c[1], d[1])]);
+    }
+  }
+  dicht.push([P[P.length - 1][0], P[P.length - 1][1]]);
+  let s = 0; const lang = dicht.reduce((l, q, i) => i ? l + Math.hypot(q[0] - dicht[i - 1][0], q[1] - dicht[i - 1][1]) : 0, 0), neu = [];
+  for (let i = 0; i < dicht.length; i++) {
+    const a = dicht[Math.max(0, i - 1)], b = dicht[Math.min(dicht.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, qx = -(b[1] - a[1]) / l, qz = (b[0] - a[0]) / l;
+    if (i) s += Math.hypot(dicht[i][0] - dicht[i - 1][0], dicht[i][1] - dicht[i - 1][1]);
+    let ruhig = sanft(s, 0, 1500) * sanft(lang - s, 0, 1500);            // am Anfang und Ende genau auf dem Eckpunkt
+    for (const o of ORTE_GROB) { const d = Math.hypot(dicht[i][0] - o.x, dicht[i][1] - o.z); ruhig *= 0.25 + 0.75 * sanft(d, o.r * 0.6, o.r * 1.3); }
+    const w = welle(s, schleife) * schlinge * ruhig + 0.35 * schlinge * ruhig * Math.sin(s / (schleife * 4.3) + 1.3);
+    const kies = -welle(s, schleife) * ruhig;                                // an der Innenseite der Schleife
+    neu.push([dicht[i][0] + qx * w, dicht[i][1] + qz * w, Math.abs(kies) > 0.35 ? Math.sign(kies) * (Math.abs(kies) - 0.35) / 0.65 : 0]);
+  }
+  L.p = neu;
+  rahmen(L); return L;
+}
+// Kästen um je 16 Stücke einer Linie: So muss abstandLinie nur die Stücke in der Nähe genau ansehen.
+function rahmen(L) {
+  const p = L.p; L.teile = [];
+  L.x0 = Infinity; L.x1 = -Infinity; L.z0 = Infinity; L.z1 = -Infinity;
+  for (let i = 0; i < p.length - 1; i += 16) {
+    const T = { i0: i, i1: Math.min(p.length - 1, i + 16), x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    for (let k = T.i0; k <= T.i1; k++) { T.x0 = Math.min(T.x0, p[k][0]); T.x1 = Math.max(T.x1, p[k][0]); T.z0 = Math.min(T.z0, p[k][1]); T.z1 = Math.max(T.z1, p[k][1]); }
+    L.x0 = Math.min(L.x0, T.x0); L.x1 = Math.max(L.x1, T.x1); L.z0 = Math.min(L.z0, T.z0); L.z1 = Math.max(L.z1, T.z1);
+    L.teile.push(T);
+  }
+}
+// grobe Lage der großen Städte (die Liste ORTE steht weiter unten)
+const ORTE_GROB = [[48.137, 11.575, 8500], [48.370, 10.900, 2200], [47.856, 12.125, 2200], [48.540, 12.150, 2200], [47.912, 11.420, 1100], [47.760, 11.560, 1100], [48.400, 11.750, 1100], [48.050, 10.875, 1100], [48.060, 12.230, 1100]]
+  .map(([lat, lon, r]) => { const [x, z] = ort(lat, lon); return { x, z, r }; });
 export const FLUESSE = [
-  linie('Isar', 150, [47.44, 11.26], [47.52, 11.28], [47.565, 11.48], [47.60, 11.58], [47.68, 11.57], [47.76, 11.56], [47.83, 11.50], [47.91, 11.43], [48.03, 11.52], [48.14, 11.59], [48.25, 11.67], [48.40, 11.76], [48.48, 11.95], [48.54, 12.15], [48.62, 12.40]),
-  linie('Lech', 150, [47.50, 10.62], [47.57, 10.70], [47.66, 10.76], [47.81, 10.90], [47.93, 10.90], [48.05, 10.88], [48.20, 10.86], [48.37, 10.91], [48.50, 10.88], [48.62, 10.86]),
-  linie('Inn', 180, [47.38, 11.95], [47.48, 12.06], [47.58, 12.17], [47.72, 12.13], [47.86, 12.13], [47.96, 12.17], [48.06, 12.23], [48.15, 12.33], [48.25, 12.52], [48.27, 12.66]),
-  linie('Loisach', 90, [47.42, 10.93], [47.49, 11.10], [47.58, 11.16], [47.66, 11.24], [47.655, 11.33], [47.70, 11.39], [47.80, 11.42], [47.91, 11.43]),
-  linie('Amper', 80, [48.08, 11.13], [48.13, 11.20], [48.18, 11.25], [48.26, 11.44], [48.33, 11.60], [48.42, 11.74], [48.48, 11.95]),
-  linie('Ammer', 70, [47.60, 11.07], [47.70, 11.00], [47.80, 11.07], [47.87, 11.13], [47.935, 11.125]),
-  linie('Mangfall', 70, [47.745, 11.745], [47.86, 11.80], [47.87, 11.95], [47.86, 12.13])
+  maeander(linie('Isar', 80, [47.44, 11.26], [47.52, 11.28], [47.565, 11.48], [47.60, 11.58], [47.68, 11.57], [47.76, 11.56], [47.83, 11.50], [47.91, 11.43], [47.97, 11.465], [48.03, 11.52], [48.06, 11.535], [48.08, 11.53], [48.105, 11.548], [48.13, 11.583], [48.15, 11.595], [48.18, 11.61], [48.21, 11.635], [48.25, 11.67], [48.40, 11.76], [48.48, 11.95], [48.54, 12.15], [48.62, 12.40]), 1500, 160),
+  maeander(linie('Lech', 80, [47.50, 10.62], [47.57, 10.70], [47.66, 10.76], [47.81, 10.90], [47.93, 10.90], [48.05, 10.88], [48.20, 10.86], [48.37, 10.91], [48.50, 10.88], [48.62, 10.86]), 1700, 150),
+  maeander(linie('Inn', 110, [47.38, 11.95], [47.48, 12.06], [47.58, 12.17], [47.72, 12.13], [47.86, 12.13], [47.96, 12.17], [48.06, 12.23], [48.15, 12.33], [48.25, 12.52], [48.27, 12.66]), 2600, 320),
+  maeander(linie('Loisach', 50, [47.42, 10.93], [47.49, 11.10], [47.58, 11.16], [47.66, 11.24], [47.655, 11.33], [47.70, 11.39], [47.80, 11.42], [47.91, 11.43]), 900, 110),
+  maeander(linie('Amper', 45, [48.08, 11.13], [48.13, 11.20], [48.18, 11.25], [48.26, 11.44], [48.33, 11.60], [48.42, 11.74], [48.48, 11.95]), 800, 120),
+  maeander(linie('Ammer', 35, [47.60, 11.07], [47.70, 11.00], [47.80, 11.07], [47.87, 11.13], [47.935, 11.125]), 650, 90),
+  maeander(linie('Mangfall', 40, [47.745, 11.745], [47.86, 11.80], [47.87, 11.95], [47.86, 12.13]), 700, 100)
 ];
 // Autobahnen als Landmarken (nur grob)
 export const STRASSEN = [
@@ -115,10 +158,21 @@ export const GIPFEL = [
 ];
 
 // ---------------------------------------------------------------- Abstand zu Linien und Seen
+function stueck(p, i, x, z) {
+  const ax = p[i - 1][0], az = p[i - 1][1], bx = p[i][0] - ax, bz = p[i][1] - az, t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1), 0, 1);
+  return Math.hypot(x - ax - bx * t, z - az - bz * t);
+}
 function abstandLinie(L, x, z, mehrAls = 0) {
   // mehrAls: Ist die Linie sicher weiter weg als das, wird nicht genau gerechnet (spart viel Zeit)
   if (mehrAls && (x < L.x0 - mehrAls || x > L.x1 + mehrAls || z < L.z0 - mehrAls || z > L.z1 + mehrAls)) return mehrAls;
-  let best = Infinity; const p = L.p;
+  let best = mehrAls || Infinity; const p = L.p;
+  if (L.teile) {                                                           // lange Linie: nur die Kästen in der Nähe ansehen
+    for (const T of L.teile) {
+      const dx = Math.max(T.x0 - x, 0, x - T.x1), dz = Math.max(T.z0 - z, 0, z - T.z1); if (dx * dx + dz * dz >= best * best) continue;
+      for (let i = T.i0 + 1; i <= T.i1; i++) best = Math.min(best, stueck(p, i, x, z));
+    }
+    return best;
+  }
   for (let i = 1; i < p.length; i++) {
     const ax = p[i - 1][0], az = p[i - 1][1], bx = p[i][0] - ax, bz = p[i][1] - az, t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz), 0, 1);
     const d = Math.hypot(x - ax - bx * t, z - az - bz * t); if (d < best) best = d;
@@ -140,6 +194,12 @@ const kamm = (x, z) => {
   return 0.68 * a * a + 0.32 * b;
 };
 const buckel = (x, z) => 0.5 * Math.sin(x * 0.0031 + 1.3 + 1.2 * Math.sin(z * 0.0017)) * Math.cos(z * 0.0027 - 0.4) + 0.3 * Math.sin(x * 0.0079 - z * 0.0053) + 0.2 * Math.sin(z * 0.0131 + x * 0.0097);
+// Grate: „umgeklappte“ Wellen (1 − |sin|) geben spitze Kämme und runde Täler, drei Größen übereinander (0 … 1)
+const grat = (x, z) => {
+  const a = 1 - Math.abs(Math.sin(x * 0.0021 + 0.8 * Math.sin(z * 0.0013) + 0.3)), b = 1 - Math.abs(Math.sin(z * 0.0029 - x * 0.0011 + 1.7 + 0.6 * Math.sin(x * 0.0019)));
+  const c = 1 - Math.abs(Math.sin(x * 0.0061 + z * 0.0047 + 2.9)), d = 1 - Math.abs(Math.sin(z * 0.0083 - x * 0.0057));
+  return 0.42 * a * a + 0.33 * b * b + 0.15 * c * c + 0.1 * d;
+};
 const ALLE_STUETZEN = [...ORTE, ...STUETZEN];
 const TAL = FLUESSE.filter(f => ['Isar', 'Inn', 'Loisach', 'Lech', 'Ammer'].includes(f.name));
 // Höhe über dem Meer ohne Seen und ohne Flugplätze, dazu „berg“ (0 = Flachland oder Talboden, 1 = Berghang mitten in den Alpen). Nur für die Tabelle unten.
@@ -193,7 +253,13 @@ export function bodenHoehe(x, z) {
   if (x * x + (z - 500) * (z - 500) < 9e6) return 0;                       // um Lerchenfeld: sofort fertig (das Meiste spielt hier)
   tabelle();
   const berg = lies(TAB.B, x, z);
-  let h = lies(TAB.H, x, z) + (9 + 120 * berg) * buckel(x, z) - NN;
+  // Direkt an einem echten Gipfel werden Buckel und Grate nach oben leiser, damit er seine echte Höhe behält
+  let still = 1;
+  if (berg > 0.05) for (const g of GIPFEL) { const d2 = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z); if (d2 < 2.5e7) still = Math.min(still, 1 - Math.exp(-d2 / 3e6)); }
+  let h = lies(TAB.H, x, z) + (9 + 120 * berg * still) * buckel(x, z) - NN;
+  // scharfe Grate und Rinnen in den Bergen, je höher, desto wilder (oben im Hochgebirge bis 900 m Unterschied).
+  // Am Gipfel heben die Grate nichts an (sonst wäre er zu hoch), sie graben nur Rinnen hinein.
+  if (berg > 0.05) { const g = grat(x, z) - 0.25; h += berg * berg * (220 + 680 * sanft(h + NN, 1200, 2300)) * (g > 0 ? g * still : g); }
   for (const P of PLAETZE) { const d = Math.hypot(x - P.mx, z - P.mz); if (d < P.rand) h = P.hoehe + (h - P.hoehe) * sanft(d, P.flach, P.rand); }
   for (const S of SEEN) {
     if (Math.abs(x - S.x) > 1.5 * (S.a + S.b) || Math.abs(z - S.z) > 1.5 * (S.a + S.b)) continue;
@@ -293,6 +359,13 @@ export function artVon(a, x, z) {
 }
 // Wie nah ist der nächste Fluss? (Meter, höchstens 3000; kleiner als 0 = im Fluss)
 export const flussNah = (x, z) => (tabelle(), lies(TAB.F, x, z));
+// Genauer Abstand zum Ufer des nächsten Flusses (Meter vom Wasserrand, kleiner als 0 = im Wasser, höchstens 300).
+// Die Tabelle oben ist dafür zu grob (alle 250 m), die Schleifen der Flüsse sind enger.
+export function flussUfer(x, z) {
+  if (flussNah(x, z) > 300) return 300;
+  let best = 300; for (const F of FLUESSE) best = Math.min(best, abstandLinie(F, x, z, best + F.breit / 2) - F.breit / 2);
+  return best;
+}
 // Die höchste Stelle zwischen zwei Orten (für den Flugplaner: Wie hoch muss ich mindestens fliegen?)
 export function hoechstesZwischen(ax, az, bx, bz, breit = 1500) {
   const l = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.ceil(l / 400)), qx = -(bz - az) / (l || 1), qz = (bx - ax) / (l || 1);

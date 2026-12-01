@@ -2,7 +2,8 @@
 // Das Gelände ist viel zu groß, um es überall fein zu zeichnen. Deshalb wandert es mit dem Flugzeug mit:
 // Acht Tücher liegen ineinander. Das innerste ist fein (ein Punkt alle 40 m) und klein, jedes weitere ist doppelt so grob
 // und doppelt so groß. So sieht man nah jeden Hügel und fern noch die Alpen, mit immer gleich vielen Dreiecken.
-import { bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, flussNah, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
+import { parkBei } from './stadt.js';
+import { bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, flussUfer, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
 
 const THREE = window.THREE;
 const M = 64, N = M + 1;                       // ein Tuch hat 64 × 64 Kästchen
@@ -10,20 +11,24 @@ const FEIN = 40, STUFEN = 8;                   // feinstes Tuch: 40 m, gröbstes
 const bruch = v => v - Math.floor(v);
 const wirr = (a, b) => bruch(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);       // fester „Zufall“ für einen Ort
 
+// Farben je Bodenart (unter einem Fluss: dunkles Ufer-Grün – das Wasser selbst ist ein eigenes Band, siehe baueBaender).
 // Farben je Bodenart. Aus der Nähe malt das Malprogramm unten Felder, Wald und Gärten darüber;
 // diese Farben sieht man nur von weit weg (dann mischen sie sich wie im echten Blick aus großer Höhe).
-const FARBE = { see: 0x34689c, fluss: 0x4a80b4, ort: 0x8a837a, dorf: 0x6f7a58, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x748f52, fels: 0x77746d, schnee: 0xe9edf2 };
+const FARBE = { see: 0x34689c, fluss: 0x3a5530, ort: 0x77746f, park: 0x3a5a24, dorf: 0x6f7a58, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x5f7a45, fels: 0x77746d, schnee: 0xe9edf2, ufer: 0x33502a };
 for (const k in FARBE) FARBE[k] = new THREE.Color(FARBE[k]);
+function naechsteStadt(x, z) { let b = null, bd = Infinity; for (const o of ORTE) { const d = Math.hypot(x - o.x, z - o.z) - o.r; if (d < bd) { bd = d; b = o; } } return b; }
 export function bodenFarbe(x, z, h, c, art = bodenArt(x, z, h)) {
   c.copy(FARBE[art]);
-  // ein Fluss ist schmal: Nah dran färbt er das Ufer nur ein wenig
-  if (art !== 'see' && art !== 'fluss') { const fl = flussNah(x, z); if (fl < 120) c.lerp(FARBE.fluss, 0.5 * (1 - fl / 120)); }
+  // in der Stadt: in der Mitte grau (Straßen, Plätze), nach außen immer mehr Gärten; kleine Städte haben mehr Grün
+  if (art === 'ort') { const o = naechsteStadt(x, z); if (o) { const ab = Math.hypot(x - o.x, z - o.z) / o.r; c.lerp(FARBE.dorf, Math.min(0.9, 0.25 + Math.max(0, (ab - 0.3) * 1.5) + (o.gross === 1 ? 0.3 : o.gross === 2 ? 0.15 : 0))); } }
+  // am Ufer wächst dichtes Grün (Auwald, Gebüsch)
+  if (art !== 'see' && art !== 'fluss' && art !== 'ort') { const fl = flussUfer(x, z); if (fl < 70) c.lerp(FARBE.ufer, 0.55 * (1 - Math.max(0, fl) / 70)); }
   const hell = 0.92 + 0.16 * wirr(x * 0.37, z * 0.53);
   c.r *= hell; c.g *= hell; c.b *= hell;
   return c;
 }
 // Welche Muster malt das Malprogramm hier? [Flachland (Felder oder Wald je nach Wellen-Muster), Wald, Siedlung, nur Felder]
-const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 1, 0], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
+const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 0.55, 0], park: [0, 0, 0, 0], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
 const KEIN = [0, 0, 0, 0];
 
 // ---------------------------------------------------------------- Das Malprogramm für den Boden
@@ -32,7 +37,7 @@ const KEIN = [0, 0, 0, 0];
 // Alles hängt nur vom Ort ab (fester „Zufall“) – derselbe Acker sieht immer gleich aus. Von weit weg wird das Muster
 // sanft weggeblendet, sonst flimmert es.
 export const BODEN_GLSL = `
-varying vec3 vWelt; varying vec4 vMuster;
+varying vec3 vWelt; varying vec4 vMuster; varying vec3 vNormW;
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float rausch(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -82,21 +87,43 @@ vec3 garten(vec2 w) {
 export function bodenMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 muster; varying vec3 vWelt; varying vec4 vMuster;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWelt = (modelMatrix * vec4(position, 1.0)).xyz; vMuster = muster;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 muster; varying vec3 vWelt; varying vec4 vMuster; varying vec3 vNormW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWelt = (modelMatrix * vec4(position, 1.0)).xyz; vMuster = muster; vNormW = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BODEN_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 w = vWelt.xz; float fern = smoothstep(25.0, 110.0, length(fwidth(w)));
-        vec3 grund = diffuseColor.rgb, mus = vec3(0.0); float summe = vMuster.x + vMuster.y + vMuster.z + vMuster.w;
+        vec3 grund = diffuseColor.rgb, mus = vec3(0.0); vec4 muster = vMuster;
+        muster.w *= 1.0 - smoothstep(950.0, 1150.0, vWelt.y + ${NN.toFixed(1)});   // hoch in den Bergen keine Äcker mehr, nur Bergwiese
+        float summe = muster.x + muster.y + muster.z + muster.w;
         if (summe > 0.01 && fern < 0.999) {
           vec3 wald = waldKronen(w);
           if (vMuster.x > 0.01) { float f = waldFleck(w), rw = fwidth(f) + 0.004; mus += vMuster.x * mix(acker(w, fern), wald, smoothstep(0.42 - rw, 0.42 + rw, f)); }
           if (vMuster.y > 0.01) mus += vMuster.y * wald;
-          if (vMuster.w > 0.01) mus += vMuster.w * acker(w, fern);
+          if (muster.w > 0.01) mus += muster.w * acker(w, fern);
           mus = pow(mus, vec3(2.2));                       // die Farben oben sind wie im Malkasten (sRGB) geschrieben
           if (vMuster.z > 0.01) mus += vMuster.z * mix(pow(garten(w), vec3(2.2)), grund, 0.55);     // Siedlung: Gärten, Höfe, Wege
           diffuseColor.rgb = mix(grund, mus + grund * (1.0 - min(summe, 1.0)), (1.0 - fern) * min(summe, 1.0));
+        }
+        // Berge: Fels an steilen Hängen (mit Bändern wie Gesteinsschichten), darüber Schnee, wo es flach genug ist, dass er liegen bleibt
+        float meer = vWelt.y + ${NN.toFixed(1)};
+        if (meer > 850.0) {
+          float steil = 1.0 - normalize(vNormW).y, fw2 = clamp(length(fwidth(w)) / 60.0, 0.0, 1.0);
+          float n1 = mix(rausch(w / 35.0), 0.5, fw2), n2 = rausch(w / 260.0), schicht = 0.5 + 0.5 * sin(meer * 0.09 + n2 * 6.0);
+          vec3 fels = pow(mix(vec3(0.46, 0.45, 0.42), vec3(0.62, 0.60, 0.56), n2) * (0.72 + 0.32 * n1) * (0.88 + 0.16 * schicht), vec3(2.2));
+          // Höher oben wird die Wiese stumpfer, dazwischen dunkle Flecken aus Latschen (Bergkiefern)
+          float hochOben = smoothstep(1250.0, 1750.0, meer + 150.0 * n2);
+          diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.45, 0.49, 0.35) * (0.85 + 0.3 * n1), vec3(2.2)), 0.7 * hochOben);
+          float latschen = smoothstep(0.5, 0.75, mix(rausch(w / 14.0), 0.5, fw2) * 0.6 + n2 * 0.4) * hochOben * (1.0 - smoothstep(1900.0, 2150.0, meer));
+          diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.17, 0.25, 0.15), vec3(2.2)), 0.45 * latschen);
+          float wieFels = smoothstep(0.16 + 0.10 * n2, 0.32 + 0.10 * n2, steil) * smoothstep(900.0, 1250.0, meer);
+          wieFels = max(wieFels, smoothstep(1750.0, 2000.0, meer + 120.0 * n2) * smoothstep(0.05, 0.18, steil));
+          diffuseColor.rgb = mix(diffuseColor.rgb, fels, wieFels);
+          float linie = 2000.0 + 260.0 * rausch(w / 700.0) + 120.0 * n1;
+          float schnee = smoothstep(linie - 60.0, linie + 90.0, meer) * (1.0 - smoothstep(0.28 + 0.15 * n1, 0.5 + 0.15 * n1, steil));
+          schnee *= smoothstep(0.3, 0.55, rausch(w / 240.0) + (meer - 2350.0) / 700.0);    // Schneefelder mit Lücken, ganz oben überall
+          schnee = max(schnee, smoothstep(2600.0, 2800.0, meer) * (1.0 - smoothstep(0.62, 0.8, steil)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.93, 0.95, 0.98), vec3(2.2)) * (0.92 + 0.08 * n1), schnee);
         }
         diffuseColor.rgb *= 0.92 + 0.16 * rausch(w / 900.0);
       }`);
@@ -136,7 +163,7 @@ class Tuch {
         const hx = (h[j * N + Math.min(M, i + 1)] - h[j * N + Math.max(0, i - 1)]) / ((Math.min(M, i + 1) - Math.max(0, i - 1)) * s);
         const hz = (h[Math.min(M, j + 1) * N + i] - h[Math.max(0, j - 1) * N + i]) / ((Math.min(M, j + 1) - Math.max(0, j - 1)) * s);
         const l = 1 / Math.hypot(hx, 1, hz); norm[k3] = -hx * l; norm[k3 + 1] = l; norm[k3 + 2] = -hz * l;
-        const fl = bodenFlaeche(wx, wz, h[k]);
+        let fl = bodenFlaeche(wx, wz, h[k]); if (fl === 'ort' && parkBei(wx, wz)) fl = 'park';
         bodenFarbe(wx, wz, h[k], c, artVon(fl, wx, wz)); farbe[k3] = c.r; farbe[k3 + 1] = c.g; farbe[k3 + 2] = c.b;
         if (this.nr < 5) this.muster.set(MUSTER[fl] || KEIN, k * 4);       // die groben Tücher sind so weit weg, dass man kein Muster mehr sieht
       }
@@ -183,34 +210,37 @@ export function baueSeen(szene) {
 // ---------------------------------------------------------------- Flüsse und Autobahnen: Bänder, die sich über das Gelände legen
 export function baueBaender(szene) {
   const ort = [], idx = [], farbe = [], c = new THREE.Color();
-  const band = (L, col, hoch, schritt) => {
-    c.set(col);
-    for (let k = 1; k < L.p.length; k++) {
-      const a = L.p[k - 1], b = L.p[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / schritt)), qx = (b[1] - a[1]) / l * L.breit / 2, qz = -(b[0] - a[0]) / l * L.breit / 2;
-      for (let i = 0; i <= n; i++) {
-        const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n;
-        if (seeBei(x, z)) { if (i < n) continue; }                              // im See braucht es kein Band
-        const y = Math.max(bodenHoehe(x, z), bodenHoehe(x + qx, z + qz), bodenHoehe(x - qx, z - qz)) + hoch, v = ort.length / 3;
-        ort.push(x + qx, y, z + qz, x - qx, y, z - qz); farbe.push(c.r, c.g, c.b, c.r, c.g, c.b);
-        if (i < n && !seeBei(a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n)) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
-      }
+  // ein Streifen von Punkt zu Punkt; links/rechts = Abstand der beiden Kanten von der Mittellinie (quer zur Fließrichtung)
+  const streifen = (P, links, rechts, col, hoch) => {
+    let vor = -1;
+    for (let i = 0; i < P.length; i++) {
+      const [x, z] = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, qx = -(b[1] - a[1]) / l, qz = (b[0] - a[0]) / l;
+      const lw = links(i), rw = rechts(i);
+      if (seeBei(x, z) || lw + rw < 3) { vor = -1; continue; }                // im See braucht es kein Band
+      const x1 = x + qx * lw, z1 = z + qz * lw, x2 = x - qx * rw, z2 = z - qz * rw;
+      const y = Math.max(bodenHoehe(x, z), bodenHoehe(x1, z1), bodenHoehe(x2, z2)) + hoch, v = ort.length / 3, f = typeof col === 'function' ? col(i) : col;
+      ort.push(x1, y, z1, x2, y, z2); farbe.push(f.r, f.g, f.b, f.r, f.g, f.b);
+      if (vor >= 0) idx.push(vor, vor + 1, v, vor + 1, v + 1, v);
+      vor = v;
     }
   };
-  for (const f of FLUESSE) band(f, 0x4f86b8, 1.2, 160);
-  for (const s of STRASSEN) band(s, 0x62666b, 2.0, 200);
+  // Flüsse: Wasser grün-blau (Alpenflüsse sind trüb türkis), an den Innenseiten der Schleifen helle Kiesbänke
+  const WASSER = { Isar: 0x3f7f86, Loisach: 0x3f7f86, Lech: 0x447b84, Inn: 0x5b7f7b, Amper: 0x48695c, Ammer: 0x48695c, Mangfall: 0x40727a };
+  const KIES = new THREE.Color(0xb3ab98), w = new THREE.Color(), wh = new THREE.Color();
+  for (const F of FLUESSE) {
+    const P = F.p, h = F.breit / 2; w.set(WASSER[F.name] ?? 0x3f7480);
+    // das Wasser ist an manchen Stellen heller (flach, schnell) – Farbe je Punkt leicht verschieden
+    const farbeI = i => wh.copy(w).multiplyScalar(0.9 + 0.2 * wirr(P[i][0] * 0.01, P[i][1] * 0.01));
+    streifen(P, () => h, () => h, farbeI, 1.2);
+    streifen(P, i => h + Math.max(0, P[i][2] || 0) * F.breit * 0.9, () => 2 - h, KIES, 1.0);       // Kiesbank auf der einen Seite …
+    streifen(P, () => 2 - h, i => h + Math.max(0, -(P[i][2] || 0)) * F.breit * 0.9, KIES, 1.0);    // … oder auf der anderen
+  }
+  for (const s of STRASSEN) {
+    const P = []; for (let k = 1; k < s.p.length; k++) { const a = s.p[k - 1], b = s.p[k], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 200)); for (let i = 0; i < n; i++) P.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); }
+    P.push(s.p[s.p.length - 1]); streifen(P, () => s.breit / 2, () => s.breit / 2, c.set(0x62666b).clone(), 2.0);
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(ort, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); g.setIndex(idx);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.frustumCulled = false; szene.add(m); return m;
 }
 
-// ---------------------------------------------------------------- Städte: Kirchturm je Stadt und die Wahrzeichen von München
-// Die Häuser selbst baut js/landschaft.js (nur in der Nähe). Die Türme hier stehen immer – daran erkennt man eine Stadt schon von weitem.
-export function baueOrte(szene) {
-  const haus = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), ORTE.length + 3), Mx = new THREE.Matrix4(), Q = new THREE.Quaternion(), c = new THREE.Color();
-  let n = 0;
-  const kiste = (x, zz, w, h, l, farbe) => { Mx.compose(new THREE.Vector3(x, bodenHoehe(x, zz) + h / 2 - 0.5, zz), Q, new THREE.Vector3(w, h, l)); haus.setMatrixAt(n, Mx); c.set(farbe); haus.setColorAt(n, c); n++; };
-  for (const o of ORTE) kiste(o.x, o.z, 9, 38 + o.gross * 10, 9, 0xe6e0d4);                     // Kirchturm
-  // München: zwei Türme mit Hauben (Frauenkirche) und der Fernsehturm im Norden
-  const mu = ORTE[0]; kiste(mu.x + 60, mu.z, 14, 98, 14, 0xa5563c); kiste(mu.x + 85, mu.z, 14, 98, 14, 0xa5563c); kiste(mu.x + 2600, mu.z + 4000, 9, 290, 9, 0xc9cdd2);
-  haus.count = n; szene.add(haus); return haus;
-}
 export { NN };

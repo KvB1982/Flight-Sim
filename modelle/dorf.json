@@ -1,0 +1,88 @@
+{
+ "bild": "dorf.webp",
+ "modelle": {
+  "dorfhaus": {
+   "ab": 0,
+   "ecken": 890,
+   "dreiecke": 690,
+   "masse": [
+    7.62,
+    10.5,
+    8.3
+   ],
+   "zellen": {
+    "rot": 0,
+    "braun": 1
+   }
+  },
+  "wohnhaus": {
+   "ab": 32620,
+   "ecken": 2461,
+   "dreiecke": 1749,
+   "masse": [
+    7.5,
+    8.5,
+    13.18
+   ],
+   "zellen": {
+    "blau": 2,
+    "rot": 3
+   }
+  },
+  "kirche": {
+   "ab": 121868,
+   "ecken": 1219,
+   "dreiecke": 1017,
+   "masse": [
+    25.64,
+    30,
+    20.82
+   ],
+   "zellen": {
+    "rot": 4
+   }
+  },
+  "stall": {
+   "ab": 166980,
+   "ecken": 1578,
+   "dreiecke": 1045,
+   "masse": [
+    19.96,
+    8,
+    8.88
+   ],
+   "zellen": {
+    "rot": 5,
+    "grau": 6
+   }
+  },
+  "huette": {
+   "ab": 223748,
+   "ecken": 1503,
+   "dreiecke": 974,
+   "masse": [
+    7.61,
+    6.5,
+    6.7
+   ],
+   "zellen": {
+    "gruen": 7
+   }
+  },
+  "heurund": {
+   "ab": 277688,
+   "ecken": 512,
+   "dreiecke": 363,
+   "masse": [
+    1.57,
+    1.5,
+    1.39
+   ],
+   "zellen": {
+    "gelb": 8
+   }
+  }
+ },
+ "spalten": 4,
+ "reihen": 3
+}

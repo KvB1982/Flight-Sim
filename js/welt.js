@@ -2,7 +2,8 @@
 // Alles aus einfachen Formen und selbst gemalten Bildern. three.js kommt als normales Skript (window.THREE).
 import { PLATZ, bodenHoehe, PAPI_WINKEL, anflug, platzrunde, anflugweg } from './platz.js';
 import { PLAETZE } from './region.js';
-import { Gelaende, baueSeen, baueBaender, baueOrte } from './gelaende3d.js';
+import { Gelaende, baueSeen, baueBaender } from './gelaende3d.js';
+import { baueWahrzeichen } from './stadt.js';
 import { Landschaft } from './landschaft.js';
 
 const THREE = window.THREE;
@@ -90,7 +91,7 @@ export class Welt {
   baueGelaende() {
     // Das Alpenvorland: Gelände, das mit dem Flugzeug mitwandert, dazu Seen, Flüsse, Autobahnen und Städte (js/gelaende3d.js)
     this.gelaende = new Gelaende(this.szene); this.gelaende.schritt(0, 0);
-    baueSeen(this.szene); baueBaender(this.szene); baueOrte(this.szene);
+    baueSeen(this.szene); baueBaender(this.szene); baueWahrzeichen(this.szene);
     // Dörfer, Höfe, Städte, Landstraßen und Bäume in der Nähe der Kamera (js/landschaft.js)
     this.landschaft = new Landschaft(this.szene);
     // eine Landstraße beim Heimatplatz als Landmarke

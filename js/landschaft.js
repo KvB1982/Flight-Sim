@@ -11,7 +11,10 @@
 //
 // Die Dörfer gibt es so nicht wirklich: Das Spiel verteilt sie selbst (region.js: doerfer). Die Städte stehen dort, wo sie
 // auf der Landkarte liegen, ihre Häuser und Straßen sind ausgedacht.
-import { bodenHoehe, bodenArt, seeBei, flussNah, amPlatz, doerfer, landstrassen, DORF_RASTER, ORTE } from './region.js';
+import { DORF, ModellEimer, ladeDorfModelle } from './dorfmodelle.js';
+import { fassadenMaterial } from './fassaden.js';
+import { stadtKachel, hatStadt, parkBei, stadtBereit, STADT_KACHEL, STADT_WEIT, STADT_SPAR_AB, STADT_NAH_BIS } from './stadt.js';
+import { bodenHoehe, bodenArt, seeBei, flussNah, flussUfer, amPlatz, doerfer, landstrassen, DORF_RASTER, ORTE, waldFleck } from './region.js';
 
 const THREE = window.THREE;
 const bruch = v => v - Math.floor(v);
@@ -20,6 +23,7 @@ const folge = saat => { let s = (saat * 2654435761) >>> 0 || 1; return () => { s
 
 // ---------------------------------------------------------------- Zahlen zum Einstellen
 export const HAUS_KACHEL = 2000, HAUS_WEIT = 7500, HAUS_SPAR_AB = 3800;   // Häuser: Kachel 2 km, bis 7,5 km weit, ab 3,8 km gespart
+export const HAUS_NAH_BIS = 700;            // Kacheln, deren Rand näher ist: Häuser aus dem Reitturnier statt Kisten
 export const BAUM_KACHEL = 1000, BAUM_WEIT = 3600, BAUM_SPAR_AB = 1900;   // Bäume: Kachel 1 km, bis 3,6 km weit
 export const BAUM_HOCH_BIS = 2600;          // höher als so viele Meter über dem Boden: keine Bäume mehr (man sieht sie nicht)
 export const WALD_ABSTAND = 19;             // so viele Meter liegen zwischen zwei Bäumen im Wald
@@ -135,48 +139,122 @@ function kirche(E, r, x, z, d, gross = 1) {
 }
 
 // ---------------------------------------------------------------- Ein Dorf: zwei bis vier Straßen von der Kirche weg, Häuser an beiden Seiten
-function dorfBauen(E, S, D, spar) {
-  const r = folge(D.nr * 7 + 3);
+// Jedes Dorf hat seine eigene Art (wie es aussieht, hängt an seiner Nummer und an der Gegend):
+//   fachwerk = vor allem Fachwerkhäuser mit rotem oder braunem Dach
+//   garten   = Wohnhäuser mit Fensterläden und Blumenkästen
+//   bauern   = viele Höfe: Haus und langer Stall, Heuballen davor
+//   berg     = am Alpenrand: Blockhütten und Höfe
+//   weiler   = nur ein paar Höfe ohne Kirche
+// Der Plan (wo was steht) ist immer derselbe – egal, ob man das Dorf von weitem (einfache Kisten) oder von nahem
+// (Häuser aus dem Reitturnier) sieht. Jedes Haus hat dafür seine eigene Zufalls-Zahl (saat).
+export function dorfArt(D) {
+  if (D.weiler) return 'weiler';
+  if (bodenHoehe(D.x, D.z) > 260) return 'berg';
+  const w = wirr(D.nr * 0.37, D.nr * 0.11);
+  return w < 0.36 ? 'fachwerk' : w < 0.68 ? 'garten' : 'bauern';
+}
+const ANTEIL = {   // wie viele Höfe, Fachwerk-, Wohnhäuser, Hütten (der Rest der Zahl bis 1)
+  fachwerk: [0.12, 0.64, 0.2, 0], garten: [0.12, 0.2, 0.64, 0], bauern: [0.45, 0.33, 0.2, 0], berg: [0.25, 0.3, 0.05, 0.4], weiler: [0.6, 0.2, 0.1, 0.1]
+};
+const PLAENE = new Map();
+export function dorfPlan(D) {
+  let plan = PLAENE.get(D.nr); if (plan) return plan;
+  const r = folge(D.nr * 7 + 3), art = dorfArt(D), anteil = ANTEIL[art], haufen = !D.weiler && art !== 'garten';
   const strassen = D.weiler ? 1 + Math.floor(r() * 2) : 2 + Math.floor(r() * 3), w0 = r() * Math.PI * 2;
-  if (!D.weiler) kirche(E, r, D.x, D.z, w0 + 0.4, 0.8 + r() * 0.35);
+  plan = { art, haeuser: [], wege: [], kirche: D.weiler ? null : { x: D.x, z: D.z, d: w0 + 0.4, g: 0.8 + r() * 0.35, saat: r() * 1e9 | 0 } };
   for (let k = 0; k < strassen; k++) {
-    const w = w0 + k * Math.PI * 2 / strassen + (r() - 0.5) * 0.7, lang = D.r * (0.8 + r() * 0.5), knick = (r() - 0.5) * 0.6, weg = [];
+    const w = w0 + k * Math.PI * 2 / strassen + (r() - 0.5) * 0.7, lang = D.r * (haufen ? 0.6 + r() * 0.4 : 0.8 + r() * 0.5), knick = (r() - 0.5) * 0.6, weg = [[D.x, D.z]];
     for (let s = D.weiler ? 0 : 16; s <= lang; s += 22) {
       const ww = w + knick * s / lang, x = D.x + Math.cos(ww) * s, z = D.z + Math.sin(ww) * s; weg.push([x, z]);
       for (const seite of [-1, 1]) {
-        if (r() < (D.weiler ? 0.45 : 0.18) || (spar && r() < 0.4)) continue;
-        const ab = 14 + r() * 6, hx = x - Math.sin(ww) * ab * seite, hz = z + Math.cos(ww) * ab * seite;
+        const leer = r(), ab = 14 + r() * 6, quer = r(), wahlArt = r(), saat = r() * 1e9 | 0, schief = r();
+        if (leer < (D.weiler ? 0.45 : 0.18)) continue;
+        const hx = x - Math.sin(ww) * ab * seite, hz = z + Math.cos(ww) * ab * seite;
         if (seeBei(hx, hz) || flussNah(hx, hz) < 25) continue;
-        const d = Math.PI / 2 - ww + (r() < 0.5 ? 0 : Math.PI / 2) + (r() - 0.5) * 0.15;
-        if (r() < (D.weiler ? 0.6 : 0.22)) bauernhof(E, r, hx, hz, d); else wohnhaus(E, r, hx, hz, d);
+        // Haus schaut mit dem Giebel zur Straße oder steht quer; am Rand des Dorfes eher Höfe
+        const d = Math.PI / 2 - ww + (quer < 0.5 ? 0 : Math.PI / 2) + (schief - 0.5) * 0.15, rand = s / lang;
+        let t = wahlArt - (rand > 0.6 ? 0.1 : 0), haus = 'wohn';
+        if (t < anteil[0]) haus = 'hof'; else if ((t -= anteil[0]) < anteil[1]) haus = 'fachwerk'; else if ((t -= anteil[1]) < anteil[2]) haus = 'wohn'; else haus = 'huette';
+        plan.haeuser.push({ x: hx, z: hz, d, haus, saat, spar: wirr(saat * 1e-5, 3.1) < 0.4 });
       }
     }
-    if (S && weg.length > 1) band(S, [[D.x, D.z], ...weg], 5.5, 0x77787a, 0.7);
+    if (weg.length > 2) plan.wege.push(weg);
   }
-}
-
-// ---------------------------------------------------------------- Städte: Häuser in einem Raster, in der Mitte höher und dichter
-function stadtBauen(E, o, x0, z0, x1, z1, spar) {
-  const C = o.gross === 3 ? 62 : o.gross === 2 ? 44 : 36;
-  for (let i = Math.floor(x0 / C); i * C < x1; i++) for (let j = Math.floor(z0 / C); j * C < z1; j++) {
-    const x = (i + 0.5) * C, z = (j + 0.5) * C, ab = Math.hypot(x - o.x, z - o.z);
-    if (x < x0 || x >= x1 || z < z0 || z >= z1 || ab > o.r * (0.78 + 0.22 * Math.sin(Math.atan2(z - o.z, x - o.x) * 5 + o.x))) continue;
-    const mitte = 1 - ab / o.r, r = folge(i * 7919 + j * 104729);
-    if (r() > 0.35 + 0.6 * mitte + (o.gross === 3 ? 0.1 : 0) || (spar && r() < 0.6)) continue;
-    if (wirr(Math.floor(x / 320), Math.floor(z / 320)) < 0.08 || seeBei(x, z) || flussNah(x, z) < 45) continue;     // Park, See, Fluss
-    if (ab < 60) continue;                                                                                           // Platz vor der Kirche
-    const y = bodenHoehe(x, z) - 1.5;
-    if (o.gross === 3 && mitte > 0.4) {                    // Großstadt: Häuserblock mit flachem Dach
-      const h = 12 + mitte * 16 + r() * 10, w = C * (0.72 + r() * 0.15), l = C * (0.72 + r() * 0.15);
-      kiste(E, x, y, z, w, h + 1.5, l, 0, wahl(r, [0xd8d0c0, 0xc9c1b0, 0xe2dbcc, 0xbdb6aa, 0xd5c6a8]), wahl(r, [0x5c5a58, 0x7a3a2c, 0x6a6866]));
-    } else if (mitte > 0.55) {                             // Altstadt: drei-, vierstöckige Häuser mit steilem Dach
-      const w = C * 0.62, l = C * (0.7 + r() * 0.2), h = 8 + r() * 5 + mitte * 4, d = r() < 0.5 ? 0 : Math.PI / 2, wand = wahl(r, WAND);
-      kiste(E, x, y, z, w, h + 1.5, l, d, wand); giebel(E, x, y + h + 1.5, z, w, l, 5 + r() * 2, d, wahl(r, DACH), wand);
-    } else {                                               // Wohngebiet: die Straßen eines Viertels laufen schräg, die Häuser stehen nicht genau im Raster
-      const vd = wirr(Math.floor(x / 500), Math.floor(z / 500)) * 0.8 - 0.4;
-      wohnhaus(E, r, x + (r() - 0.5) * C * 0.4, z + (r() - 0.5) * C * 0.4, vd + (r() - 0.5) * 0.25 + (r() < 0.5 ? 0 : Math.PI / 2), o.gross >= 2 && r() < 0.3 ? 1.3 : 1);
+  const frei = (x, z, ab) => !seeBei(x, z) && flussNah(x, z) > 25 && !plan.haeuser.some(h => Math.abs(h.x - x) < ab && Math.abs(h.z - z) < ab && Math.hypot(h.x - x, h.z - z) < ab);
+  if (!D.weiler && art !== 'garten') {
+    // Haufendorf: rund um die Kirche stehen die Häuser dicht und kreuz und quer (wie in einem alten Dorfkern)
+    const n = (art === 'berg' ? 5 : 9) + Math.floor(r() * 8);
+    for (let k = 0; k < n; k++) {
+      const w = r() * Math.PI * 2, ab = 38 + r() * D.r * 0.38, x = D.x + Math.cos(w) * ab, z = D.z + Math.sin(w) * ab, d = r() * Math.PI, wahlArt = r(), saat = r() * 1e9 | 0;
+      if (!frei(x, z, 19)) continue;
+      const haus = wahlArt < anteil[0] * 1.3 ? 'hof' : wahlArt < 0.8 ? (art === 'berg' ? 'huette' : 'fachwerk') : 'wohn';
+      plan.haeuser.push({ x, z, d, haus, saat, spar: wirr(saat * 1e-5, 3.1) < 0.4 });
     }
   }
+  if (art === 'garten' || (art === 'fachwerk' && r() < 0.4)) {
+    // Neubaugebiet am Rand: zwei bis vier kurze, gerade Straßen nebeneinander, Häuser in Reihen
+    const w = r() * Math.PI * 2, ab = D.r * (0.55 + r() * 0.25), mx = D.x + Math.cos(w) * ab, mz = D.z + Math.sin(w) * ab;
+    const reihen = 2 + Math.floor(r() * 3), laenge = 110 + r() * 80, rx = Math.cos(w + Math.PI / 2), rz = Math.sin(w + Math.PI / 2), vx = Math.cos(w), vz = Math.sin(w);
+    for (let k = 0; k < reihen; k++) {
+      const q = (k - (reihen - 1) / 2) * 46, ax = mx + vx * q - rx * laenge / 2, az = mz + vz * q - rz * laenge / 2;
+      plan.wege.push([[ax, az], [ax + rx * laenge, az + rz * laenge]]);
+      for (let s = 12; s < laenge; s += 21) for (const seite of [-1, 1]) {
+        const x = ax + rx * s + vx * 13 * seite, z = az + rz * s + vz * 13 * seite, saat = r() * 1e9 | 0;
+        if (r() < 0.15 || !frei(x, z, 15)) continue;
+        plan.haeuser.push({ x, z, d: Math.PI / 2 - w + (seite > 0 ? 0 : Math.PI), haus: r() < 0.85 ? 'wohn' : 'fachwerk', saat, spar: wirr(saat * 1e-5, 3.1) < 0.4 });
+      }
+    }
+  }
+  PLAENE.set(D.nr, plan); return plan;
+}
+// von weitem: einfache Kisten
+function dorfBauen(E, S, D, spar) {
+  const plan = dorfPlan(D);
+  if (plan.kirche) { const K = plan.kirche; kirche(E, folge(K.saat), K.x, K.z, K.d, K.g); }
+  for (const h of plan.haeuser) {
+    if (spar && h.spar) continue;
+    if (h.haus === 'hof') bauernhof(E, folge(h.saat), h.x, h.z, h.d); else wohnhaus(E, folge(h.saat), h.x, h.z, h.d, h.haus === 'huette' ? 0.75 : 1);
+  }
+  if (S) for (const weg of plan.wege) band(S, weg, 5.5, 0x5f6164, 0.7);
+}
+// von nahem: die Häuser aus dem Reitturnier, in jedem Dorf etwas anders zusammengesetzt
+const sitzt = (x, z, tief = 0.6) => bodenHoehe(x, z) - tief;
+function hofModell(M, r, x, z, d, art) {
+  // vorn das Wohnhaus, dahinter in einer Linie (oder im Winkel) der lange Stall, daneben ein paar Heuballen
+  const P = dreh(x, z, d), hausArt = art === 'berg' && r() < 0.5 ? 'huette' : 'dorfhaus';
+  const hb = 1.35 + r() * 0.2, hl = 1.4 + r() * 0.25, hh = 0.95 + r() * 0.12;
+  M.setze(hausArt, r() < 0.5 ? 'rot' : 'braun', x, sitzt(x, z), z, d, hb, hl, hh, 0.9 + r() * 0.15);
+  // Der Stall im Modell ist 20 m lang (quer) und 9 m breit (längs). sl, sb = strecken
+  const winkel = r() < 0.4, sl = 0.9 + r() * 0.5, sb = 1.15 + r() * 0.2, haelfte = 4.2 * hl;
+  const [sx, , sz] = winkel ? P(10 * sl - 4 * hb, 0, haelfte + 4.5 * sb + 1) : P(0, 0, haelfte + 10 * sl + 1);
+  M.setze('stall', r() < 0.35 ? 'grau' : 'rot', sx, sitzt(sx, sz), sz, winkel ? d : d + Math.PI / 2, sl, sb, 1 + r() * 0.15, 0.88 + r() * 0.15);
+  const ballen = Math.floor(r() * 4);
+  for (let k = 0; k < ballen; k++) {
+    const [bx, , bz] = P(-4 * hb - 4 - r() * 5, 0, haelfte + 2 + k * 2.6 + r());
+    M.setze('heurund', 'gelb', bx, sitzt(bx, bz, 0.1), bz, d + r() * 0.4, 1.3, 1.3, 1.3, 0.95 + r() * 0.1);
+  }
+}
+function dorfModelle(M, E, S, D) {
+  const plan = dorfPlan(D);
+  if (plan.kirche) {
+    const K = plan.kirche, g = K.g;
+    // die Kirche aus dem Reitturnier ist eine kleine Kapelle: für ein Dorf etwas größer machen
+    M.setze('kirche', 'rot', K.x, sitzt(K.x, K.z, 1), K.z, K.d, 1.3 * g, 1.5 * g, 1.35 * g, 0.97);
+    const P = dreh(K.x, K.z, K.d), [mx, , mz] = P(18 * g, 0, 4), y = bodenHoehe(mx, mz) - 1, mh = 26;      // Maibaum bleibt aus Formen
+    for (let k = 0; k < 7; k++) rund(E, mx, y + k * mh / 7, mz, [[0.32, 0], [0.32 - k * 0.025, mh / 7]], 5, k % 2 ? 0x2a62b8 : 0xf6f6f6);
+  }
+  for (const h of plan.haeuser) {
+    const r = folge(h.saat);
+    if (h.haus === 'hof') { hofModell(M, r, h.x, h.z, h.d, plan.art); continue; }
+    const name = h.haus === 'fachwerk' ? 'dorfhaus' : h.haus === 'huette' ? 'huette' : 'wohnhaus';
+    const farben = name === 'dorfhaus' ? ['rot', 'braun'] : name === 'wohnhaus' ? ['blau', 'rot'] : ['gruen'];
+    // Größe: Das Wohnhaus aus dem Reitturnier ist 7,5 × 13 m, das Fachwerkhaus 7,6 × 8,3 m – hier etwas breiter wie die Häuser im Voralpenland
+    const b = name === 'wohnhaus' ? 1.2 + r() * 0.25 : 1.3 + r() * 0.25, l = name === 'wohnhaus' ? 0.9 + r() * 0.25 : 1.3 + r() * 0.3, hh = 0.95 + r() * 0.15;
+    M.setze(name, farben[Math.floor(r() * farben.length)], h.x, sitzt(h.x, h.z), h.z, h.d, b, l, hh, 0.88 + r() * 0.17);
+    // im Gartendorf manchmal ein Heuballen im Garten, im Bergdorf ein Holzstoß (Hütte klein)
+    if (plan.art === 'berg' && r() < 0.3) { const [qx, , qz] = dreh(h.x, h.z, h.d)(10, 0, 0); M.setze('huette', 'gruen', qx, sitzt(qx, qz), qz, h.d + 0.1, 0.7, 0.7, 0.7, 0.85); }
+  }
+  if (S) for (const weg of plan.wege) band(S, weg, 5.5, 0x5f6164, 0.7);
 }
 
 // ---------------------------------------------------------------- Einzelne Bauernhöfe draußen auf den Feldern
@@ -201,11 +279,14 @@ export function hoefeIn(x0, z0, x1, z1) {
 }
 
 // ---------------------------------------------------------------- Eine Kachel mit Häusern und Straßen
-function hausKachel(i, j, spar) {
-  const G = HAUS_KACHEL, x0 = i * G, z0 = j * G, x1 = x0 + G, z1 = z0 + G, E = new Eimer(), S = spar ? null : new Eimer();
-  for (const D of doerfer()) if (D.x >= x0 && D.x < x1 && D.z >= z0 && D.z < z1) dorfBauen(E, S, D, spar);
-  for (const o of ORTE) if (o.x + o.r > x0 && o.x - o.r < x1 && o.z + o.r > z0 && o.z - o.r < z1) stadtBauen(E, o, x0, z0, x1, z1, spar);
-  for (const h of hoefeIn(x0, z0, x1, z1)) { if (spar && wirr(h.x, h.z) < 0.4) continue; bauernhof(E, folge(h.nr), h.x, h.z, h.d); }
+function hausKachel(i, j, stufe) {
+  const spar = stufe === 's', nah = stufe === 'n' && DORF.bereit;
+  const G = HAUS_KACHEL, x0 = i * G, z0 = j * G, x1 = x0 + G, z1 = z0 + G, E = new Eimer(), S = spar ? null : new Eimer(), M = nah ? new ModellEimer() : null;
+  for (const D of doerfer()) if (D.x >= x0 && D.x < x1 && D.z >= z0 && D.z < z1) { if (M) dorfModelle(M, E, S, D); else dorfBauen(E, S, D, spar); }
+  for (const h of hoefeIn(x0, z0, x1, z1)) {
+    if (spar && wirr(h.x, h.z) < 0.4) continue;
+    if (M) hofModell(M, folge(h.nr), h.x, h.z, h.d, 'bauern'); else bauernhof(E, folge(h.nr), h.x, h.z, h.d);
+  }
   // Landstraßen zwischen den Dörfern (nur nah: weit weg wären sie dünner als ein Bildpunkt und würden flimmern)
   if (S) for (const s of landstrassen()) {
     const [ax, az, mx, mz, bx, bz] = s;
@@ -218,7 +299,7 @@ function hausKachel(i, j, spar) {
     }
     if (stueck.length > 1) band(S, stueck, 6.5, 0x6b6e72, 1.0);
   }
-  return { haus: E.leer ? null : E.form(), strasse: !S || S.leer ? null : S.form() };
+  return { haus: E.leer ? null : E.form(), strasse: !S || S.leer ? null : S.form(), modell: !M || M.leer ? null : M.form() };
 }
 
 // ---------------------------------------------------------------- Bäume: zwei Bild-Tafeln über Kreuz, alle einer Kachel in einer Form
@@ -261,6 +342,23 @@ function baumKachel(i, j, spar) {
     const h = bodenHoehe(x, z); if (bodenArt(x, z, h) !== 'feld' || amPlatz(x, z, 60)) continue;
     B.baum('laub', x, h - 1, z, 13 + 7 * wirr(a, b), TOENE[Math.floor(wirr(b, a) * 5)], wirr(a, -b) * 6.28);
   }
+  // Auwald: Weiden, Erlen und Pappeln dicht am Ufer der Flüsse (nicht auf den Kiesbänken)
+  const U = spar ? 42 : 28;
+  for (let a = Math.floor(x0 / U); a * U < x0 + G; a++) for (let b = Math.floor(z0 / U); b * U < z0 + G; b++) {
+    const x = (a + 0.1 + 0.8 * wirr(a * 1.7, b - 9)) * U, z = (b + 0.1 + 0.8 * wirr(a + 4, b * 1.3)) * U;
+    if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G || flussNah(x, z) > 160) continue;
+    const u = flussUfer(x, z), dicht = u < 12 ? 0 : u < 45 ? 0.8 : u < 80 ? 0.35 : 0; if (wirr(a - 1, b + 7) > dicht) continue;
+    const h = bodenHoehe(x, z), art = bodenArt(x, z, h); if (art === 'ort' || art === 'see' || art === 'fels' || art === 'schnee' || amPlatz(x, z, 60)) continue;
+    const r = wirr(b, a * 3);
+    B.baum('laub', x, h - 1, z, (r < 0.2 ? 22 : 11) + 8 * wirr(a, b * 5), TOENE[Math.floor(wirr(a * 2, b) * 5)], r * 6.28);
+  }
+  // Bäume in den Parks der Städte: in Gruppen, dazwischen Wiese
+  const P = spar ? 34 : 24;
+  if (hatStadt(Math.floor(x0 / STADT_KACHEL), Math.floor(z0 / STADT_KACHEL))) for (let a = Math.floor(x0 / P); a * P < x0 + G; a++) for (let b = Math.floor(z0 / P); b * P < z0 + G; b++) {
+    const x = (a + 0.15 + 0.7 * wirr(a * 0.7, b + 3)) * P, z = (b + 0.15 + 0.7 * wirr(a - 3, b * 0.9)) * P;
+    if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G || waldFleck(x * 3.1, z * 3.1) < 0.1 || !parkBei(x, z) || flussNah(x, z) < 15) continue;
+    B.baum('laub', x, bodenHoehe(x, z) - 1, z, 14 + 9 * wirr(b, a), TOENE[Math.floor(wirr(a, b * 2) * 5)], wirr(-a, b) * 6.28);
+  }
   // Obstwiesen rund um die Dörfer und Bäume an den Höfen
   const rund = (x, z, r0, r1, n, saat) => { const r = folge(saat); for (let k = 0; k < n; k++) { const w = r() * 6.28, ab = r0 + r() * (r1 - r0), bx = x + Math.cos(w) * ab, bz = z + Math.sin(w) * ab; if (bx < x0 || bx >= x0 + G || bz < z0 || bz >= z0 + G || seeBei(bx, bz) || amPlatz(bx, bz, 40)) continue; B.baum('laub', bx, bodenHoehe(bx, bz) - 1, bz, 8 + r() * 7, TOENE[Math.floor(r() * 5)], r() * 6.28); } };
   for (const D of doerfer()) if (D.x > x0 - D.r * 1.5 && D.x < x0 + G + D.r * 1.5 && D.z > z0 - D.r * 1.5 && D.z < z0 + G + D.r * 1.5) rund(D.x, D.z, D.r * 0.95, D.r * 1.45, spar ? 14 : 34, D.nr * 13 + 1);
@@ -269,31 +367,35 @@ function baumKachel(i, j, spar) {
 }
 
 // ---------------------------------------------------------------- Kacheln: bauen, was nah ist, wegwerfen, was weit weg ist
+// Drei Stufen je Kachel: 'n' = nah (Häuser aus dem Reitturnier), '' = normal, 's' = gespart (weit weg)
+const STUFEN = ['n', '', 's'];
 class Kacheln {
-  constructor(gruppe, groesse, weit, sparAb, bauen) { this.gruppe = gruppe; this.g = groesse; this.weit = weit; this.sparAb = sparAb; this.bauen = bauen; this.da = new Map(); this.liste = []; this.an = true; }
+  constructor(gruppe, groesse, weit, sparAb, bauen, nahBis = -1, gibt = null) { this.gibt = gibt; this.gruppe = gruppe; this.g = groesse; this.weit = weit; this.sparAb = sparAb; this.nahBis = nahBis; this.bauen = bauen; this.da = new Map(); this.liste = []; this.an = true; }
   // Welche Kacheln braucht es an diesem Ort?
   planen(x, z) {
     const g = this.g, w = this.weit, soll = new Map();
     if (this.an) for (let i = Math.floor((x - w) / g); i <= Math.floor((x + w) / g); i++) for (let j = Math.floor((z - w) / g); j <= Math.floor((z + w) / g); j++) {
       const d = Math.hypot(Math.max(0, Math.abs((i + 0.5) * g - x) - g / 2), Math.max(0, Math.abs((j + 0.5) * g - z) - g / 2));   // Abstand zum nächsten Rand der Kachel
-      if (d > w) continue;
-      const spar = d > this.sparAb, key = i + ':' + j + (spar ? 's' : '');
-      soll.set(key, { i, j, spar, d });
+      if (d > w || (this.gibt && !this.gibt(i, j))) continue;
+      const stufe = d < this.nahBis ? 'n' : d > this.sparAb ? 's' : '', key = i + ':' + j + stufe;
+      soll.set(key, { i, j, stufe, d });
     }
-    // was nicht mehr gebraucht wird: weg (aber eine Kachel, die nur die Spar-Stufe wechselt, bleibt, bis die neue fertig ist)
-    for (const [key, k] of this.da) if (!soll.has(key) && !soll.has(k.i + ':' + k.j + (k.spar ? '' : 's'))) this.weg(key);
+    // was nicht mehr gebraucht wird: weg (aber eine Kachel, die nur die Stufe wechselt, bleibt, bis die neue fertig ist)
+    for (const [key, k] of this.da) if (!soll.has(key) && !STUFEN.some(st => soll.has(k.i + ':' + k.j + st))) this.weg(key);
     this.liste = [...soll].filter(([key]) => !this.da.has(key)).sort((a, b) => a[1].d - b[1].d);
   }
   weg(key) { const k = this.da.get(key); if (!k) return; for (const m of k.teile) { this.gruppe.remove(m); m.geometry.dispose(); } this.da.delete(key); }
   // eine Kachel bauen; gibt false zurück, wenn nichts mehr zu tun ist
   eine(materialien) {
     const naechste = this.liste.shift(); if (!naechste) return false;
-    const [key, k] = naechste, formen = this.bauen(k.i, k.j, k.spar), teile = [];
+    const [key, k] = naechste, formen = this.bauen(k.i, k.j, k.stufe), teile = [];
     for (const [name, geo] of Object.entries(formen)) if (geo) { const m = new THREE.Mesh(geo, materialien[name]); m.matrixAutoUpdate = false; this.gruppe.add(m); teile.push(m); }
-    this.da.set(key, { i: k.i, j: k.j, spar: k.spar, teile });
-    this.weg(k.i + ':' + k.j + (k.spar ? '' : 's'));
+    this.da.set(key, { i: k.i, j: k.j, stufe: k.stufe, teile });
+    for (const st of STUFEN) if (st !== k.stufe) this.weg(k.i + ':' + k.j + st);
     return true;
   }
+  // alle Kacheln einer Stufe neu bauen lassen (wenn z. B. die Häuser aus dem Reitturnier fertig geladen sind)
+  neu() { this.da.forEach((k, key) => { if (k.stufe === 'n') this.weg(key); }); }
 }
 
 export class Landschaft {
@@ -303,9 +405,14 @@ export class Landschaft {
     const strasse = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     const bild = new THREE.TextureLoader().load(new URL('../bilder/baeume.webp', import.meta.url).href); bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 4;
     const baum = new THREE.MeshLambertMaterial({ map: bild, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
-    this.mat = { haus, strasse, baum };
-    this.haeuser = new Kacheln(this.gruppe, HAUS_KACHEL, HAUS_WEIT, HAUS_SPAR_AB, hausKachel);
-    this.baeume = new Kacheln(this.gruppe, BAUM_KACHEL, BAUM_WEIT, BAUM_SPAR_AB, (i, j, s) => ({ baum: baumKachel(i, j, s) }));
+    this.mat = { haus, strasse, baum, stadt: fassadenMaterial() };
+    // Städte (js/stadt.js): eigene, größere Kacheln, nur dort, wo eine Stadt liegt
+    stadtBereit();
+    this.staedte = new Kacheln(this.gruppe, STADT_KACHEL, STADT_WEIT, STADT_SPAR_AB, stadtKachel, STADT_NAH_BIS, hatStadt);
+    this.haeuser = new Kacheln(this.gruppe, HAUS_KACHEL, HAUS_WEIT, HAUS_SPAR_AB, hausKachel, HAUS_NAH_BIS);
+    // die Häuser aus dem Reitturnier laden; sobald sie da sind, die nahen Kacheln noch einmal bauen
+    ladeDorfModelle(() => { this.mat.modell = DORF.material; this.haeuser.neu(); this.ort = null; });
+    this.baeume = new Kacheln(this.gruppe, BAUM_KACHEL, BAUM_WEIT, BAUM_SPAR_AB, (i, j, st) => ({ baum: baumKachel(i, j, st === 's') }));
     this.ort = null;
   }
   // jedes Bild: Ort der Kamera. ms = so viele Millisekunden darf gebaut werden
@@ -313,15 +420,16 @@ export class Landschaft {
     // neu planen, wenn sich die Kamera 150 m bewegt hat (oder die Höhe die Grenze für Bäume überschreitet)
     const hoch = y - bodenHoehe(x, z), baeumeAn = hoch < BAUM_HOCH_BIS;
     if (!this.ort || Math.hypot(x - this.ort[0], z - this.ort[1]) > 150 || baeumeAn !== this.baeume.an) {
-      this.ort = [x, z]; this.baeume.an = baeumeAn; this.haeuser.planen(x, z); this.baeume.planen(x, z);
+      this.ort = [x, z]; this.baeume.an = baeumeAn; this.haeuser.planen(x, z); this.baeume.planen(x, z); this.staedte.planen(x, z);
     }
     const t0 = performance.now();
     do {
       // abwechselnd, die nähere Kachel zuerst
-      const h = this.haeuser.liste[0], b = this.baeume.liste[0];
-      if (!h && !b) break;
-      if (h && (!b || h[1].d <= b[1].d * 2)) this.haeuser.eine(this.mat); else this.baeume.eine(this.mat);
+      const h = this.haeuser.liste[0], b = this.baeume.liste[0], s = this.staedte.liste[0];
+      if (!h && !b && !s) break;
+      if (s && (!h || s[1].d <= h[1].d) && (!b || s[1].d <= b[1].d * 2)) this.staedte.eine(this.mat);
+      else if (h && (!b || h[1].d <= b[1].d * 2)) this.haeuser.eine(this.mat); else this.baeume.eine(this.mat);
     } while (performance.now() - t0 < ms);
   }
-  offen() { return this.haeuser.liste.length + this.baeume.liste.length; }
+  offen() { return this.haeuser.liste.length + this.baeume.liste.length + this.staedte.liste.length; }
 }
