@@ -6,9 +6,22 @@ import { teileVon, dateiVon } from './sprache.js';
 
 // Zahlen zum Einstellen
 const STIMME_LAUT = { jule: 1.0, info: 1.5, pilot: 1.4, ansage: 0.9 };   // Lautstärke je Stimme (der Funk verliert im Filter Kraft, deshalb mehr)
-const LUECKE = 0.07;              // Pause in Sekunden zwischen zwei Stücken eines Funkspruchs
+const LUECKE = 0.02;              // Pause in Sekunden zwischen zwei Stücken eines Funkspruchs (am Funk spricht man in einem Zug; vorher 0,07)
+const STILL_TEIL = 0.02;           // leiser als das gilt am Anfang und Ende einer Funk-Aufnahme als Stille (wird nicht abgespielt)
 const FUNK_TIEF = 550, FUNK_HOCH = 2400;   // Funkgerät: alles unter und über diesen Tonhöhen (Hertz) wird abgeschnitten
 const FUNK_KRATZEN = 3.6;         // wie stark die Stimme im Funk verzerrt (1 = gar nicht)
+// Nur das gesprochene Stück einer Aufnahme: Eine MP3 hat vorn und hinten ein paar Hundertstel Stille (auch vom Packen),
+// die zwischen zwei Stücken eines Funkspruchs wie eine Pause klingen. Zurück: [ab Sekunde, so lange]. Einmal je Aufnahme gerechnet.
+const TEILE = new WeakMap();
+export function sprechTeil(p) {
+  if (TEILE.has(p)) return TEILE.get(p);
+  const d = p.getChannelData(0); let a = 0, b = d.length - 1;
+  while (a < b && Math.abs(d[a]) < STILL_TEIL) a++;
+  while (b > a && Math.abs(d[b]) < STILL_TEIL) b--;
+  const rand = 0.008 * p.sampleRate, von = Math.max(0, a - rand), bis = Math.min(d.length, b + rand);
+  const t = bis > von ? [von / p.sampleRate, (bis - von) / p.sampleRate] : [0, p.duration];
+  TEILE.set(p, t); return t;
+}
 const amFunk = wer => wer === 'info' || wer === 'pilot';   // diese Stimmen kommen aus dem Funkgerät
 const FUNK_RAUSCHEN = 0.055;       // Rauschen, solange jemand funkt
 const FUNK_KLICK = 0.17;          // kurzes lautes Rauschen, wenn der Funk auf- und zugeht
@@ -94,7 +107,8 @@ export class Klang {
     let t = c.currentTime + 0.03 + (funk ? 0.08 : 0);
     const t0 = t;
     puffer.forEach((p, i) => {
-      const q = c.createBufferSource(), g = c.createGain(); q.buffer = p; g.gain.value = laut; q.connect(g); g.connect(ziel); q.start(t); t += p.duration + LUECKE;
+      const q = c.createBufferSource(), g = c.createGain(); q.buffer = p; g.gain.value = laut; q.connect(g); g.connect(ziel);
+      if (funk) { const [von, lang] = sprechTeil(p); q.start(t, von, lang); t += lang + LUECKE; } else { q.start(t); t += p.duration + LUECKE; }
       this.quellen.push(q); q.onended = () => { this.quellen = this.quellen.filter(x => x !== q); if (i === puffer.length - 1 && fertig) fertig(); };
     });
     if (funk) {         // Funk geht auf (Klick), rauscht leise, geht zu (Klick)

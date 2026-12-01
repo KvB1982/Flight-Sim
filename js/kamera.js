@@ -64,8 +64,10 @@ export class Kamera {
         const w = f.kurs + blick.jetztAz, el = AUSSEN_EL + blick.jetztEl, d = blick.weit, vorn = Math.max(0, Math.cos(blick.jetztAz)) * 8;
         const ziel = new THREE.Vector3(f.p[0] + Math.sin(w) * d * Math.cos(el), f.p[1] + d * Math.sin(el) - Math.sin(f.nick) * 6 * Math.cos(blick.jetztAz), f.p[2] - Math.cos(w) * d * Math.cos(el));
         ziel.y = Math.max(ziel.y, bodenHoehe(ziel.x, ziel.z) + 1.2);
-        if (!this.alt) this.alt = ziel.clone(); else this.alt.lerp(ziel, 1 - Math.exp(-6 * dt));
-        k.position.copy(this.alt); k.up.set(0, 1, 0); k.lookAt(f.p[0] - Math.sin(f.kurs) * vorn, f.p[1] + 1, f.p[2] + Math.cos(f.kurs) * vorn); k.fov = 62;
+        if (!this.alt) { this.alt = ziel.clone(); this.kurs = f.kurs; } else this.alt.lerp(ziel, 1 - Math.exp(-6 * dt));
+        // Der Punkt, auf den die Kamera schaut, folgt dem Kurs weich: Pendelt die Nase in einer Bö ein wenig, wackelt nicht gleich die ganze Welt
+        const dk = Math.atan2(Math.sin(f.kurs - this.kurs), Math.cos(f.kurs - this.kurs)); this.kurs += dk * (1 - Math.exp(-5 * dt));
+        k.position.copy(this.alt); k.up.set(0, 1, 0); k.lookAt(f.p[0] - Math.sin(this.kurs) * vorn, f.p[1] + 1, f.p[2] + Math.cos(this.kurs) * vorn); k.fov = 62;
       } else {
         // vom Turm aus: Die Kamera steht fest und schaut dem Flugzeug nach, je weiter weg, desto stärker das Fernglas
         // der Turm des Platzes, der am nächsten liegt
