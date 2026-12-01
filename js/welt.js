@@ -7,6 +7,7 @@ import { baueWahrzeichen } from './stadt.js';
 import { Landschaft } from './landschaft.js';
 
 const THREE = window.THREE;
+const WOLKEN = 75, WOLKEN_FELD = 70000;      // so viele Haufenwolken auf einem Feld von 70 × 70 km
 const zufall = saat => () => { saat = (saat * 1664525 + 1013904223) >>> 0; return saat / 4294967296; };
 
 // ---------------------------------------------------------------- gemalte Bilder
@@ -71,18 +72,70 @@ export class Welt {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
     this.himmel = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
     this.szene.add(this.himmel);
-    // Wolken als flache helle Scheiben weit oben. Sie ziehen mit: Ist eine weiter als 35 km weg, taucht sie auf der anderen Seite wieder auf.
-    const z = zufall(31), mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, fog: false, depthWrite: false });
-    const wolken = this.wolken = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), mat, 240); wolken.frustumCulled = false;
-    this.wolkenOrt = []; for (let i = 0; i < 240; i++) { const w = 250 + z() * 500; this.wolkenOrt.push({ x: (z() - 0.5) * 70000, y: 1500 + z() * 900, z: (z() - 0.5) * 70000, w, h: 60 + z() * 60, l: w * (0.6 + z() * 0.5) }); }
+    this.baueWolken();
+  }
+  // Haufenwolken (Cumulus): Jede Wolke ist ein Haufen aus 5 bis 13 runden „Bällchen“, in der Mitte höher getürmt, unten flach abgeschnitten.
+  // Ein eigenes Malprogramm macht sie oben sonnig weiß, auf der Schattenseite bläulich grau und an der flachen Unterseite dunkler;
+  // am Rand werden sie durchsichtig, damit sie weich aussehen. Alle Bällchen sind EINE Form (InstancedMesh, ein Zeichenaufruf).
+  // Die Wolken ziehen mit: Ist eine weiter als 35 km weg, taucht sie auf der anderen Seite wieder auf.
+  baueWolken() {
+    const z = zufall(31), baelle = this.wolkenBaelle = [];
+    for (let i = 0; i < WOLKEN; i++) {
+      const cx = (z() - 0.5) * WOLKEN_FELD, cz = (z() - 0.5) * WOLKEN_FELD, unten = 1250 + z() * 750, breit = 450 + Math.pow(z(), 1.6) * 1500;
+      const dreh = z() * Math.PI, ca = Math.cos(dreh), sa = Math.sin(dreh), n = Math.min(13, 5 + Math.floor(breit / 190)), hell = 0.94 + 0.08 * z(), turm = z() < 0.15 ? 1.6 : 1;
+      const teile = [];
+      for (let k = 0; k < n; k++) {
+        const ox = (k / (n - 1) - 0.5) * breit * (0.8 + 0.3 * z()), oz = (z() - 0.5) * breit * 0.5, mitte = 1 - Math.abs(ox) / (breit * 0.6);
+        const r = breit * (0.15 + 0.12 * z()) * (0.6 + 0.55 * mitte);
+        teile.push({ x: cx + ox * ca - oz * sa, z: cz + ox * sa + oz * ca, y: unten + r * (0.3 + 0.8 * mitte * z() * turm), r });
+      }
+      const oben = Math.max(...teile.map(t => t.y + t.r * 0.8));
+      for (const t of teile) baelle.push({ ...t, unten, oben, hell, wolke: i });
+    }
+    const geo = new THREE.IcosahedronGeometry(1, 1), anz = baelle.length;
+    this.wolkenDaten = new THREE.InstancedBufferAttribute(new Float32Array(anz * 4), 4); geo.setAttribute('wolke', this.wolkenDaten);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { sonne: { value: new THREE.Vector3(-0.5, 0.8, -0.4).normalize() }, dunst: { value: new THREE.Color(0xbcd3e6) } },
+      vertexShader: `attribute vec4 wolke; varying vec3 vN; varying vec3 vP; varying float vH; varying float vHell;
+        void main() {
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vec3 n = normalize(position * vec3(1.0, 1.25, 1.0));
+          float unten = wolke.x;
+          if (wp.y < unten) { wp.y = unten + (wp.y - unten) * 0.06; n = normalize(mix(n, vec3(0.0, -1.0, 0.0), 0.85)); }   // flache Unterseite
+          vN = n; vP = wp.xyz; vH = clamp((wp.y - unten) / (wolke.y - unten), 0.0, 1.0); vHell = wolke.z;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `uniform vec3 sonne; uniform vec3 dunst; varying vec3 vN; varying vec3 vP; varying float vH; varying float vHell;
+        void main() {
+          vec3 n = normalize(vN), zuMir = cameraPosition - vP; float d = length(zuMir); vec3 v = zuMir / d;
+          float licht = 0.5 + 0.5 * dot(n, sonne);                                        // Sonnenseite hell, Schattenseite grau
+          vec3 c = mix(vec3(0.60, 0.65, 0.74), vec3(1.0, 0.99, 0.96), smoothstep(0.2, 0.9, licht));
+          c = mix(vec3(0.52, 0.56, 0.64), c, smoothstep(0.0, 0.3, vH));                   // unten dunkler und flach
+          c = c * vHell + vec3(0.10) * pow(1.0 - abs(dot(n, v)), 3.0) * max(0.0, dot(-v, sonne));   // Silberrand im Gegenlicht
+          c = mix(c, dunst, 0.75 * smoothstep(7000.0, 40000.0, d));                        // weit weg im Dunst
+          float a = smoothstep(0.0, 0.6, abs(dot(n, v)));                                  // weicher Rand
+          a *= smoothstep(40.0, 300.0, d) * (1.0 - smoothstep(30000.0, 35000.0, d));       // in der Wolke dünn, ganz weit weg ausgeblendet
+          gl_FragColor = vec4(c, a * 0.95);
+        }`,
+    });
+    const wolken = this.wolken = new THREE.InstancedMesh(geo, mat, anz); wolken.frustumCulled = false; wolken.renderOrder = 2;
     this.wolkenBei = null; this.stelleWolken(0, 0);
     this.szene.add(wolken);
   }
-  stelleWolken(x, z) {
-    if (this.wolkenBei && Math.hypot(x - this.wolkenBei[0], z - this.wolkenBei[1]) < 1500) return;
-    this.wolkenBei = [x, z]; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), W = 70000;
-    this.wolkenOrt.forEach((o, i) => { M.compose(new THREE.Vector3(o.x + W * Math.round((x - o.x) / W), o.y, o.z + W * Math.round((z - o.z) / W)), Q, new THREE.Vector3(o.w, o.h, o.l)); this.wolken.setMatrixAt(i, M); });
-    this.wolken.instanceMatrix.needsUpdate = true;
+  // Wolken an die Kamera heranholen und von hinten nach vorn sortieren (durchsichtige Dinge müssen hinten zuerst gemalt werden)
+  stelleWolken(x, z, y = 1000) {
+    if (this.wolkenBei && Math.hypot(x - this.wolkenBei[0], z - this.wolkenBei[1], y - this.wolkenBei[2]) < 250) return;
+    this.wolkenBei = [x, z, y]; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), W = WOLKEN_FELD, D = this.wolkenDaten.array;
+    const liste = this.wolkenBaelle.map(b => {
+      const px = b.x + W * Math.round((x - b.x) / W), pz = b.z + W * Math.round((z - b.z) / W);
+      return { b, px, pz, d: (px - x) ** 2 + (pz - z) ** 2 + (b.y - y) ** 2 };
+    }).sort((p, q) => q.d - p.d);
+    liste.forEach((p, i) => {
+      M.compose(P.set(p.px, p.b.y, p.pz), Q, S.set(p.b.r, p.b.r * 0.8, p.b.r)); this.wolken.setMatrixAt(i, M);
+      D[i * 4] = p.b.unten; D[i * 4 + 1] = p.b.oben; D[i * 4 + 2] = p.b.hell;
+    });
+    this.wolken.instanceMatrix.needsUpdate = true; this.wolkenDaten.needsUpdate = true;
   }
   baueLicht() {
     this.szene.add(new THREE.HemisphereLight(0xdfeeff, 0x5a6b45, 0.95));
@@ -207,7 +260,7 @@ export class Welt {
     this.schatten.position.set(f.p[0] + h * 0.25, bodenHoehe(f.p[0], f.p[2]) + 0.09, f.p[2] + h * 0.2);
     this.schatten.scale.set(g, g, 1); this.schatten.material.opacity = Math.max(0, 1 - h / 250);
     this.himmel.position.copy(this.kamera.position);
-    this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.landschaft.schritt(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z); this.stelleWolken(this.kamera.position.x, this.kamera.position.z);
+    this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.landschaft.schritt(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z); this.stelleWolken(this.kamera.position.x, this.kamera.position.z, this.kamera.position.y);
   }
   male() { this.renderer.render(this.szene, this.kamera); }
 }
