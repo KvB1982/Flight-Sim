@@ -41,15 +41,63 @@ const ZONEN = {
   1: { alt: 0.28, block: 0.28, zalt: [52, 44, 11], zblock: [96, 76, 14], zaussen: [92, 74, 14] }
 };
 const randVon = (o, x, z) => o.r * (0.75 + 0.25 * Math.sin(Math.atan2(z - o.z, x - o.x) * 5 + o.x));
-const sektorVon = (o, x, z) => Math.floor((Math.atan2(z - o.z, x - o.x) + Math.PI) / (2 * Math.PI) * SEKTOREN) % SEKTOREN;
-const sektorDreh = (o, k) => (wirr(o.x * 0.001 + k * 1.7, o.z * 0.001) - 0.5) * 0.7;
+// Die Grenzen der Kuchenstücke sind keine geraden Strahlen, sondern schlängeln sich nach außen (so werden die Ausfallstraßen krumm).
+// grenze(o, k, ab) = Winkel der Grenze k im Abstand ab von der Mitte.
+const grenze = (o, k, ab) => { const kk = ((k % SEKTOREN) + SEKTOREN) % SEKTOREN;
+  return k / SEKTOREN * Math.PI * 2 - Math.PI + 1e-4 + 0.16 * Math.sin(ab / (260 + 0.13 * o.r) + kk * 2.3 + o.x * 0.001) + 0.06 * Math.sin(ab / 140 + kk * 5.1); };
+function sektorVon(o, x, z) {
+  const ab = Math.hypot(x - o.x, z - o.z), w = Math.atan2(z - o.z, x - o.x), rel = g => { const d = w - g; return d - Math.round(d / (2 * Math.PI)) * 2 * Math.PI; };
+  let k = Math.floor((w + Math.PI) / (2 * Math.PI) * SEKTOREN);
+  if (rel(grenze(o, k, ab)) < 0) k--; else if (rel(grenze(o, k + 1, ab)) >= 0) k++;
+  return ((k % SEKTOREN) + SEKTOREN) % SEKTOREN;
+}
+const sektorDreh = (o, k) => (wirr(o.x * 0.001 + k * 1.7, o.z * 0.001) - 0.5) * 1.15;
+// Altstadt und Blockrand sind keine Kreise, sondern Beulen (wie eine alte Stadtmauer, die dem Gelände folgt): Faktor auf den Halbmesser
+const ringMal = (o, w, n) => 1 + 0.14 * Math.sin(3 * w + o.x * 0.0007 + n) + 0.07 * Math.sin(5 * w + o.z * 0.0011 + 2 * n) + 0.035 * Math.sin(9 * w + 3 * n);
 function zoneVon(o, x, z) {
   const Zn = ZONEN[o.gross], ab = Math.hypot(x - o.x, z - o.z), r = randVon(o, x, z);
   if (ab > r) return null;
-  if (ab < o.r * Zn.alt) return 'alt';
-  if (ab < o.r * Zn.block) return 'block';
+  const w = Math.atan2(z - o.z, x - o.x);
+  if (ab < o.r * Zn.alt * ringMal(o, w, 1)) return 'alt';
+  if (ab < o.r * Zn.block * ringMal(o, w, 2)) return 'block';
   return 'aussen';
 }
+// Weiches Rauschen (0…1) für die Viertel draußen: wo Gewerbe, Wohnzeilen, Siedlung, Grün liegt.
+// Vorher waren das Quadrate von 560 m – von oben sah man die Kästchen.
+const sanft = t => t * t * (3 - 2 * t);
+function glatt(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), fx = sanft(x - i), fz = sanft(z - j);
+  const a = wirr(i, j), b = wirr(i + 1, j), c = wirr(i, j + 1), d = wirr(i + 1, j + 1);
+  return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+}
+const viertel = (x, z, n) => 0.65 * glatt(x / 520 + n, z / 520 - n) + 0.35 * glatt(x / 190 - 2 * n, z / 190 + n);
+
+// ---------------------------------------------------------------- Unregelmäßige Straßen
+// In deutschen Städten stehen die Straßen nicht im gleichen Abstand. Jede Linie des Rasters wird ein Stück verschoben
+// (bis ± zitter × Zellengröße): Manche Blocks sind lang und schmal, manche fast quadratisch, manche klein.
+const ZITTER = { alt: 0.36, block: 0.3, aussen: 0.32 };
+function achse(gr, saat, zitter) {
+  const L = i => i * gr + (wirr(i * 0.731 + saat, saat * 0.37 + 1.3) - 0.5) * zitter * gr;
+  return { L, index(u) { let i = Math.floor(u / gr); while (u < L(i)) i--; while (u >= L(i + 1)) i++; return i; } };
+}
+// Dazu wird das ganze Raster sanft verbogen (wie ein Gummituch): Straßen laufen in leichten Bögen, die Blocks drehen sich mit.
+// BIEGE = [wie weit (m), wie lang eine Welle ist (m)] je Zone; die Altstadt ist am krummsten.
+const BIEGE = { alt: [70, 430], block: [150, 1000], aussen: [190, 1300] };
+function biege(zone, saat) {
+  const [A, L] = BIEGE[zone], w = (u, v) => [A * (glatt(u / L + saat, v / L - saat * 0.7) - 0.5), A * (glatt(u / L - saat * 1.3 + 40, v / L + saat + 17) - 0.5)];
+  return {
+    hin(u, v) { const [a, b] = w(u, v); return [u + a, v + b]; },
+    // zurück (für stadtGruen): dreimal nachbessern reicht, weil die Verbiegung sanft ist
+    her(u, v) { let p = u, q = v; for (let i = 0; i < 3; i++) { const [a, b] = w(p, q); p = u - a; q = v - b; } return [p, q]; },
+    // wie die Zelle hier gedreht und gedehnt wird (aus der Steigung der Verbiegung)
+    lage(u, v) { const e = 4, [a0, b0] = w(u, v), [a1, b1] = w(u + e, v), [a2, b2] = w(u, v + e);
+      return { th: Math.atan2((b1 - b0) / e, 1 + (a1 - a0) / e), su: 1 + (a1 - a0) / e, sv: 1 + (b2 - b0) / e }; }
+  };
+}
+const rasterAchsen = (o, zone, k, cw, cl) => {
+  const saat = o.x * 0.0013 + o.z * 0.0007 + k * 3.1 + (zone === 'alt' ? 0 : zone === 'block' ? 7.7 : 15.4);
+  return { U: achse(cw, saat, ZITTER[zone]), V: achse(cl, saat + 11.3, ZITTER[zone]), B: biege(zone, bruch(saat * 0.37) * 50) };
+};
 
 // ---------------------------------------------------------------- Parks und freie Stellen (dort steht kein Haus)
 const kreis = (lat, lon, r) => { const [x, z] = ort(lat, lon); return { x, z, r }; };
@@ -85,17 +133,23 @@ function imPark(x, z, rand = 0) {
 
 // ---------------------------------------------------------------- Raster: jede Zelle einer Kachel durchgehen
 // Ein Raster hat einen Drehwinkel und eine Zellengröße. Eine Zelle gehört der Kachel, in der ihre Mitte liegt.
-function zellen(o, d, cw, cl, x0, z0, x1, z1, tu) {
+// R = Achsen aus rasterAchsen (unregelmäßige Linien); tu bekommt Mitte, Nummer und Größe der Zelle.
+function zellen(o, d, R, x0, z0, x1, z1, tu) {
   const c = Math.cos(d), s = Math.sin(d);
   let umin = Infinity, umax = -Infinity, vmin = Infinity, vmax = -Infinity;
   for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) {
     const dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c;
     umin = Math.min(umin, u); umax = Math.max(umax, u); vmin = Math.min(vmin, v); vmax = Math.max(vmax, v);
   }
-  for (let i = Math.floor(umin / cw); i <= Math.ceil(umax / cw); i++) for (let j = Math.floor(vmin / cl); j <= Math.ceil(vmax / cl); j++) {
-    const u = (i + 0.5) * cw, v = (j + 0.5) * cl, x = o.x + u * c + v * s, z = o.z - u * s + v * c;
-    if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
-    tu(x, z, i, j);
+  for (let i = R.U.index(umin) - 2; i <= R.U.index(umax) + 2; i++) {
+    const u0 = R.U.L(i), u1 = R.U.L(i + 1), ug = (u0 + u1) / 2;
+    for (let j = R.V.index(vmin) - 2; j <= R.V.index(vmax) + 2; j++) {
+      const v0 = R.V.L(j), v1 = R.V.L(j + 1), vg = (v0 + v1) / 2;
+      // verbogen: Mitte verschoben, Zelle gedreht und ein wenig gedehnt (damit Nachbarn nicht ineinander stehen)
+      const [u, v] = R.B.hin(ug, vg), L = R.B.lage(ug, vg), x = o.x + u * c + v * s, z = o.z - u * s + v * c;
+      if (x < x0 || x >= x1 || z < z0 || z >= z1) continue;
+      tu(x, z, i, j, (u1 - u0) * L.su, (v1 - v0) * L.sv, d - L.th);
+    }
   }
 }
 // Darf auf dieser Zelle gebaut werden? Alle vier Ecken müssen in derselben Zone und demselben Kuchenstück liegen
@@ -117,8 +171,20 @@ function frei(o, x, z, d, w, l, zone, sektor, mitte = true) {
 // (x, z) Mitte, d Drehung, B × L Größe, t Tiefe der Häuser. o: stil 'alt' | 'block', geschosse [von, bis], dach (Anteil Satteldach)
 function blockrand(E, x, y, z, d, B, L, t, r, o, stufe) {
   const P = dreh(x, z, d), farbeDach = wahl(r, ZIEGEL), flachFarbe = wahl(r, [0xffffff, 0xd8d8d8, 0xc4c4c4]);
+  if (stufe === '' && B > 34 && L > 34) {
+    // Mitte: vier Kästen rund um den Hof, jeder mit eigener Höhe und Dachfarbe (von oben sieht man den Hof und bunte Dächer)
+    const tt = Math.min(t, B * 0.3, L * 0.3);
+    const seite = (u, v, w, l) => {
+      const n = o.geschosse[0] + Math.floor(r() * (o.geschosse[1] - o.geschosse[0] + 1)), h = EG + (n - 1) * STOCK, og = wahl(r, o.fassaden), [hx, hz] = P(u, v), ziegel = r() < o.dach;
+      haus(E, hx, y, hz, w, l, h, d, { og, eg: -1, farbe: og === Z.putz ? wahl(r, PUTZ) : 0xffffff, dach: 'flach', dachFeld: ziegel ? Z.ziegel : Z.kies, dachFarbe: ziegel ? wahl(r, ZIEGEL) : flachFarbe });
+    };
+    seite(0, -L / 2 + tt / 2, B, tt); seite(0, L / 2 - tt / 2, B, tt);
+    seite(-B / 2 + tt / 2, 0, tt, L - 2 * tt); seite(B / 2 - tt / 2, 0, tt, L - 2 * tt);
+    if (o.hinten === 'haus') { const [hx, hz] = P(0, -(L / 2 - tt) / 2); haus(E, hx, y, hz, (B - 2 * tt) * 0.6, (L / 2 - tt) * 0.7, EG + STOCK, d, { og: Z.putz, eg: -1, farbe: wahl(r, PUTZ), dach: 'flach', dachFeld: Z.ziegel, dachFarbe: wahl(r, ZIEGEL) }); }
+    return;
+  }
   if (stufe !== 'n') {
-    // Mitte und Ferne: ein Kasten mit gemalten Fenstern, Dach in der Farbe der Ziegel
+    // Ferne: ein Kasten mit gemalten Fenstern, Dach in der Farbe der Ziegel
     const n = o.geschosse[0] + Math.floor(r() * (o.geschosse[1] - o.geschosse[0] + 1)), h = EG + (n - 1) * STOCK;
     const og = wahl(r, o.fassaden);
     haus(E, x, y, z, B, L, h, d, { og, eg: -1, farbe: og === Z.putz ? wahl(r, PUTZ) : 0xffffff, dach: 'flach', dachFeld: r() < o.dach ? Z.ziegel : Z.kies, dachFarbe: r() < o.dach ? farbeDach : flachFarbe });
@@ -171,7 +237,17 @@ function blockrand(E, x, y, z, d, B, L, t, r, o, stufe) {
       giebel(pa, ia, ma, vor); giebel(pb, ib, mb, nach);
     });
   }
+  // Hinterhaus im Hof (Werkstatt, Remise, Hinterhof-Wohnung): steht in der hinteren Hälfte des Hofs, in der vorderen dürfen Bäume wachsen
+  if (o.hinten === 'haus' && B - 2 * t > 14 && L - 2 * t > 14) {
+    const [hx, hz] = P((r() - 0.5) * (B - 2 * t) * 0.3, -(L / 2 - t) / 2), sattel = r() < 0.6;
+    haus(E, hx, y, hz, (B - 2 * t) * (0.45 + r() * 0.3), (L / 2 - t) * (0.55 + r() * 0.25), EG + Math.floor(r() * 2) * STOCK, d + (r() < 0.3 ? Math.PI / 2 : 0),
+      { og: Z.putz, eg: -1, farbe: wahl(r, PUTZ), dach: sattel ? 'sattel' : 'flach', dachFarbe: sattel ? farbeDach : flachFarbe, first: 2.5 + r() * 1.5 });
+  }
 }
+// Was ist im Hof? 'haus' = Hinterhaus hinten und Bäume vorn, 'baum' = Bäume, null = gepflastert (fest aus der Zelle, damit stadtGruen es weiß)
+const hofArt = (a, b) => { const w = wirr(a * 1.31 + 7, b * 0.71 - 3); return w < 0.35 ? 'haus' : w < 0.8 ? 'baum' : null; };
+// Wohnzeilen quer oder längs? (fest aus der Zelle, damit stadtGruen die Gärten findet)
+const zeilenQuer = (a, b) => wirr(a * 0.7 + 3, b * 1.3) < 0.35;
 
 // ---------------------------------------------------------------- Draußen: Siedlung, Wohnzeilen, Gewerbe, Hochhäuser
 function siedlung(E, x, y, z, d, cw, cl, r, stufe) {
@@ -180,16 +256,24 @@ function siedlung(E, x, y, z, d, cw, cl, r, stufe) {
     for (const v of [-cl / 4, cl / 4]) { const [hx, hz] = P(0, v); haus(E, hx, y, hz, cw - 10, 10, 6.5, d, { og: Z.putz, eg: -1, farbe: wahl(r, PUTZ), dach: 'flach', dachFeld: Z.ziegel, dachFarbe: wahl(r, ZIEGEL) }); }
     return;
   }
-  const proReihe = Math.max(1, Math.floor((cw - 6) / 15));
-  for (const v of [-cl / 4, cl / 4]) for (let k = 0; k < proReihe; k++) {
-    if (r() < 0.12) continue;
-    const u = -cw / 2 + 3 + (k + 0.5) * (cw - 6) / proReihe, [hx, hz] = P(u + (r() - 0.5) * 3, v + (r() - 0.5) * 4);
-    const w = 8.5 + r() * 2.5, l = 10 + r() * 3, quer = r() < 0.5, groesser = r() < 0.2;
-    haus(E, hx, y, hz, w * (groesser ? 1.3 : 1), l, groesser ? 8.6 : 5.6 + r() * 1.2, d + (quer ? Math.PI / 2 : 0),
-      { og: Z.putz, eg: -1, farbe: wahl(r, PUTZ), dach: r() < 0.15 ? 'walm' : 'sattel', dachFarbe: wahl(r, ZIEGEL), first: 3.8 + r() * 1.6 });
+  const proReihe = Math.max(1, Math.floor((cw - 6) / 15)), schief = (r() - 0.5) * 0.3;     // die ganze Siedlung ein bisschen schief zur Straße
+  for (const v of [-cl / 4, cl / 4]) {
+    if (r() < 0.15 && cw > 50) {          // Reihenhäuser: eine lange Zeile mit einem Dach
+      const [hx, hz] = P((r() - 0.5) * 6, v + (r() - 0.5) * 3);
+      haus(E, hx, y, hz, cw - 14 - r() * 14, 9.5, 6.4, d, { og: Z.putz, eg: -1, farbe: wahl(r, PUTZ), dach: 'sattel', dachFarbe: wahl(r, ZIEGEL), first: 3.6 });
+      continue;
+    }
+    for (let k = 0; k < proReihe; k++) {
+      if (r() < 0.14) continue;
+      const u = -cw / 2 + 3 + (k + 0.5) * (cw - 6) / proReihe, [hx, hz] = P(u + (r() - 0.5) * 4, v + (r() - 0.5) * 6);
+      const w = 8 + r() * 3.5, l = 9.5 + r() * 4, quer = r() < 0.5, groesser = r() < 0.2;
+      haus(E, hx, y, hz, w * (groesser ? 1.3 : 1), l, groesser ? 8.6 : 5.6 + r() * 1.2, d + schief + (quer ? Math.PI / 2 : 0) + (r() - 0.5) * 0.4,
+        { og: Z.putz, eg: -1, farbe: wahl(r, PUTZ), dach: r() < 0.18 ? 'walm' : 'sattel', dachFarbe: wahl(r, ZIEGEL), first: 3.4 + r() * 2.2 });
+    }
   }
 }
-function zeilen(E, x, y, z, d, cw, cl, r, gross) {
+function zeilen(E, x, y, z, d, cw, cl, r, gross, quer) {
+  if (quer) { d += Math.PI / 2; [cw, cl] = [cl, cw]; }      // die Zeilen laufen in die andere Richtung
   const P = dreh(x, z, d), n = cl > 100 ? 3 : 2, og = wahl(r, [Z.platte, Z.platte, Z.modern, Z.putz]), farbe = og === Z.putz ? wahl(r, PUTZ) : wahl(r, [0xffffff, 0xf1ece0, 0xe4e8ea]);
   const hoch = gross === 3 && r() < 0.18 ? 10 + Math.floor(r() * 7) : 3 + Math.floor(r() * (gross === 1 ? 2 : 5));
   for (let k = 0; k < n; k++) {
@@ -225,30 +309,35 @@ export const hatStadt = (i, j) => MIT_STADT.has(i + ':' + j);
 
 // Was steht auf einer Zelle? Gibt { art, r } zurück (r = Würfel, mit dem danach die Häuser gebaut werden) oder null (gar nichts, nicht einmal Boden).
 // Arten: alt, block, block2 (Blockrand am Rand der Großstadt), tuerme, gewerbe, zeilen, siedlung, platz, park, sport, leer (Stadtrand, nur Wiese)
-function zellArt(o, Zn, zone, k, d, a, b, x, z) {
+function zellArt(o, Zn, zone, k, d, a, b, x, z, cw, cl) {
   const saat = Math.round(o.x * 0.37 + o.z * 0.11);
   if (zone === 'alt') {
-    const [cw, cl, st] = Zn.zalt, r = folge(saat + a * 7919 + b * 104729);
+    const st = Zn.zalt[2], r = folge(saat + a * 7919 + b * 104729);
     if (!frei(o, x, z, d, cw - st, cl - st, 'alt', -1)) return frei(o, x, z, d, cw - st, cl - st, 'alt', -1, false) ? { art: 'markt', r } : null;
     return { art: r() < 0.06 ? 'platz' : 'alt', r };
   }
   if (zone === 'block') {
-    const [cw, cl, st] = Zn.zblock, r = folge(saat + k * 31337 + a * 7919 + b * 104729);
+    const st = Zn.zblock[2], r = folge(saat + k * 31337 + a * 7919 + b * 104729);
     if (!frei(o, x, z, d, cw - st, cl - st, 'block', k)) return null;
-    if (r() < 0.05) return { art: r() < 0.55 ? 'platz' : 'park', r };
-    if (o.gross >= 2 && wirr(Math.floor(x / 700) + 3, Math.floor(z / 700)) < 0.07) return { art: 'tuerme', r };
+    const w = r();
+    if (w < 0.05) return { art: r() < 0.55 ? 'platz' : 'park', r };
+    if (o.gross >= 2 && viertel(x, z, 9) < 0.265) return { art: 'tuerme', r };
+    if (w < 0.11) return { art: 'zeilen', r };              // Mischung: hier und da ein Nachkriegsbau statt Blockrand
+    if (w < 0.14) return { art: 'gewerbe', r };
     return { art: 'block', r };
   }
-  const [cw, cl, st] = Zn.zaussen, r = folge(saat + k * 7777 + a * 7919 + b * 104729 + 1);
+  const st = Zn.zaussen[2], r = folge(saat + k * 7777 + a * 7919 + b * 104729 + 1);
   if (!frei(o, x, z, d, cw - st, cl - st, 'aussen', k)) return null;
-  const ab = Math.hypot(x - o.x, z - o.z), aussen = (ab - o.r * Zn.block) / Math.max(1, randVon(o, x, z) - o.r * Zn.block);
+  const ab = Math.hypot(x - o.x, z - o.z), wb = o.r * Zn.block * ringMal(o, Math.atan2(z - o.z, x - o.x), 2);
+  const aussen = (ab - wb) / Math.max(1, randVon(o, x, z) - wb);
   if (r() < 0.25 * aussen * aussen) return { art: 'leer', r };                     // am Stadtrand lockerer
-  const fleck = wirr(Math.floor(x / 560) + o.gross, Math.floor(z / 560) - 3), turmFleck = wirr(Math.floor(x / 900) + 7, Math.floor(z / 900) + 1);
-  if (o.gross >= 2 && turmFleck < (o.gross === 3 ? 0.045 : 0.03) && r() < 0.5) return { art: 'tuerme', r };
-  if (fleck < 0.12) return { art: wirr(a + 0.5, b - 0.5) < 0.22 ? 'sport' : 'park', r };    // Grün: Park oder Sportplatz
-  if (fleck < 0.28) return { art: 'gewerbe', r };
-  if (o.gross === 3 && aussen < 0.3 && fleck > 0.85) return { art: 'block2', r };
-  if (fleck < (o.gross === 1 ? 0.36 : 0.52)) return { art: 'zeilen', r };
+  // Welches Viertel? Weiches Rauschen statt Kästchen, dazu ein bisschen Zufall je Zelle, damit die Ränder der Viertel ausfransen
+  const fleck = viertel(x, z, o.gross) + (r() - 0.5) * 0.12, turmFleck = viertel(x, z, 7);
+  if (o.gross >= 2 && turmFleck < (o.gross === 3 ? 0.235 : 0.22) && r() < 0.5) return { art: 'tuerme', r };
+  if (fleck < 0.30) return { art: wirr(a + 0.5, b - 0.5) < 0.22 ? 'sport' : 'park', r };    // Grün: Park oder Sportplatz
+  if (fleck < 0.405) return { art: 'gewerbe', r };
+  if (o.gross === 3 && aussen < 0.3 && fleck > 0.66) return { art: 'block2', r };
+  if (fleck < (o.gross === 1 ? 0.44 : 0.51)) return { art: 'zeilen', r };
   return { art: 'siedlung', r };
 }
 const rasterVon = (Zn, zone) => zone === 'alt' ? Zn.zalt : zone === 'block' ? Zn.zblock : Zn.zaussen;
@@ -257,6 +346,8 @@ const rasterVon = (Zn, zone) => zone === 'alt' ? Zn.zalt : zone === 'block' ? Zn
 // Alles liegt LIFT Meter über dem Gelände (jede Ecke für sich) und kommt in einen eigenen Eimer mit eigenem Material (stadtBodenMaterial),
 // das vor das Gelände geschoben wird. Die Flächen überlappen sich nicht (sonst flackern sie): Straße und Gehweg sind Rahmen um die Zelle.
 const LIFT = 0.3;
+// Hof- und Gartenfarben: nicht alle gleich, sonst sieht die Stadt von oben wie ein Schachbrett aus
+const HOFE = [0x9aa486, 0x8a9a74, 0x7f8f68, 0xa3a88c, 0x95a07a], GAERTEN = [0xa9b894, 0x98ab80, 0x8c9f72, 0xa2ad86, 0x9fb38a, 0x8f9a74];
 const ASPHALT = 0x6c6e72, GEHWEG = 0xc8c3b8, PFLASTER = 0xd4c8b2, HOF = 0x9aa486, RASEN = 0xa9b894, WEG = 0xcdb894, BETON = 0xb3b0a9, ROT = 0xb86a50, LINIE = 0xe8e8e8;
 // Rechteck im Raster der Zelle (u quer, v längs), Ecken auf dem Gelände
 function feld(B, P, u0, v0, u1, v1, zl, farbe, meter = 10, hoch = 0) {
@@ -310,14 +401,17 @@ function zellBoden(B, E, P, x, z, cw, cl, st, art, a, b, stufe, gross, mitte) {
   else rahmen(B, P, ha, hb, ia, ib, Z.pflaster, ASPHALT, 9);
   switch (art) {
     case 'alt': case 'block': case 'block2':
-      if (nah) { const t = art === 'alt' ? 11 : 13; if (ia > t + 3 && ib > t + 3) feld(B, P, -ia + t, -ib + t, ia - t, ib - t, Z.gras, HOF, 12); }   // Innenhof (die Häuser stehen auf dem Rest)
+      if (nah) {                                // Innenhof (die Häuser stehen auf dem Rest): mal Rasen, mal gepflastert, mal dunkle Gärten
+        const t = art === 'alt' ? 11 : 13, w = wirr(a * 1.7 + 5, b * 0.9 - 2);
+        if (ia > t + 3 && ib > t + 3) feld(B, P, -ia + t, -ib + t, ia - t, ib - t, w < 0.3 ? Z.pflaster : Z.gras, w < 0.3 ? PFLASTER : HOFE[Math.floor(w * 7) % HOFE.length], w < 0.3 ? 5 : 12);
+      }
       return;
     case 'platz': feld(B, P, -ia, -ib, ia, ib, Z.pflaster, PFLASTER, 5); if (nah) brunnen(E, x, z, gross); return;
     case 'park': parkBoden(B, P, ia, ib, parkWegU(a, b, ia)); return;
     case 'sport': sportBoden(B, P, ia, ib); return;
     case 'tuerme': feld(B, P, -ia, -ib, ia, ib, Z.pflaster, PFLASTER, 6); return;
     case 'gewerbe': feld(B, P, -ia, -ib, ia, ib, Z.pflaster, BETON, 8); return;
-    default: feld(B, P, -ia, -ib, ia, ib, Z.gras, RASEN, 14);                    // Zeilen und Siedlung: Rasen und Gärten
+    default: feld(B, P, -ia, -ib, ia, ib, Z.gras, GAERTEN[Math.floor(wirr(a + 11, b - 7) * GAERTEN.length)], 14);   // Zeilen und Siedlung: Rasen und Gärten, jeder Block etwas anders grün
   }
 }
 // Hauptstraßen zwischen den Kuchenstücken (Ausfallstraßen) und an den Grenzen der Zonen (Ringe).
@@ -332,18 +426,18 @@ function hauptstrassen(B, o, Zn, x0, z0, x1, z1) {
     B.flach(q, q.map(([x, z]) => bodenHoehe(x, z) + LIFT), Z.pflaster, ASPHALT, 9);
   };
   const S = 30, w = 6 + o.gross * 2;
-  for (let k = 0; k < SEKTOREN; k++) {           // Ausfallstraßen auf den Grenzen der Kuchenstücke
-    const wk = k / SEKTOREN * Math.PI * 2 - Math.PI + 1e-4, c = Math.cos(wk), s = Math.sin(wk);
-    const r0 = Math.max(60, o.r * Zn.alt * 0.5), r1 = randVon(o, o.x + c, o.z + s);
-    for (let r = r0; r < r1; r += S) stueck(o.x + c * r, o.z + s * r, o.x + c * Math.min(r + S, r1), o.z + s * Math.min(r + S, r1), w);
+  const auf = (ab, w) => [o.x + Math.cos(w) * ab, o.z + Math.sin(w) * ab];
+  for (let k = 0; k < SEKTOREN; k++) {           // Ausfallstraßen auf den (krummen) Grenzen der Kuchenstücke
+    const wk = grenze(o, k, 0), r0 = Math.max(60, o.r * Zn.alt * 0.5), r1 = randVon(o, o.x + Math.cos(wk), o.z + Math.sin(wk));
+    for (let r = r0; r < r1; r += S) { const rb = Math.min(r + S, r1); stueck(...auf(r, grenze(o, k, r)), ...auf(rb, grenze(o, k, rb)), w); }
   }
-  for (const rr of [o.r * Zn.alt, Zn.block > Zn.alt ? o.r * Zn.block : 0]) {   // Ringe
+  for (const [rr, n0] of [[o.r * Zn.alt, 1], [Zn.block > Zn.alt ? o.r * Zn.block : 0, 2]]) {   // Ringe (mit Beulen wie die Zonen)
     if (!rr) continue;
     const n = Math.ceil(rr * Math.PI * 2 / S);
     for (let k = 0; k < n; k++) {
-      const w0 = k / n * Math.PI * 2, w1 = (k + 1) / n * Math.PI * 2, ax = o.x + Math.cos(w0) * rr, az = o.z + Math.sin(w0) * rr;
+      const w0 = k / n * Math.PI * 2, w1 = (k + 1) / n * Math.PI * 2, [ax, az] = auf(rr * ringMal(o, w0, n0), w0);
       if (Math.hypot(ax - o.x, az - o.z) > randVon(o, ax, az)) continue;
-      stueck(ax, az, o.x + Math.cos(w1) * rr, o.z + Math.sin(w1) * rr, w - 2);
+      stueck(ax, az, ...auf(rr * ringMal(o, w1, n0), w1), w - 2);
     }
   }
 }
@@ -354,18 +448,18 @@ export function stadtKachel(i, j, stufe) {
     if (o.x + o.r < x0 || o.x - o.r > x1 || o.z + o.r < z0 || o.z - o.r > z1) continue;
     const Zn = ZONEN[o.gross];
     // Eine Zelle bauen: Häuser (oder Grün) und Boden
-    const baue = (zone, k, d, cw, cl, st) => (x, z, a, b) => {
-      const c = zellArt(o, Zn, zone, k, d, a, b, x, z); if (!c) return;
+    const baue = (zone, k, d0, st) => (x, z, a, b, cw, cl, d) => {
+      const c = zellArt(o, Zn, zone, k, d, a, b, x, z, cw, cl); if (!c) return;
       const { art, r } = c, y = bodenHoehe(x, z) - 1.2;
       switch (art) {
         case 'alt': blockrand(E, x, y, z, d, cw - st, cl - st, 11 + r() * 3, r,
-          { stil: 'alt', geschosse: o.gross === 3 ? [4, 6] : o.gross === 2 ? [3, 5] : [2, 4], fassaden: [Z.putz, Z.putz, Z.putz, Z.sandstein], dach: 0.88, laden: 0.7 }, stufe); break;
+          { stil: 'alt', geschosse: o.gross === 3 ? [4, 6] : o.gross === 2 ? [3, 5] : [2, 4], fassaden: [Z.putz, Z.putz, Z.putz, Z.sandstein], dach: 0.88, laden: 0.7, hinten: hofArt(a, b) }, stufe); break;
         case 'block': blockrand(E, x, y, z, d, cw - st, cl - st, 13 + r() * 2, r,
-          { stil: 'block', geschosse: o.gross === 3 ? [5, 6] : [4, 5], fassaden: [Z.putz, Z.putz, Z.sandstein, Z.modern], dach: 0.55, laden: 0.35 }, stufe); break;
-        case 'block2': blockrand(E, x, y, z, d, cw - st, cl - st, 13, r, { stil: 'block', geschosse: [4, 6], fassaden: [Z.putz, Z.modern, Z.backstein], dach: 0.3, laden: 0.2 }, stufe); break;
+          { stil: 'block', geschosse: o.gross === 3 ? [5, 6] : [4, 5], fassaden: [Z.putz, Z.putz, Z.sandstein, Z.modern], dach: 0.55, laden: 0.35, hinten: hofArt(a, b) }, stufe); break;
+        case 'block2': blockrand(E, x, y, z, d, cw - st, cl - st, 13, r, { stil: 'block', geschosse: [4, 6], fassaden: [Z.putz, Z.modern, Z.backstein], dach: 0.3, laden: 0.2, hinten: hofArt(a, b) }, stufe); break;
         case 'tuerme': tuerme(E, x, y, z, d, cw, cl, r, o.gross); break;
         case 'gewerbe': gewerbe(E, x, y, z, d, cw, cl, r); break;
-        case 'zeilen': zeilen(E, x, y, z, d, cw, cl, r, o.gross); break;
+        case 'zeilen': zeilen(E, x, y, z, d, cw, cl, r, o.gross, zeilenQuer(a, b)); break;
         case 'siedlung': siedlung(E, x, y, z, d, cw, cl, r, stufe); break;
       }
       if (!mitBoden) return;
@@ -374,12 +468,12 @@ export function stadtKachel(i, j, stufe) {
       zellBoden(B, E, dreh(x, z, d), x, z, cw, cl, st, art, a, b, stufe, o.gross, Math.abs(mu) < cw / 2 && Math.abs(mv) < cl / 2 ? [o.x, o.z] : null);
     };
     // Altstadt: ein Raster, kleine Blocks, Giebelhäuser
-    { const d = sektorDreh(o, 99), [cw, cl, st] = Zn.zalt; zellen(o, d, cw, cl, x0, z0, x1, z1, baue('alt', -1, d, cw, cl, st)); }
+    { const d = sektorDreh(o, 99), [cw, cl, st] = Zn.zalt; zellen(o, d, rasterAchsen(o, 'alt', -1, cw, cl), x0, z0, x1, z1, baue('alt', -1, d, st)); }
     // Blockrand und Außenbezirke: je Kuchenstück ein eigenes Raster
     for (let k = 0; k < SEKTOREN; k++) {
       const d = sektorDreh(o, k);
-      if (Zn.block > Zn.alt) { const [cw, cl, st] = Zn.zblock; zellen(o, d, cw, cl, x0, z0, x1, z1, baue('block', k, d, cw, cl, st)); }
-      const [cw, cl, st] = Zn.zaussen; zellen(o, d, cw, cl, x0, z0, x1, z1, baue('aussen', k, d, cw, cl, st));
+      if (Zn.block > Zn.alt) { const [cw, cl, st] = Zn.zblock; zellen(o, d, rasterAchsen(o, 'block', k, cw, cl), x0, z0, x1, z1, baue('block', k, d, st)); }
+      const [cw, cl, st] = Zn.zaussen; zellen(o, d, rasterAchsen(o, 'aussen', k, cw, cl), x0, z0, x1, z1, baue('aussen', k, d, st));
     }
     if (mitBoden) hauptstrassen(B, o, Zn, x0, z0, x1, z1);
   }
@@ -392,20 +486,32 @@ export function stadtGruen(x, z) {
   for (const o of ORTE) {
     if (Math.abs(x - o.x) > o.r || Math.abs(z - o.z) > o.r) continue;
     const zone = zoneVon(o, x, z); if (!zone) continue;
-    const Zn = ZONEN[o.gross], k = zone === 'alt' ? -1 : sektorVon(o, x, z), d = sektorDreh(o, zone === 'alt' ? 99 : k), [cw, cl, st] = rasterVon(Zn, zone);
-    // in welcher Zelle? (dieselbe Rechnung wie in zellen())
-    const c = Math.cos(d), s = Math.sin(d), dx = x - o.x, dz = z - o.z, u = dx * c - dz * s, v = dx * s + dz * c;
-    const a = Math.floor(u / cw), b = Math.floor(v / cl), lu = u - (a + 0.5) * cw, lv = v - (b + 0.5) * cl;
+    const Zn = ZONEN[o.gross], k = zone === 'alt' ? -1 : sektorVon(o, x, z), d = sektorDreh(o, zone === 'alt' ? 99 : k), [cw0, cl0, st] = rasterVon(Zn, zone);
+    // in welcher Zelle? (dieselbe Rechnung wie in zellen(), mit den unregelmäßigen Linien)
+    const R = rasterAchsen(o, zone, k, cw0, cl0);
+    const c = Math.cos(d), s = Math.sin(d), dx = x - o.x, dz = z - o.z, [u, v] = R.B.her(dx * c - dz * s, dx * s + dz * c);
+    const a = R.U.index(u), b = R.V.index(v), u0 = R.U.L(a), u1 = R.U.L(a + 1), v0 = R.V.L(b), v1 = R.V.L(b + 1);
+    const L = R.B.lage((u0 + u1) / 2, (v0 + v1) / 2);
+    const cw = (u1 - u0) * L.su, cl = (v1 - v0) * L.sv, mu = (u0 + u1) / 2, mv = (v0 + v1) / 2, lu = (u - mu) * L.su, lv = (v - mv) * L.sv;
     const ia = (cw - st) / 2 - 2, ib = (cl - st) / 2 - 2;
     if (Math.abs(lu) > ia || Math.abs(lv) > ib) return null;                     // auf der Straße
-    const cx = o.x + (a + 0.5) * cw * c + (b + 0.5) * cl * s, cz = o.z - (a + 0.5) * cw * s + (b + 0.5) * cl * c;
-    const art = zellArt(o, Zn, zone, k, d, a, b, cx, cz)?.art;
+    const [wu, wv] = R.B.hin(mu, mv), cx = o.x + wu * c + wv * s, cz = o.z - wu * s + wv * c;
+    const art = zellArt(o, Zn, zone, k, d - L.th, a, b, cx, cz, cw, cl)?.art;
     if (art === 'park') { const pu = parkWegU(a, b, ia + 2); return Math.abs(lu - pu) > PARKWEG + 1.5 && Math.abs(lv) > PARKWEG + 1.5 ? 'park' : null; }
     if (art === 'sport') return Math.abs(lu) > ia - 4 || Math.abs(lv) > ib - 4 ? 'park' : null;
     if (art === 'platz') return Math.abs(lu) > ia - 4 || Math.abs(lv) > ib - 4 ? 'platz' : null;
     // Gärten: in der Siedlung zwischen den zwei Häuserreihen, bei den Wohnzeilen zwischen den langen Häusern
     if (art === 'siedlung') return Math.abs(lv) < 4 || Math.abs(lv) > ib - 1 ? 'garten' : null;
-    if (art === 'zeilen') { const n = cl > 100 ? 3 : 2; for (let q = 0; q < n; q++) if (Math.abs(lv - (-cl / 2 + (q + 0.5) * cl / n)) < 10) return null; return 'garten'; }
+    if (art === 'zeilen') {
+      const q = zeilenQuer(a, b), L2 = q ? cw : cl, lw = q ? lu : lv, n = L2 > 100 ? 3 : 2;
+      for (let m = 0; m < n; m++) if (Math.abs(lw - (-L2 / 2 + (m + 0.5) * L2 / n)) < 10) return null; return 'garten';
+    }
+    // Innenhof eines Blocks: Bäume (beim Hinterhaus nur in der vorderen Hälfte)
+    if (art === 'alt' || art === 'block' || art === 'block2') {
+      const h = hofArt(a, b), rand = art === 'alt' ? 13 : 15;
+      if (!h || Math.abs(lu) > ia - rand || Math.abs(lv) > ib - rand || (h === 'haus' && lv < 2)) return null;
+      return 'garten';
+    }
     return null;
   }
   return null;

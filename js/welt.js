@@ -2,7 +2,7 @@
 // Alles aus einfachen Formen und selbst gemalten Bildern. three.js kommt als normales Skript (window.THREE).
 import { PLATZ, bodenHoehe, PAPI_WINKEL, anflug, platzrunde, anflugweg } from './platz.js';
 import { PLAETZE } from './region.js';
-import { Gelaende, baueSeen, baueBaender } from './gelaende3d.js';
+import { Gelaende, baueSeen, baueBaender, wasserZeit } from './gelaende3d.js';
 import { baueWahrzeichen } from './stadt.js';
 import { Landschaft } from './landschaft.js';
 
@@ -260,6 +260,7 @@ export class Welt {
     this.schatten.position.set(f.p[0] + h * 0.25, bodenHoehe(f.p[0], f.p[2]) + 0.09, f.p[2] + h * 0.2);
     this.schatten.scale.set(g, g, 1); this.schatten.material.opacity = Math.max(0, 1 - h / 250);
     this.himmel.position.copy(this.kamera.position);
+    wasserZeit(performance.now() / 1000, this.kamera.position);                 // Wellen und Strömung bewegen sich
     this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.landschaft.schritt(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z); this.stelleWolken(this.kamera.position.x, this.kamera.position.z, this.kamera.position.y);
   }
   male() { this.renderer.render(this.szene, this.kamera); }
