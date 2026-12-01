@@ -41,66 +41,98 @@ varying vec3 vWelt; varying vec4 vMuster; varying vec3 vNormW;
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float rausch(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-// genau wie waldFleck in region.js
-float waldFleck(vec2 w) { return sin(w.x * 0.0011 + 1.0) * cos(w.y * 0.0009 - 2.0) + 0.7 * sin(w.x * 0.0037 + w.y * 0.0023) + 0.4 * sin(w.y * 0.0071 - w.x * 0.0043) + 0.07 * sin(w.x * 0.021 + 1.3) * cos(w.y * 0.019); }
-// Ein Acker: Farbe je nach Frucht, Fahrspuren, Feldrain am Rand. fern = 0 (nah) … 1 (weit weg: nur noch die Grundfarbe)
-vec3 acker(vec2 w, float fern) {
-  vec2 blk = floor(w / 850.0);
-  float ang = (h21(blk) - 0.5) * 1.3, ca = cos(ang), sa = sin(ang);
-  vec2 l = w - blk * 850.0, q = vec2(ca * l.x - sa * l.y, sa * l.x + ca * l.y);
-  float bw = mix(45.0, 150.0, h21(blk + 7.0)), bl = mix(180.0, 430.0, h21(blk + 3.0));
-  float sx = floor(q.x / bw), off = h21(blk + vec2(sx * 1.7, 3.1)) * bl, sy = floor((q.y + off) / bl);
-  vec2 id = vec2(sx, sy) + blk * 37.0; float r = h21(id), r2 = h21(id + 11.0);
-  vec2 inn = vec2(q.x - sx * bw, q.y + off - sy * bl);
-  vec3 c; float streif = 0.0, per = 5.0;
-  if (r < 0.30) { c = mix(vec3(0.33, 0.52, 0.20), vec3(0.45, 0.60, 0.25), r2); streif = 0.06; per = 9.0; }          // Wiese, gemäht
-  else if (r < 0.44) { c = vec3(0.24, 0.40, 0.14); streif = 0.12; per = 2.2; }                                     // Mais
-  else if (r < 0.60) { c = mix(vec3(0.74, 0.66, 0.36), vec3(0.60, 0.64, 0.30), r2); streif = 0.07; per = 3.0; }      // Weizen, Gerste
-  else if (r < 0.645) { c = vec3(0.78, 0.72, 0.20); streif = 0.05; per = 3.0; }                                    // Raps
-  else if (r < 0.81) { c = mix(vec3(0.44, 0.33, 0.22), vec3(0.52, 0.41, 0.28), r2); streif = 0.16; per = 4.0; }      // gepflügter Acker
-  else if (r < 0.90) { c = vec3(0.40, 0.55, 0.22); streif = 0.10; per = 6.0; }                                     // Grünland
-  else { c = mix(vec3(0.52, 0.56, 0.27), vec3(0.62, 0.55, 0.32), r2); streif = 0.08; per = 3.5; }                    // Stoppelfeld
-  // Fahrspuren längs des Ackers (verschwinden, sobald sie kleiner als ein Bildpunkt würden)
-  float fw = fwidth(inn.x), s = abs(fract(inn.x / per) - 0.5) * 2.0;
-  c *= 1.0 + streif * (s - 0.5) * 2.0 * clamp(1.0 - fw * 2.5 / per, 0.0, 1.0);
-  // Flecken im Acker
-  c *= 0.9 + 0.2 * mix(rausch(w / 23.0), 0.5, clamp(fw / 8.0, 0.0, 1.0));
-  // Feldrain: ein schmaler Grasstreifen zwischen zwei Äckern, manchmal ein Feldweg
-  float rand = min(min(inn.x, bw - inn.x), min(inn.y, bl - inn.y)), rw = fwidth(rand) + 0.001, breit = h21(id + 5.0) < 0.2 ? 4.0 : 2.2;
-  float rm = (1.0 - smoothstep(breit - rw, breit + rw, rand)) * clamp(1.6 - rw / 2.0, 0.0, 1.0);
-  c = mix(c, breit > 3.0 ? vec3(0.55, 0.50, 0.40) : vec3(0.28, 0.42, 0.18), rm);
-  // Feldweg an der Grenze zweier Fluren (dort ändert sich die Richtung der Äcker)
-  vec2 lb = abs(l - 425.0); float wr = 425.0 - max(lb.x, lb.y), ww = fwidth(wr) + 0.001;
-  c = mix(c, vec3(0.58, 0.54, 0.45), (1.0 - smoothstep(3.0 - ww, 3.0 + ww, wr)) * clamp(1.6 - ww / 2.0, 0.0, 1.0));
-  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.82);
+// Wald: Wellen wie früher, aber verbogen und mit Rauschen am Rand – so werden die Waldränder unregelmäßig wie in echt.
+// Genau dieselbe Rechnung steht als waldFleck in region.js (dort stehen danach die Bäume).
+float waldFleck(vec2 w) {
+  vec2 v = w + 900.0 * vec2(rausch(w / 2300.0) - 0.5, rausch(w / 2300.0 + vec2(31.0, 7.0)) - 0.5);
+  float f = sin(v.x * 0.0011 + 1.0) * cos(v.y * 0.0009 - 2.0) + 0.5 * sin(v.x * 0.0037 + v.y * 0.0023);
+  return 0.55 * f + 1.2 * (rausch(w / 3100.0) - 0.5) + 0.7 * (rausch(w / 950.0 + 5.0) - 0.5) + 0.3 * (rausch(w / 300.0) - 0.5) + 0.12 * (rausch(w / 75.0) - 0.5);
 }
-// Die Frucht eines Ackers als Farbe (ohne Fahrspuren) – dieselben Farben wie in acker()
-vec3 frucht(float r, float r2) {
-  if (r < 0.30) return mix(vec3(0.33, 0.52, 0.20), vec3(0.45, 0.60, 0.25), r2);
-  if (r < 0.44) return vec3(0.24, 0.40, 0.14);
-  if (r < 0.60) return mix(vec3(0.74, 0.66, 0.36), vec3(0.60, 0.64, 0.30), r2);
-  if (r < 0.645) return vec3(0.78, 0.72, 0.20);
-  if (r < 0.81) return mix(vec3(0.44, 0.33, 0.22), vec3(0.52, 0.41, 0.28), r2);
-  if (r < 0.90) return vec3(0.40, 0.55, 0.22);
-  return mix(vec3(0.52, 0.56, 0.27), vec3(0.62, 0.55, 0.32), r2);
+// Wie viel vom offenen Land ist Acker? Im Alpenvorland sind die meisten Flächen Wiesen und Weiden (Milchkühe).
+// Erst im Norden Richtung Dachau, Freising und Augsburg gibt es mehr Äcker, am Alpenrand fast keine.
+float ackerAnteil(vec2 w, float meer) {
+  float a = clamp(0.16 + w.y / 65000.0, 0.02, 0.55) * (0.5 + rausch(w / 7000.0));
+  return a * (1.0 - smoothstep(750.0, 950.0, meer));
 }
-// Felder aus der Ferne: Die einzelnen Streifen sind dann kleiner als ein Bildpunkt und würden flimmern.
-// Deshalb malen wir größere Flicken (gut 200 m, ganz weit weg die ganze Flur von 850 m) in der Farbe einer Frucht –
-// so sieht man auch in 20 km noch den bunten Flickenteppich statt eines grünen Breis. fw = Meter je Bildpunkt
-vec3 flur(vec2 w, float fw) {
-  vec2 blk = floor(w / 850.0);
-  float ang = (h21(blk) - 0.5) * 1.3, ca = cos(ang), sa = sin(ang);
-  vec2 l = w - blk * 850.0, q = vec2(ca * l.x - sa * l.y, sa * l.x + ca * l.y);
-  vec2 id = floor(q / vec2(140.0, 300.0)) + blk * 37.0;
-  vec3 klein = frucht(h21(id + 0.37), h21(id + 11.0));
-  vec3 gross = mix(frucht(h21(blk + 0.61), h21(blk + 5.0)), vec3(0.42, 0.50, 0.24), 0.35);
-  vec3 c = mix(klein, gross, smoothstep(160.0, 420.0, fw));
-  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.82);
+const vec3 WIESE_A = vec3(0.34, 0.48, 0.21), WIESE_B = vec3(0.45, 0.56, 0.27), GEMAEHT = vec3(0.55, 0.59, 0.34);
+const vec3 ACKER_MITTEL = vec3(0.446, 0.502, 0.266);     // so sieht ein Acker im Schnitt aus (gewogen wie unten)
+// Die Frucht eines Ackers (etwas gedämpfte Farben, wie aus der Luft)
+vec3 fruchtFarbe(float r) {
+  if (r < 0.26) return vec3(0.27, 0.42, 0.17);     // Mais
+  if (r < 0.50) return vec3(0.47, 0.55, 0.26);     // Getreide, noch grün
+  if (r < 0.66) return vec3(0.64, 0.60, 0.40);     // Getreide, reif
+  if (r < 0.82) return vec3(0.47, 0.40, 0.30);     // gepflügt
+  if (r < 0.95) return vec3(0.40, 0.53, 0.24);     // Kleegras
+  return vec3(0.66, 0.64, 0.32);                   // Raps
+}
+// Flurstücke sind unregelmäßige Zellen von knapp einem halben Kilometer (kein Gitter!).
+// Gibt zurück: xy = Kennung der Zelle, zw = wo der Bildpunkt von der Mitte der Zelle aus liegt (Meter); rand = Abstand zum Rand (Meter)
+vec4 flurstueck(vec2 w, out float rand) {
+  const float S = 470.0;
+  vec2 p = (w + 170.0 * vec2(rausch(w / 1100.0) - 0.5, rausch(w / 1100.0 + vec2(13.0, 71.0)) - 0.5) + 45.0 * vec2(rausch(w / 190.0) - 0.5, rausch(w / 190.0 + vec2(3.0, 17.0)) - 0.5)) / S;
+  vec2 i = floor(p), f = fract(p), id = vec2(0.0), r1 = vec2(0.0); float d1 = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), r = g + 0.12 + 0.76 * vec2(h21(i + g), h21(i + g + vec2(5.3, 9.1))) - f; float d = dot(r, r);
+    if (d < d1) { d1 = d; id = i + g; r1 = r; }
+  }
+  rand = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = id - i + vec2(float(x), float(y)), r = g + 0.12 + 0.76 * vec2(h21(i + g), h21(i + g + vec2(5.3, 9.1))) - f;
+    if (dot(r - r1, r - r1) > 0.0001) rand = min(rand, dot(0.5 * (r1 + r), normalize(r - r1)));
+  }
+  rand *= S;
+  return vec4(id, -r1 * S);
+}
+// Eine Linie (Hecke, Rain, Weg) mit weichem Rand; wird sie dünner als ein Bildpunkt, verblasst sie gleichmäßig statt zu flimmern
+float linie(float d, float breit, float fw) { return (1.0 - smoothstep(breit - fw, breit + fw, d)) * min(1.0, breit / fw); }
+// Offenes Land: Wiesen, Weiden und Äcker in Flurstücken, dazwischen Hecken, Raine und Feldwege.
+// Von nah nach fern wird nichts umgeschaltet, sondern nur gemittelt: erst die Streifen zur Farbe ihres Flurstücks,
+// dann die Flurstücke zur Farbe der Gegend. Deshalb gibt es keine sichtbaren Grenzen beim Wegfliegen.
+vec3 offenesLand(vec2 w, float fw, float a) {
+  vec3 wieseMittel = mix(mix(WIESE_A, WIESE_B, 0.5), GEMAEHT, 0.125);
+  vec3 gegend = mix(wieseMittel, ACKER_MITTEL, a);
+  float zf = smoothstep(110.0, 300.0, fw);
+  if (zf > 0.999) return gegend;
+  float rand; vec4 st = flurstueck(w, rand); vec2 id = st.xy;
+  float ang = h21(id + 3.0) * 3.1416, ca = cos(ang), sa = sin(ang);
+  vec2 q = vec2(ca * st.z - sa * st.w, sa * st.z + ca * st.w);
+  float detail = clamp(1.0 - fw / 6.0, 0.0, 1.0);
+  vec3 c, mittel;
+  if (h21(id + 0.5) < a) {
+    // Acker: Streifen in zwei Früchten, dazwischen ein schmaler Rain, im Acker Fahrspuren
+    vec3 A = fruchtFarbe(h21(id + 1.7)), B = fruchtFarbe(h21(id + 2.9)); mittel = 0.5 * (A + B);
+    float bw = mix(30.0, 100.0, h21(id + 4.0)), bl = mix(150.0, 420.0, h21(id + 6.0));
+    float sx = floor(q.x / bw), off = h21(id + sx * 1.3) * bl, sy = floor((q.y + off) / bl);
+    vec2 inn = vec2(q.x - sx * bw, q.y + off - sy * bl);
+    c = h21(vec2(sx, sy) + id * 17.0) < 0.5 ? A : B;
+    float per = mix(2.5, 6.0, h21(id + 8.0)), s = abs(fract(inn.x / per) - 0.5) * 2.0;
+    c *= 1.0 + 0.16 * (s - 0.5) * clamp(1.0 - fw * 2.5 / per, 0.0, 1.0);
+    c = mix(c, vec3(0.36, 0.48, 0.22), 0.6 * linie(min(min(inn.x, bw - inn.x), min(inn.y, bl - inn.y)), 1.2, fw));
+    c = mix(c, mittel, smoothstep(0.25 * bw, 0.9 * bw, fw));
+  } else {
+    // Wiese oder Weide: ein paar breite Streifen in verschiedenen Grüntönen, manche frisch gemäht (heller, mit Mähspuren)
+    vec3 grund = mix(WIESE_A, WIESE_B, h21(id + 4.4)); mittel = mix(grund, GEMAEHT, 0.125);
+    float bw = mix(70.0, 230.0, h21(id + 5.0)), sx = floor(q.x / bw);
+    float rs = h21(vec2(sx, 1.0) + id * 17.0), rs2 = h21(vec2(sx, 2.0) + id * 17.0);
+    c = grund * (0.9 + 0.2 * rs);
+    if (rs2 < 0.25) { c = mix(c, GEMAEHT, 0.5); c *= 1.0 + 0.06 * (step(0.5, fract(q.x / 3.0)) - 0.5) * detail; }
+    c = mix(c, mittel, smoothstep(0.25 * bw, 0.9 * bw, fw));
+  }
+  c *= 0.93 + 0.14 * mix(rausch(w / 21.0), 0.5, clamp(fw / 8.0, 0.0, 1.0));
+  // Am Rand des Flurstücks: Hecke mit Bäumen, Feldweg oder nur ein Rain
+  float hecke = step(0.64, rausch(w / 380.0 + 4.0)), weg = step(0.74, rausch(w / 600.0 + 9.0)) * (1.0 - hecke);
+  float hb = 2.5 + 4.0 * rausch(w / 35.0);
+  vec3 heckeFarbe = vec3(0.16, 0.29, 0.12) * (0.75 + 0.5 * mix(0.5, rausch(w / 5.0), detail));
+  c = mix(c, heckeFarbe, hecke * linie(rand, hb, fw));
+  c = mix(c, vec3(0.60, 0.56, 0.47), weg * linie(rand, 1.6, fw));
+  c = mix(c, vec3(0.40, 0.50, 0.25), (1.0 - hecke - weg) * 0.45 * linie(rand, 1.5, fw));
+  c = mix(c, gegend, zf);
+  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.8);       // aus der Luft wirken die Farben etwas blasser
 }
 vec3 waldKronen(vec2 w) {
   float fw = fwidth(w.x), n = mix(rausch(w / 7.0), 0.5, clamp(fw / 5.0, 0.0, 1.0)), m = rausch(w / 60.0);
   vec3 c = mix(vec3(0.12, 0.25, 0.11), vec3(0.20, 0.34, 0.14), m);     // Fichten dunkel, Laubbäume heller
-  return c * (0.62 + 0.7 * n);
+  return c * (0.62 + 0.7 * n) * (0.88 + 0.24 * rausch(w / 520.0));   /* auch von weit weg: hellere und dunklere Waldstücke */
 }
 vec3 garten(vec2 w) {
   float fw = fwidth(w.x), n = mix(step(0.55, rausch(w / 13.0)), 0.45, clamp(fw / 7.0, 0.0, 1.0));
@@ -116,23 +148,26 @@ export function bodenMaterial() {
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 w = vWelt.xz; float fw = length(fwidth(w)), fern = smoothstep(25.0, 110.0, fw);
-        float weit = smoothstep(700.0, 2200.0, fw);        // erst ganz weit weg nur noch die Grundfarbe
-        vec3 grund = diffuseColor.rgb, mus = vec3(0.0); vec4 muster = vMuster;
-        muster.w *= 1.0 - smoothstep(950.0, 1150.0, vWelt.y + ${NN.toFixed(1)});   // hoch in den Bergen keine Äcker mehr, nur Bergwiese
-        float summe = muster.x + muster.y + muster.z + muster.w;
-        if (summe > 0.01 && weit < 0.999) {
-          vec3 wald = waldKronen(w) * (1.0 + 0.25 * fern);      // von weit weg wirkt Wald etwas heller (Luft dazwischen)
-          // nah die Äcker mit allen Streifen, weiter weg die Flicken aus flur()
-          vec3 feld = fern < 0.01 ? acker(w, 0.0) : fern > 0.99 ? flur(w, fw) : mix(acker(w, fern), flur(w, fw), fern);
-          if (vMuster.x > 0.01) { float f = waldFleck(w), rw = 0.5 * fwidth(f) + 0.002; /* schmaler Übergang: der Waldrand bleibt auch fern scharf */ mus += vMuster.x * mix(feld, wald, smoothstep(0.42 - rw, 0.42 + rw, f)); }
-          if (vMuster.y > 0.01) mus += vMuster.y * wald;
-          if (muster.w > 0.01) mus += muster.w * feld;
-          mus = pow(mus, vec3(2.2));                       // die Farben oben sind wie im Malkasten (sRGB) geschrieben
-          if (vMuster.z > 0.01) mus += vMuster.z * mix(pow(garten(w), vec3(2.2)), grund, 0.55);     // Siedlung: Gärten, Höfe, Wege
-          diffuseColor.rgb = mix(grund, mus + grund * (1.0 - min(summe, 1.0)), (1.0 - weit) * min(summe, 1.0));
+        float meer = vWelt.y + ${NN.toFixed(1)};
+        vec3 grund = diffuseColor.rgb;
+        float summe = vMuster.x + vMuster.y + vMuster.z + vMuster.w;
+        // Wald und Siedlung werden nicht weich überblendet, sondern an einer Grenze entschieden (mit glattem Rand von einem Bildpunkt).
+        // Wo das Gelände von Flachland zu „nur Wiese“ oder Bergwald wechselt, wandert die Grenze – sie verschwimmt nicht.
+        float inv = 1.0 / max(summe, 0.001), f = waldFleck(w) - 0.3;       // 0.3 = WALD_AB in region.js
+        // Die Grenze zwischen den Gebieten (Flachland, Bergwald, nur Wiese, Dorf) bekommt ein Rauschen, sonst sähe man das Dreiecksgitter als gerade Kanten
+        float kante = 0.5 + 0.6 * (rausch(w / 150.0) - 0.5) + 0.25 * (rausch(w / 38.0) - 0.5);
+        float sw = max(min(f, 1.5 * (vMuster.x * inv - kante)), 1.5 * (vMuster.y * inv - kante));
+        float rw = 0.7 * fwidth(sw) + 0.003, wm = smoothstep(-rw, rw, sw);
+        float ss = vMuster.z * inv * 1.6 - 0.6 - 0.6 * (rausch(w / 170.0) - 0.5) - 0.2 * (rausch(w / 45.0) - 0.5);
+        float rs = 0.7 * fwidth(ss) + 0.003, sm = smoothstep(-rs, rs, ss);
+        if (summe > 0.01) {
+          vec3 wald = mix(waldKronen(w), vec3(0.16,0.27,0.13), 0.5*fern) * (1.0 + 0.3 * fern);    // von weit weg wirkt Wald etwas heller (Luft dazwischen)
+          vec3 land = wm < 0.999 && sm < 0.999 ? offenesLand(w, fw, ackerAnteil(w, meer)) : vec3(0.0);
+          vec3 mus = pow(mix(land, wald, wm), vec3(2.2));             // die Farben oben sind wie im Malkasten (sRGB) geschrieben
+          mus = mix(mus, mix(pow(garten(w), vec3(2.2)), grund, 0.55), sm);      // Siedlung: Gärten, Höfe, Wege
+          diffuseColor.rgb = mix(grund, mus, min(summe, 1.0));
         }
         // Berge: Fels an steilen Hängen (mit Bändern wie Gesteinsschichten), darüber Schnee, wo es flach genug ist, dass er liegen bleibt
-        float meer = vWelt.y + ${NN.toFixed(1)};
         if (meer > 850.0) {
           float steil = 1.0 - normalize(vNormW).y, fw2 = clamp(length(fwidth(w)) / 60.0, 0.0, 1.0);
           float n1 = mix(rausch(w / 35.0), 0.5, fw2), n2 = rausch(w / 260.0), schicht = 0.5 + 0.5 * sin(meer * 0.09 + n2 * 6.0);
@@ -151,7 +186,7 @@ export function bodenMaterial() {
           schnee = max(schnee, smoothstep(2600.0, 2800.0, meer) * (1.0 - smoothstep(0.62, 0.8, steil)));
           diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.93, 0.95, 0.98), vec3(2.2)) * (0.92 + 0.08 * n1), schnee);
         }
-        diffuseColor.rgb *= 0.92 + 0.16 * rausch(w / 900.0);
+        diffuseColor.rgb *= 0.95 + 0.10 * rausch(w / 1300.0);
       }`);
   };
   return mat;

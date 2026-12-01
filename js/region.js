@@ -327,10 +327,25 @@ function dorfPlan() {
 export const doerfer = () => (tabelle(), DOERFER_LISTE);
 export const landstrassen = () => (tabelle(), STRASSEN_LISTE);
 
-// Wald oder Feld im Flachland: ein Muster aus Wellen (genau dieselbe Rechnung steht im Malprogramm in gelaende3d.js,
-// damit der Waldrand im Bild scharf ist und die Bäume genau dort stehen, wo das Bild Wald zeigt)
-export const waldFleck = (x, z) => Math.sin(x * 0.0011 + 1) * Math.cos(z * 0.0009 - 2) + 0.7 * Math.sin(x * 0.0037 + z * 0.0023) + 0.4 * Math.sin(z * 0.0071 - x * 0.0043) + 0.07 * Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.019);
-export const WALD_AB = 0.42;
+// Wald oder Feld im Flachland: ein Muster aus Wellen, verbogen und mit Rauschen am Rand, damit die Waldränder unregelmäßig sind
+// (genau dieselbe Rechnung steht im Malprogramm in gelaende3d.js, damit der Waldrand im Bild scharf ist und die Bäume dort stehen, wo das Bild Wald zeigt)
+const fr = v => v - Math.floor(v);
+function h21(px, py) {        // fester „Zufall“ wie h21 im Malprogramm
+  let a = fr(px * 0.1031), b = fr(py * 0.1031), c = fr(px * 0.1031);
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d;
+  return fr((a + b) * c);
+}
+export function rausch(x, z) {   // weiches Rauschen wie rausch im Malprogramm
+  const i = Math.floor(x), j = Math.floor(z); let u = x - i, v = z - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  const a = h21(i, j), b = h21(i + 1, j), c = h21(i, j + 1), d = h21(i + 1, j + 1);
+  return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+}
+export function waldFleck(x, z) {
+  const vx = x + 900 * (rausch(x / 2300, z / 2300) - 0.5), vz = z + 900 * (rausch(x / 2300 + 31, z / 2300 + 7) - 0.5);
+  const f = Math.sin(vx * 0.0011 + 1) * Math.cos(vz * 0.0009 - 2) + 0.5 * Math.sin(vx * 0.0037 + vz * 0.0023);
+  return 0.55 * f + 1.2 * (rausch(x / 3100, z / 3100) - 0.5) + 0.7 * (rausch(x / 950 + 5, z / 950 + 5) - 0.5) + 0.3 * (rausch(x / 300, z / 300) - 0.5) + 0.12 * (rausch(x / 75, z / 75) - 0.5);
+}
+export const WALD_AB = 0.3;
 
 // Was liegt hier genau? Für das Bild des Bodens:
 // 'see', 'fluss', 'ort' (Stadt), 'dorf', 'schnee', 'fels', 'alm', 'bergwald', 'bergwiese',
