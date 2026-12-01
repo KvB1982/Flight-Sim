@@ -189,3 +189,38 @@ export function planBei(F, minute) {
 // Minuten als „12:30“
 export const uhr = min => { const sek = Math.round(Math.max(0, min) * 60); return Math.floor(sek / 60) + ':' + String(sek % 60).padStart(2, '0'); };
 export { wickel };
+
+// ---------------------------------------------------------------- Wo im Plan ist das Flugzeug gerade?
+// Früher nahm das Spiel einfach das Stück des Plans, dem das Flugzeug am nächsten war. In der Platzrunde ging das schief: Wer über den Platz
+// in den Gegenanflug flog, war dem Endanflug (er liegt auf der Bahn) näher als dem Einflug – der Plan sprang ans Ende und meldete „gelandet“.
+// Jetzt geht es nur Stück für Stück weiter, und nur, wenn das Flugzeug wirklich in die Richtung des nächsten Stücks fliegt.
+export const PLAN_NAH = { reise: 3000, anflug: 1000 };    // so nah (Meter) muss man am nächsten Stück sein, um weiterzuschalten
+export const PLAN_RICHTUNG = 60;
+export const PLAN_SPRUNG = 600;                            // so nah (Meter) muss man am übernächsten Stück sein, um eins auszulassen                            // so viel Grad darf die Flugrichtung höchstens vom Kurs des nächsten Stücks abweichen
+// Abstand von (x, z) zu einem Stück: d = Meter, u = 0 am Anfang bis 1 am Ende
+const zumStueck = (q, x, z) => {
+  const dx = q.x1 - q.x0, dz = q.z1 - q.z0, l2 = dx * dx + dz * dz, u = l2 ? clamp(((x - q.x0) * dx + (z - q.z0) * dz) / l2, 0, 1) : 1;
+  return { u, d: Math.hypot(x - q.x0 - dx * u, z - q.z0 - dz * u) };
+};
+// F = Flugplan, nr = Stück, in dem man bisher war, (x, z) = Ort, bahn = Flugrichtung über Grund (Bogenmaß, null = egal).
+// Zurück: { nr, t (Minute im Plan), s (Meilen), weg (Meter neben dem Plan) }
+export function planStelle(F, nr, x, z, bahn) {
+  const Q = F.stuecke; nr = clamp(nr, 0, Q.length - 1);
+  const passt = q => bahn === null || bahn === undefined || Math.abs(wickel(bahn - q.kurs)) < PLAN_RICHTUNG * GRAD;
+  let jetzt = zumStueck(Q[nr], x, z);
+  for (;;) {
+    // Weiter zum nächsten Stück nur, wenn es nicht weiter weg ist als das jetzige, man in seine Richtung fliegt
+    // und man entweder nah dran ist oder das jetzige Stück schon fast geschafft hat
+    const q = Q[nr + 1]; if (!q) break;
+    const n = zumStueck(q, x, z), nah = IST_ANFLUG(q.art) ? PLAN_NAH.anflug : PLAN_NAH.reise;
+    if (!q.lang || (n.d <= jetzt.d + 50 && passt(q) && (n.d < nah || jetzt.u > 0.95))) { nr++; jetzt = n; continue; }
+    // Ein Stück darf man auslassen (z. B. den Einflug, wenn man über den Platz direkt in den Gegenanflug fliegt) – aber nur, wenn man
+    // schon nah auf dem übernächsten Stück ist und in seine Richtung fliegt
+    const q2 = Q[nr + 2]; if (!q2) break;
+    const n2 = zumStueck(q2, x, z);
+    if (n2.d < PLAN_SPRUNG && n2.d <= jetzt.d && passt(q2)) { nr += 2; jetzt = n2; continue; }
+    break;
+  }
+  const q = Q[nr];
+  return { nr, t: q.t0 + jetzt.u * q.min, s: q.s0 + jetzt.u * q.lang, weg: jetzt.d };
+}

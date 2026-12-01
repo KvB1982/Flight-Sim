@@ -1,7 +1,7 @@
 // Flugsimulator – prüft den Flugplan „wie bei den Profis“ und die Flugplatzkarten (js/flugplan.js), ohne Bildschirm.
 //   node tools/flugplan.mjs          alle Prüfungen
 //   node tools/flugplan.mjs laut     zeigt dazu einen Plan Zeile für Zeile und alle Flugplatzkarten als Text
-import { flugplan, planBei, platzBlatt, alleBlaetter, rundeVon, bahnOrt, uhr, FREQUENZ, IST_ANFLUG } from '../js/flugplan.js';
+import { flugplan, planBei, planStelle, platzBlatt, alleBlaetter, rundeVon, bahnOrt, uhr, FREQUENZ, IST_ANFLUG } from '../js/flugplan.js';
 import { anflug } from '../js/anflug.js';
 import { rechne, punktVon, AUSFLUEGE, grad3 } from '../js/navigation.js';
 import { PLAETZE, bahnLage, bahnKurs, bahnBeiWind, bodenHoehe, NM } from '../js/region.js';
@@ -116,6 +116,33 @@ for (const P of PLAETZE) {
   const O = platzBlatt(PLAETZE.find(p => p.id === 'ohlstadt'), WETTER.ruhig), L = platzBlatt(PLAETZE[0], WETTER.ruhig);
   pruefe('Ohlstadt am Alpenrand hat Warnungen, Lerchenfeld im Flachen nicht', O.hinweise.length > 0 && O.sicher > L.sicher + 2000 && !L.hinweise.some(h => /Gelände|Berg/.test(h)), `sicher ${O.sicher} ft gegen ${L.sicher} ft`);
   pruefe('Lerchenfeld: Anflug-Lichter nur dort', L.bahnen.some(b => b.papi) && !O.bahnen.some(b => b.papi));
+}
+
+// ---------------------------------------------------------------- Wo im Plan ist man gerade? (planStelle, für den kleinen Flugplan im Flug)
+// Ein Flugzeug fliegt den Anflug auf drei Arten ab: genau nach Plan, über den Platz direkt in den Gegenanflug (so meldete das Spiel früher
+// „gelandet“, obwohl man noch im Gegenanflug war) und in einer engen Platzrunde (Gegenanflug nur 900 m neben der Bahn).
+console.log('Wo im Plan: Anflug Stück für Stück, nie zu früh gelandet');
+for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
+  const F = flugplan({ punkte: A.punkte.map(punktVon), hoehe: A.hoehe, sprit: 90 }, W), T = F.anflug.teile, n = `${A.name} (${wn})`;
+  const g = T.find(t => t.art === 'gegen'), iG = T.indexOf(g), rest = T.slice(iG + 1).map(t => t.b);
+  // enge Runde: alle Ecken ab dem Gegenanflug 600 m näher an die Bahn (die Ecken auf der Bahn bleiben)
+  const Zb = T[T.length - 1].b, zuBahn = (p, m) => { const q = T.find(t => t.art === 'quer'), dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], l = Math.hypot(dx, dz); return [p[0] + dx / l * m, p[1] + dz / l * m]; };
+  const wege = { 'nach Plan': [T[0].a, ...T.map(t => t.b)], 'über den Platz': [T[0].a, [F.ziel.mx, F.ziel.mz], [2 * g.a[0] - g.b[0], 2 * g.a[1] - g.b[1]], g.b, ...rest],
+    'enge Runde': [T[0].a, [F.ziel.mx, F.ziel.mz], zuBahn([2 * g.a[0] - g.b[0], 2 * g.a[1] - g.b[1]], 600), zuBahn(g.b, 600), zuBahn(rest[0], 600), rest[1], Zb] };
+  for (const [wname, pts] of Object.entries(wege)) {
+    let nr = F.stuecke.findIndex(q => q.art === 'zufahrt'); const folge = []; let zuFrueh = false;
+    for (let k = 1; k < pts.length; k++) {
+      const [ax, az] = pts[k - 1], [bx, bz] = pts[k], L = Math.hypot(bx - ax, bz - az), bahn = Math.atan2(-(bx - ax), bz - az);
+      for (let m = 0; m < L; m += 40) {
+        const P = planStelle(F, nr, ax + (bx - ax) * m / L, az + (bz - az) * m / L, bahn); nr = P.nr;
+        const a = F.stuecke[nr].art; if (folge[folge.length - 1] !== a) folge.push(a);
+        if (k < pts.length - 1 && P.t >= F.zeit - 1e-3) zuFrueh = true;
+      }
+    }
+    const iQ = folge.indexOf('quer'), iE = folge.indexOf('end');
+    pruefe(`${n}, ${wname}: Gegenanflug, Queranflug, Endanflug der Reihe nach`, folge.includes('gegen') && folge.indexOf('gegen') < iQ && iQ < iE && iE === folge.length - 1, folge.join(' › '));
+    pruefe(`${n}, ${wname}: nicht vor dem Endanflug am Ende des Plans`, !zuFrueh);
+  }
 }
 
 if (laut) {

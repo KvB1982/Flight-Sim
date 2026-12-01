@@ -99,7 +99,7 @@ function los(lektion) {
   }
   ansicht.neu(reise, f); ansicht.planUm(E.plankurz);
   eingabe.e.gas = s.lage.gas || 0; eingabe.handyTrimm = 0;
-  rest = 0; pause = false; imMenue = false; kam.mitte(true);
+  rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true);
   $('menue').classList.add('zu'); $('meldungen').innerHTML = '';
   $('ergebnis').classList.remove('an'); $('pause').classList.remove('an'); $('schule').classList.toggle('an', !!l); document.body.classList.toggle('in-schule', !!l);
   if (l) {
@@ -410,6 +410,22 @@ function maleAnzeigen() {
 }
 
 // ---------------------------------------------------------------- ein Bild
+// Gegen das Wackeln in der Außenansicht (Kristian am 01.12.2026): Die Physik rechnet 120-mal pro Sekunde, der Bildschirm malt aber
+// nicht genau im selben Takt – mal kommen zwei Rechenschritte auf ein Bild, mal einer, mal drei. Dann springt das Flugzeug bei 100 kn
+// jedes Mal ein halbes Meter weiter oder weniger weit, während die Kamera weich hinterherschwenkt: Es zittert im Bild.
+// Deshalb malen wir das Flugzeug zwischen dem letzten und dem vorletzten Rechenschritt, genau so weit, wie die Zeit schon fortgeschritten ist
+// (anteil 0…1). Das Bild ist dadurch höchstens einen Rechenschritt (1/120 s) hinterher. Zurück: ein „Bild-Flugzeug“, das alles vom echten erbt.
+const VOR = { p: null, q: null, da: false };
+function zeigeVon(f, anteil) {
+  if (!VOR.da) return f;
+  const a = Math.max(0, Math.min(1, anteil)), p = VOR.p, q = VOR.q;
+  if (Math.hypot(f.p[0] - p[0], f.p[1] - p[1], f.p[2] - p[2]) > 20) { VOR.da = false; return f; }      // neu hingestellt: nicht weich
+  const z = Object.create(f), d = q[0] * f.q[0] + q[1] * f.q[1] + q[2] * f.q[2] + q[3] * f.q[3], s = d < 0 ? -1 : 1;
+  z.p = [p[0] + (f.p[0] - p[0]) * a, p[1] + (f.p[1] - p[1]) * a, p[2] + (f.p[2] - p[2]) * a];
+  const zq = [0, 1, 2, 3].map(i => q[i] * (1 - a) + s * f.q[i] * a), l = Math.hypot(...zq) || 1;     // zwei nahe Lagen: mitteln und auf Länge 1 bringen genügt
+  z.q = zq.map(v => v / l);
+  return z;
+}
 function bild(sek, ohneBild) {
   let e = eingabe.schritt(sek);
   // Zu Fuß: Die Tasten und der Knüppel bewegen den Menschen, das Flugzeug bleibt stehen
@@ -426,6 +442,7 @@ function bild(sek, ohneBild) {
     const mal = reise && reise.raffer ? RAFFER : 1;        // im Zeitraffer läuft die Zeit schneller: mehr Rechenschritte je Bild
     rest = Math.min(rest + sek * mal, 0.1 * mal);
     while (rest >= TAKT) {
+      VOR.p = f.p.slice(); VOR.q = f.q.slice(); VOR.da = true;    // wo das Flugzeug vor dem Schritt war (für das weiche Bild, siehe zeigeVon)
       const warBoden = f.amBoden, n = f.ereignisse.length;
       nachHilfe = mitHilfe(ap.steuer(f, reise ? reise.steuer(f, e, TAKT) : e, TAKT, hilfeJetzt()), f, hilfeJetzt(), TAKT, true);
       schritt(f, sysRuder(nachHilfe, f), TAKT, umwelt); sysSchritt(f, e, TAKT);
@@ -447,8 +464,9 @@ function bild(sek, ohneBild) {
     if (ablauf) ganzSchritt(sek);
     if (reise) ansicht.schritt(f, sek * mal, flug, ablauf);
   }
-  lerche.stelle(f, pause ? 0 : sek); welt.schritt(f, luft); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } kam.stelle(sek, f, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
+  const z = pause || geher ? f : zeigeVon(f, rest / TAKT);
+  lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
+    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } kam.stelle(sek, z, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
   maleAp();
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht ? null : ap.aktiv);
   empfang.pruefen();
@@ -583,7 +601,7 @@ document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
 window.__flugsim = { tempo, kam, f, E, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get reise() { return reise;
-  }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, step(n = 1) { for (let i = 0; i < n; i++) bild(1 / 60, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder };
+  }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 maleMenue();
 if (frage.has('lektion')) { const l = LEKTIONEN.find(x => x.id === frage.get('lektion')); if (l) los(l); }

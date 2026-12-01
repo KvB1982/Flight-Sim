@@ -4,7 +4,11 @@
 // Norden ist oben, Westen links. Erinnerung: In der Welt ist +x Westen und +z Norden.
 import { GRENZE, PLAETZE, SEEN, FLUESSE, STRASSEN, ORTE, GIPFEL, bodenHoehe, bodenArt, NN, NM } from './region.js';
 import { FEUER, grad3 } from './navigation.js';
-import { FT } from './flugzeuge.js';
+import { FT, KN } from './flugzeuge.js';
+
+// Wie eng sind die Kurven in der Platzrunde? Halbmesser einer Kurve mit SCHRAEG Grad Schräglage bei `kn` Knoten (r = v² / (g · tan Schräglage))
+export const SCHRAEG = 25;
+export const kurvenRadius = kn => (kn * KN) ** 2 / (9.81 * Math.tan(SCHRAEG * Math.PI / 180));
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FARBEN = { see: [86, 140, 196], fluss: [86, 140, 196], ort: [214, 196, 176], dorf: [220, 205, 182], wald: [168, 200, 146], feld: [214, 222, 168], alm: [196, 206, 150], fels: [176, 166, 150], schnee: [240, 243, 247] };
@@ -108,6 +112,7 @@ export class Karte {
         const w = Math.atan2(b1 - b0, a1 - a0), mx = (a0 + a1) / 2, my = (b0 + b1) / 2; g.fillStyle = '#1f6fe0'; g.beginPath(); g.moveTo(mx + 7 * Math.cos(w), my + 7 * Math.sin(w));
         g.lineTo(mx - 5 * Math.cos(w - 0.6), my - 5 * Math.sin(w - 0.6)); g.lineTo(mx - 5 * Math.cos(w + 0.6), my - 5 * Math.sin(w + 0.6)); g.closePath(); g.fill(); }
     }
+    if (was.anflugPlan) this.maleAnflugPlan(was.anflugPlan);
     // Die geflogene Spur und das Flugzeug
     if (was.spur && was.spur.length > 1) { g.strokeStyle = '#ffb020'; g.lineWidth = 2.2; g.beginPath(); was.spur.forEach(([x, z], i) => { const [a, b] = this.bild(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); }
     if (was.f) {
@@ -121,5 +126,64 @@ export class Karte {
     g.fillStyle = '#1b232b'; g.font = '11px sans-serif'; g.fillText(`${nm} NM`, 18 + breit / 2, H - 21);
     g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.arc(W - 24, 26, 16, 0, 7); g.fill(); g.fillStyle = '#c0202a'; g.beginPath(); g.moveTo(W - 24, 12);
     g.lineTo(W - 29, 28); g.lineTo(W - 19, 28); g.closePath(); g.fill(); g.fillStyle = '#1b232b'; g.font = '700 10px sans-serif'; g.fillText('N', W - 24, 35);
+  }
+  // Der Anflugplan im Detail (im Flug, sobald der Anflug beginnt): Bahn in echter Größe mit Nummer, der Weg in die Platzrunde mit
+  // runden Kurven (so eng, wie man sie mit 25° Schräglage fliegt), an jeder Ecke Name, Höhe, Tempo, Klappen und Kurs danach.
+  // A = { teile (aus anflug.js), ziel (Flugplatz), bahn (Nummer), ende, jetzt (Art des Stücks, in dem man ist) }
+  maleAnflugPlan(A) {
+    const g = this.g, Z = A.ziel, T = A.teile, px = m => m / this.mpp;
+    // Die Bahn: ein graues Band in echter Breite (mindestens 4 Bildpunkte), die Landerichtung mit Nummer am Anfang
+    const [s0, t0] = this.bild(...A.bahnAnfang), [s1, t1] = this.bild(...A.bahnEnde);
+    g.lineCap = 'butt'; g.strokeStyle = Z.belag === 'gras' ? '#3f8a3a' : '#3a3f46'; g.lineWidth = Math.max(5, px(Z.breit) * 1.6); g.beginPath(); g.moveTo(s0, t0); g.lineTo(s1, t1); g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 1; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(s0, t0); g.lineTo(s1, t1); g.stroke(); g.setLineDash([]);
+    const w = Math.atan2(t1 - t0, s1 - s0);
+    const zeichen = (t, x, y, farbe, groesse, fett, hinter = 'rgba(255,255,255,0.88)') => { g.font = `${fett ? '700 ' : ''}${groesse}px sans-serif`; const b = g.measureText(t).width;
+      g.fillStyle = hinter; g.fillRect(x - b / 2 - 3, y - groesse / 2 - 2, b + 6, groesse + 4); g.fillStyle = farbe; g.fillText(t, x, y); };
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    zeichen(A.bahn, s0 - 16 * Math.cos(w), t0 - 16 * Math.sin(w), '#1b232b', 12, true);
+    // Der Weg mit runden Ecken (arcTo legt in jede Ecke einen Bogen mit dem Halbmesser der Kurve)
+    const P = [T[0].a, ...T.map(t => t.b)].map(([x, z]) => this.bild(x, z));
+    const bogen = i => { const r = px(kurvenRadius(T[i].ias)), l1 = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]), l2 = Math.hypot(P[i + 2][0] - P[i + 1][0], P[i + 2][1] - P[i + 1][1]);
+      const d0 = Math.atan2(P[i + 1][1] - P[i][1], P[i + 1][0] - P[i][0]), d1 = Math.atan2(P[i + 2][1] - P[i + 1][1], P[i + 2][0] - P[i + 1][0]);
+      let th = Math.abs(d1 - d0); if (th > Math.PI) th = 2 * Math.PI - th; const tan = Math.tan(th / 2) || 1e-6;
+      return Math.min(r, 0.48 * Math.min(l1, l2) / tan); };
+    const weg = (von, bis, farbe, breit, strich) => {
+      g.strokeStyle = farbe; g.lineWidth = breit; g.setLineDash(strich || []); g.lineJoin = 'round'; g.beginPath(); g.moveTo(...P[von]);
+      for (let i = von; i < bis; i++) { if (i + 2 < P.length && i + 1 < bis) g.arcTo(P[i + 1][0], P[i + 1][1], P[i + 2][0], P[i + 2][1], bogen(i)); else g.lineTo(...P[i + 1]); }
+      g.stroke(); g.setLineDash([]); };
+    weg(0, T.length, '#ffffff', 6); weg(0, T.length, '#1f6fe0', 3);
+    // Das Stück, in dem man gerade ist, gelb
+    const nr = T.findIndex(t => t.art === A.jetzt); if (nr >= 0) { weg(nr, nr + 1, '#ffd23c', 5); }
+    // Pfeile in Flugrichtung
+    for (let i = 0; i < T.length; i++) { const [x0, y0] = P[i], [x1, y1] = P[i + 1]; if (Math.hypot(x1 - x0, y1 - y0) < 40) continue;
+      const v = Math.atan2(y1 - y0, x1 - x0), mx = (x0 + x1) / 2, my = (y0 + y1) / 2; g.fillStyle = i === nr ? '#9a7400' : '#1f6fe0'; g.beginPath(); g.moveTo(mx + 8 * Math.cos(v), my + 8 * Math.sin(v));
+      g.lineTo(mx - 6 * Math.cos(v - 0.6), my - 6 * Math.sin(v - 0.6)); g.lineTo(mx - 6 * Math.cos(v + 0.6), my - 6 * Math.sin(v + 0.6)); g.closePath(); g.fill(); }
+    // An jeder Ecke: Punkt und ein Kästchen nach außen (weg von der Bahnmitte) mit Name, Höhe, Tempo, Klappen und Kurs danach
+    const [cx, cy] = this.bild(Z.mx, Z.mz), rund = v => Math.round(v / 10) * 10, kaesten = [];
+    T.forEach((t, i) => {
+      const [x, y] = P[i], dran = i === nr; if (i === 0 && !dran) return;
+      let ax = x - cx, ay = y - cy; const l = Math.hypot(ax, ay) || 1; ax /= l; ay /= l;
+      const zeilen = [[t.ecke || t.name, true], [`${rund(t.h0)} ft · ${t.ias} kn`, false], [`Klappen ${t.klappen}° · Kurs ${grad3(t.steuer)}°`, false]];
+      g.font = '700 11px sans-serif'; const bw = Math.max(...zeilen.map(([z, f]) => { g.font = `${f ? '700 ' : ''}11px sans-serif`; return g.measureText(z).width; })) + 10, bh = zeilen.length * 13 + 6;
+      // Liegt das Kästchen auf einem anderen, rückt es weiter nach außen (und notfalls zur Seite), bis es frei ist
+      let bx, by;
+      for (let v = 0; v < 12; v++) {
+        const weit = 12 + (v % 6) * 16, seit = v < 6 ? 0 : (bh + 4) * (v % 2 ? 1 : -1);
+        bx = clamp(x + ax * (bw / 2 + weit) - ay * seit, bw / 2 + 4, this.W - bw / 2 - 4); by = clamp(y + ay * (bh / 2 + weit) + ax * seit, bh / 2 + 4, this.H - bh / 2 - 34);
+        if (!kaesten.some(k => Math.abs(k.x - bx) < (k.w + bw) / 2 + 3 && Math.abs(k.y - by) < (k.h + bh) / 2 + 3)) break;
+      }
+      kaesten.push({ x: bx, y: by, w: bw, h: bh });
+      g.strokeStyle = dran ? '#9a7400' : '#1f6fe0'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(bx, by); g.stroke();
+      g.fillStyle = dran ? 'rgba(255,236,150,0.95)' : 'rgba(255,255,255,0.92)'; g.fillRect(bx - bw / 2, by - bh / 2, bw, bh); g.strokeRect(bx - bw / 2, by - bh / 2, bw, bh);
+      zeilen.forEach(([z, f], k) => { g.font = `${f ? '700 ' : ''}11px sans-serif`; g.fillStyle = f ? '#0a3f94' : '#1b232b'; g.fillText(z, bx, by - bh / 2 + 9.5 + k * 13); });
+      g.fillStyle = dran ? '#ffd23c' : '#fff'; g.strokeStyle = '#1f6fe0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); g.stroke();
+    });
+    // Aufsetzpunkt
+    const [ax, ay] = P[P.length - 1]; g.fillStyle = '#e0208a'; g.beginPath(); g.arc(ax, ay, 4, 0, 7); g.fill();
+    // Kasten oben links: Kurven und Höhen der Platzrunde
+    const r = Math.round(kurvenRadius(85) / 10) * 10, info = [`Anflug ${Z.name}, Piste ${A.bahn}, Platzrunde links`, `Platzrunde ${rund(A.hRunde)} ft · Platz ${rund(Z.meer / FT)} ft`,
+      `Kurven: ${SCHRAEG}° Schräglage, etwa ${r} m Halbmesser`];
+    g.font = '11px sans-serif'; const iw = Math.max(...info.map(z => g.measureText(z).width)) + 12; g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(8, 8, iw, info.length * 14 + 6);
+    g.textAlign = 'left'; info.forEach((z, k) => { g.font = `${k ? '' : '700 '}11px sans-serif`; g.fillStyle = '#1b232b'; g.fillText(z, 14, 16 + k * 14); }); g.textAlign = 'center';
   }
 }
