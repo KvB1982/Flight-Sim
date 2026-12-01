@@ -12,8 +12,8 @@
 // Die Dörfer gibt es so nicht wirklich: Das Spiel verteilt sie selbst (region.js: doerfer). Die Städte stehen dort, wo sie
 // auf der Landkarte liegen, ihre Häuser und Straßen sind ausgedacht.
 import { DORF, ModellEimer, ladeDorfModelle } from './dorfmodelle.js';
-import { fassadenMaterial } from './fassaden.js';
-import { stadtKachel, hatStadt, parkBei, stadtBereit, STADT_KACHEL, STADT_WEIT, STADT_SPAR_AB, STADT_NAH_BIS } from './stadt.js';
+import { fassadenMaterial, stadtBodenMaterial } from './fassaden.js';
+import { stadtKachel, hatStadt, parkBei, stadtGruen, stadtBereit, STADT_KACHEL, STADT_WEIT, STADT_SPAR_AB, STADT_NAH_BIS } from './stadt.js';
 import { bodenHoehe, bodenArt, seeBei, flussNah, flussUfer, amPlatz, doerfer, landstrassen, DORF_RASTER, ORTE, waldFleck } from './region.js';
 
 const THREE = window.THREE;
@@ -356,7 +356,12 @@ function baumKachel(i, j, spar) {
   const P = spar ? 34 : 24;
   if (hatStadt(Math.floor(x0 / STADT_KACHEL), Math.floor(z0 / STADT_KACHEL))) for (let a = Math.floor(x0 / P); a * P < x0 + G; a++) for (let b = Math.floor(z0 / P); b * P < z0 + G; b++) {
     const x = (a + 0.15 + 0.7 * wirr(a * 0.7, b + 3)) * P, z = (b + 0.15 + 0.7 * wirr(a - 3, b * 0.9)) * P;
-    if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G || waldFleck(x * 3.1, z * 3.1) < 0.1 || !parkBei(x, z) || flussNah(x, z) < 15) continue;
+    if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G || flussNah(x, z) < 15) continue;
+    if (parkBei(x, z)) { if (waldFleck(x * 3.1, z * 3.1) < 0.1) continue; }
+    else {        // kleine Parks, Sportplätze und Plätze zwischen den Häusern (js/stadt.js): auf Plätzen nur am Rand, in Parks in Gruppen
+      const g = stadtGruen(x, z); if (!g || (g === 'park' && waldFleck(x * 2.3, z * 2.3) < 0.25) || (g === 'garten' && wirr(a * 3, b - 5) > 0.35)) continue;
+      B.baum('laub', x, bodenHoehe(x, z) - 1, z, (g === 'platz' ? 9 : 12) + 7 * wirr(b, a), TOENE[Math.floor(wirr(a, b * 2) * 5)], wirr(-a, b) * 6.28); continue;
+    }
     B.baum('laub', x, bodenHoehe(x, z) - 1, z, 14 + 9 * wirr(b, a), TOENE[Math.floor(wirr(a, b * 2) * 5)], wirr(-a, b) * 6.28);
   }
   // Obstwiesen rund um die Dörfer und Bäume an den Höfen
@@ -405,7 +410,7 @@ export class Landschaft {
     const strasse = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     const bild = new THREE.TextureLoader().load(new URL('../bilder/baeume.webp', import.meta.url).href); bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 4;
     const baum = new THREE.MeshLambertMaterial({ map: bild, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
-    this.mat = { haus, strasse, baum, stadt: fassadenMaterial() };
+    this.mat = { haus, strasse, baum, stadt: fassadenMaterial(), stadtBoden: stadtBodenMaterial() };
     // Städte (js/stadt.js): eigene, größere Kacheln, nur dort, wo eine Stadt liegt
     stadtBereit();
     this.staedte = new Kacheln(this.gruppe, STADT_KACHEL, STADT_WEIT, STADT_SPAR_AB, stadtKachel, STADT_NAH_BIS, hatStadt);
