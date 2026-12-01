@@ -57,7 +57,8 @@ export function bahnLage(P, ende, x, z) { const [lx, lz] = platzLokal(P, x, z); 
 
 // ---------------------------------------------------------------- Seen, Flüsse, Straßen, Orte, Gipfel
 // See: Mitte, halbe Länge und halbe Breite in km, Drehung (0 = lang von Nord nach Süd, 90 = von West nach Ost), Höhe über dem Meer
-const see = (name, lat, lon, a, b, dreh, meer) => { const [x, z] = ort(lat, lon); return { name, x, z, a: a * 1000, b: b * 1000, dreh: dreh * GRAD, meer, y: meer - NN }; };
+let seeNr = 0;
+const see = (name, lat, lon, a, b, dreh, meer) => { const [x, z] = ort(lat, lon); return { name, x, z, a: a * 1000, b: b * 1000, dreh: dreh * GRAD, meer, y: meer - NN, saat: 1.3 + 2.1 * seeNr++ }; };
 export const SEEN = [
   see('Ammersee', 48.000, 11.120, 7.8, 2.4, 0, 533), see('Starnberger See', 47.905, 11.310, 9.8, 1.9, -8, 584),
   see('Chiemsee', 47.870, 12.450, 4.2, 6.5, 0, 518), see('Staffelsee', 47.695, 11.160, 1.5, 2.2, 0, 649),
@@ -180,7 +181,11 @@ function abstandLinie(L, x, z, mehrAls = 0) {
   return best;
 }
 // Wie weit drin im See? 0 = Mitte, 1 = Ufer, mehr = draußen
-const seeMass = (S, x, z) => { const dx = x - S.x, dz = z - S.z, c = Math.cos(S.dreh), s = Math.sin(S.dreh), u = dx * s + dz * c, v = dx * c - dz * s; return Math.hypot(u / S.a, v / S.b); };
+// Ein See ist kein glattes Oval: Das Ufer hat Buchten und Landzungen. seeRand sagt, wie weit das Ufer in Richtung w
+// (Winkel im Oval) gegenüber dem glatten Oval hinaus- oder hereinrückt (0,85 … 1,17). Dieselbe Rechnung baut die Wasserfläche.
+export const seeRand = (S, w) => 1 + 0.07 * Math.sin(2 * w + S.saat) + 0.045 * Math.sin(3 * w + 1.7 * S.saat) + 0.03 * Math.sin(7 * w + 2.3 * S.saat) + 0.018 * Math.sin(13 * w + 0.7 * S.saat);
+// 0 = Mitte des Sees, 1 = Ufer, größer = an Land
+export const seeMass = (S, x, z) => { const dx = x - S.x, dz = z - S.z, c = Math.cos(S.dreh), s = Math.sin(S.dreh), u = (dx * s + dz * c) / S.a, v = (dx * c - dz * s) / S.b; return Math.hypot(u, v) / seeRand(S, Math.atan2(v, u)); };
 export function seeBei(x, z) { for (const S of SEEN) if (Math.abs(x - S.x) < S.a + S.b && Math.abs(z - S.z) < S.a + S.b && seeMass(S, x, z) < 1) return S; return null; }
 
 // ---------------------------------------------------------------- Die Höhen-Formel
@@ -264,8 +269,8 @@ export function bodenHoehe(x, z) {
   for (const S of SEEN) {
     if (Math.abs(x - S.x) > 1.5 * (S.a + S.b) || Math.abs(z - S.z) > 1.5 * (S.a + S.b)) continue;
     const r = seeMass(S, x, z);
-    if (r < 1) return S.y - 2 - 12 * (1 - r);                              // Seegrund
-    if (r < 1.4) h = S.y + 0.6 + (h - S.y - 0.6) * sanft(r, 1, 1.4);        // Ufer
+    if (r < 1) return S.y - 0.35 - 14 * (1 - r);                           // Seegrund (am Rand flach, damit das Wasser bis ans Ufer reicht)
+    if (r < 1.4) h = S.y + 0.15 + (h - S.y - 0.15) * sanft(r, 1, 1.4);      // Ufer: steigt erst knapp über dem Wasser an
   }
   return h;
 }

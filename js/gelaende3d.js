@@ -3,7 +3,7 @@
 // Sieben Tücher liegen ineinander. Das innerste ist fein (ein Punkt alle 40 m) und klein, jedes weitere ist doppelt so grob
 // und doppelt so groß. So sieht man nah jeden Hügel und fern noch die Alpen, mit immer gleich vielen Dreiecken.
 import { parkBei } from './stadt.js';
-import { bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, flussUfer, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
+import { bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, seeRand, flussUfer, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
 
 const THREE = window.THREE;
 const M = 96, N = M + 1;                       // ein Tuch hat 96 × 96 Kästchen (mehr Punkte = schärfere Berge in der Ferne)
@@ -14,7 +14,7 @@ const wirr = (a, b) => bruch(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);     
 // Farben je Bodenart (unter einem Fluss: dunkles Ufer-Grün – das Wasser selbst ist ein eigenes Band, siehe baueBaender).
 // Farben je Bodenart. Aus der Nähe malt das Malprogramm unten Felder, Wald und Gärten darüber;
 // diese Farben sieht man nur von weit weg (dann mischen sie sich wie im echten Blick aus großer Höhe).
-const FARBE = { see: 0x34689c, fluss: 0x3a5530, ort: 0x77746f, park: 0x3a5a24, dorf: 0x6f7a58, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x5f7a45, fels: 0x77746d, schnee: 0xe9edf2, ufer: 0x33502a };
+const FARBE = { see: 0x4b5a3e, fluss: 0x3a5530, ort: 0x6f7259, park: 0x3a5a24, dorf: 0x6f7a58, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x5f7a45, fels: 0x77746d, schnee: 0xe9edf2, ufer: 0x33502a };
 for (const k in FARBE) FARBE[k] = new THREE.Color(FARBE[k]);
 function naechsteStadt(x, z) { let b = null, bd = Infinity; for (const o of ORTE) { const d = Math.hypot(x - o.x, z - o.z) - o.r; if (d < bd) { bd = d; b = o; } } return b; }
 export function bodenFarbe(x, z, h, c, art = bodenArt(x, z, h)) {
@@ -28,7 +28,7 @@ export function bodenFarbe(x, z, h, c, art = bodenArt(x, z, h)) {
   return c;
 }
 // Welche Muster malt das Malprogramm hier? [Flachland (Felder oder Wald je nach Wellen-Muster), Wald, Siedlung, nur Felder]
-const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 0.55, 0], park: [0, 0, 0, 0], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
+const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 0.7, 0], park: [0, 0, 0, 0], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
 const KEIN = [0, 0, 0, 0];
 
 // ---------------------------------------------------------------- Das Malprogramm für den Boden
@@ -258,16 +258,141 @@ export class Gelaende {
   }
 }
 
-// ---------------------------------------------------------------- Seen: flache blaue Scheiben in Form eines Ovals
-export function baueSeen(szene) {
-  const mat = new THREE.MeshLambertMaterial({ color: 0x34689c }), gr = new THREE.Group();
-  for (const S of SEEN) {
-    const g = new THREE.CircleGeometry(1, 56); g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, mat); m.scale.set(S.b * 1.03, 1, S.a * 1.03); m.rotation.y = S.dreh; m.position.set(S.x, S.y, S.z); gr.add(m);
+// ---------------------------------------------------------------- Wasser: ein Malprogramm für Seen und Flüsse
+// Wasser ist nicht einfach blau. Was man sieht, ist eine Mischung aus
+//  • der Farbe des Wassers selbst: am Ufer flach und hell (man sieht fast den Grund), in der Mitte tief und dunkel,
+//  • dem Himmel, der sich darin spiegelt – je flacher man darüber schaut, desto mehr (das heißt „Fresnel“),
+//  • kleinen Wellen, die das Spiegelbild zerknittern, und dem Glitzern der Sonne darauf,
+//  • Windflecken: Wo gerade kein Wind ist, liegt das Wasser glatt wie ein Spiegel, daneben ist es aufgeraut und dunkler.
+// Am Ufer der Seen wächst Schilf, auf den Flüssen ziehen helle Strömungsstreifen flussabwärts.
+// Jede Ecke trägt „wasser“ = (Meter bis zum Ufer, Fließrichtung x, Fließrichtung z, so viele Meter vom Ufer an ist es tief).
+const WASSER_ZEIT = { value: 0 }, WASSER_AUGE = { value: new THREE.Vector3() };
+// jedes Bild: Uhr für die Wellen und wo die Kamera ist (für Spiegelung und Glitzern)
+export function wasserZeit(t, auge) { WASSER_ZEIT.value = t % 100000; if (auge) WASSER_AUGE.value.copy(auge); }
+const WASSER_GLSL = `
+uniform float zeit; uniform vec3 auge; varying vec3 vWelt; varying vec4 vWasser;
+float wH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wR(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wH(i), wH(i + vec2(1.0, 0.0)), f.x), mix(wH(i + vec2(0.0, 1.0)), wH(i + vec2(1.0, 1.0)), f.x), f.y); }
+vec3 lin(vec3 c) { return c; }                           // Farben unten sind wie im Malkasten geschrieben (das Spiel rechnet ohne Umwandlung)
+vec3 wasserFarbe(vec3 tief) {
+  vec2 w = vWelt.xz; float fw = length(fwidth(w));          // Meter je Bildpunkt: weit weg werden die kleinen Wellen weggelassen
+  vec3 sonne = normalize(vec3(-0.5, 0.8, -0.4));
+  vec3 v = normalize(auge - vWelt);
+  float ufer = vWasser.x; vec2 fl = vWasser.yz; float fluss = step(0.5, length(fl));
+  // Windflecken: große, langsam wandernde Flecken mit mehr oder weniger Wellen
+  float wind = 0.65 * wR(w / 420.0 + vec2(zeit * 0.006, zeit * 0.002)) + 0.35 * wR(w / 110.0 - vec2(zeit * 0.01, 0.0));
+  float rau = mix(0.15, 1.25, smoothstep(0.32, 0.72, wind));
+  rau = mix(rau, 0.45 + 0.35 * wind, fluss);                 // Flüsse sind immer etwas bewegt
+  // Wellen: sechs Wellenzüge aus verschiedenen Richtungen (der Wind kommt meist aus Westen), Länge 2,5 bis 30 m.
+  // Die Steigung jeder Welle wird genau ausgerechnet – daraus wird die Richtung der Wasseroberfläche (die „Normale“).
+  vec2 gr = vec2(0.0); float weg = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i), lam = 14.0 * pow(0.66, fi), wink = -0.9 + 0.36 * fi + 0.5 * sin(fi * 2.4);
+    vec2 d = vec2(cos(wink), sin(wink));
+    if (fluss > 0.5) d = normalize(mix(d, fl, 0.6));
+    float k = 6.2832 / lam, an = 1.0 - smoothstep(lam * 0.04, lam * 0.15, fw);     // eine Welle braucht viele Bildpunkte, sonst flimmert sie
+    float ph = dot(w, d) * k - zeit * sqrt(9.81 * k) + 5.0 * wR(w / (lam * 3.0) + fi * 7.0);
+    float a = 0.075 * an;                           // Steilheit (Höhe mal k) ist bei allen Wellen ähnlich
+    gr += d * a * cos(ph); weg += 1.0 - an;
   }
-  szene.add(gr); return gr;
+  gr *= rau;
+  // Strömungsstreifen der Flüsse: langgezogene Flecken, die flussabwärts ziehen
+  float streif = 0.0;
+  if (fluss > 0.5) {
+    vec2 q = vec2(dot(w, fl), dot(w, vec2(-fl.y, fl.x)));
+    float an = 1.0 - smoothstep(3.0, 14.0, fw);
+    streif = smoothstep(0.62, 0.9, wR(vec2(q.x / 45.0 - zeit * 0.035, q.y / 4.0))) * an;
+    streif *= smoothstep(0.0, 6.0, ufer);
+    gr += vec2(0.06 * streif);
+  }
+  vec3 n = normalize(vec3(-gr.x, 1.0, -gr.y));
+  float nv = max(dot(n, v), 0.0), fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+  // Himmel im Spiegelbild (oben blau, am Horizont hell), am Ufer spiegeln sich dunkel die Bäume
+  vec3 r = reflect(-v, n);
+  vec3 himmel = mix(lin(vec3(0.74, 0.83, 0.90)), lin(vec3(0.25, 0.50, 0.82)), smoothstep(0.0, 0.55, r.y));
+  float baumSpiegel = (1.0 - smoothstep(0.02, 0.16, r.y)) * (1.0 - smoothstep(25.0, 220.0, ufer)) * (1.0 - fluss * 0.5);
+  himmel = mix(himmel, lin(vec3(0.20, 0.27, 0.17)), 0.65 * baumSpiegel);
+  // Farbe des Wassers: am Ufer flach (heller, grünlicher, man ahnt den Grund), in der Tiefe dunkel
+  float t = smoothstep(0.0, vWasser.w, ufer + 40.0 * (wR(w / 90.0) - 0.5));
+  vec3 flach = tief * 1.1 + lin(vec3(0.10, 0.12, 0.06));
+  // ganz am Ufer schimmert der Grund durch: Sand, Kies und Algen, grünbraun und fleckig
+  float grund = (1.0 - smoothstep(4.0, 55.0, ufer + 25.0 * (wR(w / 45.0) - 0.5))) * (1.0 - smoothstep(4.0, 12.0, fw) * 0.4);
+  vec3 boden = lin(mix(vec3(0.33, 0.36, 0.24), vec3(0.50, 0.48, 0.34), wR(w / 18.0)));
+  flach = mix(flach, boden, 0.75 * grund * (1.0 - 0.75 * fluss));          // Flüsse sind trüb: dort sieht man den Grund kaum
+  vec3 koerper = mix(flach, tief * 0.78, t) * (0.9 + 0.1 * sonne.y * n.y);
+  koerper *= 0.93 + 0.14 * wR(w / 240.0);                     // ein paar dunklere und hellere Stellen
+  vec3 c = mix(koerper, himmel, fres);
+  c = mix(c, c * 0.92 + lin(vec3(0.05, 0.06, 0.06)), smoothstep(0.6, 1.2, rau) * 0.5);      // aufgeraute Flecken sind matter
+  // Glitzern der Sonne: scharf, wo die Wellen klein sind; weit weg ein breiter, weicher Schein
+  vec3 hv = normalize(sonne + v);
+  float fern = clamp(weg / 5.0, 0.0, 1.0);
+  float glanz = pow(max(dot(n, hv), 0.0), mix(1400.0, 260.0, fern) / (0.6 + 0.6 * rau));
+  c += vec3(1.0, 0.95, 0.85) * glanz * mix(4.0, 0.9, fern) * (0.5 + 0.5 * rau);
+  // helle Strömungsstreifen (etwas Schaum und Licht)
+  c = mix(c, lin(vec3(0.62, 0.70, 0.68)), 0.14 * streif);
+  // Ufer: ein schmaler heller Rand (Kies, kleine Wellen am Strand)
+  c = mix(c, lin(vec3(0.70, 0.68, 0.60)), (0.55 - 0.3 * fluss) * (1.0 - smoothstep(0.3, 2.2, ufer)) * (1.0 - smoothstep(4.0, 10.0, fw)));
+  // Schilf am Ufer der Seen: Gürtel aus olivgrünen und strohgelben Halmen, nicht überall (Badestellen bleiben frei)
+  if (fluss < 0.5) {
+    float wo = wR(w / 140.0) * 0.7 + wR(w / 35.0) * 0.3, breit = 10.0 + 38.0 * smoothstep(0.45, 0.85, wo);
+    float schilf = (1.0 - smoothstep(breit * 0.6, breit, ufer + 3.0 * (wR(w / 6.0) - 0.5))) * smoothstep(0.36, 0.5, wo);
+    float halm = mix(wR(w / 1.6), 0.5, smoothstep(0.5, 3.0, fw));
+    vec3 gelb = lin(mix(vec3(0.36, 0.40, 0.20), vec3(0.62, 0.58, 0.36), halm * (0.4 + 0.6 * wR(w / 25.0))));
+    c = mix(c, gelb, schilf);
+  }
+  return c;
+}`;
+function wasserMaterial() {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.zeit = WASSER_ZEIT; sh.uniforms.auge = WASSER_AUGE;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 wasser; varying vec3 vWelt; varying vec4 vWasser;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWelt = (modelMatrix * vec4(position, 1.0)).xyz; vWasser = wasser;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + WASSER_GLSL)
+      .replace('#include <output_fragment>', 'outgoingLight = wasserFarbe(diffuseColor.rgb);\n#include <output_fragment>');
+  };
+  return mat;
+}
+let WASSER_MAT = null;
+const wasserMat = () => WASSER_MAT || (WASSER_MAT = wasserMaterial());
+
+// ---------------------------------------------------------------- Seen: Wasserfläche in Ringen von der Mitte zum Ufer
+// Das Ufer folgt seeRand (Buchten und Landzungen), genau wie das Gelände in region.js.
+// Farbe je See: Alpenseen sind tief und grün-blau, kleine Moorseen eher dunkel.
+const SEE_FARBE = { Walchensee: 0x1f6f80, Kochelsee: 0x2a6870, Tegernsee: 0x255f78, Schliersee: 0x2a5f6c, Riegsee: 0x34594c, Staffelsee: 0x2f5a58, Forggensee: 0x3a7a86, Simssee: 0x33605c };
+export function baueSeen(szene) {
+  const pos = [], farbe = [], wasser = [], idx = [], c = new THREE.Color();
+  const RINGE = [0, 0.3, 0.55, 0.72, 0.84, 0.91, 0.95, 0.975, 0.99, 1];
+  for (const S of SEEN) {
+    const N = Math.max(64, Math.min(256, Math.round((S.a + S.b) / 60))), cs = Math.cos(S.dreh), sn = Math.sin(S.dreh), kurz = Math.min(S.a, S.b);
+    c.set(SEE_FARBE[S.name] ?? 0x2a5f78);
+    const tief = Math.min(260, kurz * 0.15);                 // so weit vom Ufer an wird das Wasser dunkel
+    const start = pos.length / 3;
+    for (let ri = 0; ri < RINGE.length; ri++) {
+      const rr = RINGE[ri], n = ri === 0 ? 1 : N;
+      for (let k = 0; k < n; k++) {
+        const w = k / N * Math.PI * 2, rand = seeRand(S, w), u = Math.cos(w) * rr * rand * S.a, v = Math.sin(w) * rr * rand * S.b;
+        // (u, v) im See → Welt (umgekehrt zu seeMass in region.js)
+        pos.push(S.x + u * sn + v * cs, S.y, S.z + u * cs - v * sn);
+        farbe.push(c.r, c.g, c.b);
+        wasser.push((1 - rr) * kurz * rand, 0, 0, tief);
+      }
+    }
+    // Dreiecke: Mitte → erster Ring, dann Ring für Ring
+    for (let k = 0; k < N; k++) idx.push(start, start + 1 + (k + 1) % N, start + 1 + k);
+    for (let ri = 1; ri < RINGE.length - 1; ri++) {
+      const a0 = start + 1 + (ri - 1) * N, b0 = a0 + N;
+      for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; idx.push(a0 + k, a0 + k1, b0 + k, a0 + k1, b0 + k1, b0 + k); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); g.setAttribute('wasser', new THREE.Float32BufferAttribute(wasser, 4)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, wasserMat()); m.frustumCulled = false; szene.add(m); return m;
 }
 
+// Flusswasser: grün-blau (Alpenflüsse sind trüb türkis)
+const WASSER = { Isar: 0x3f7f86, Loisach: 0x3f7f86, Lech: 0x447b84, Inn: 0x5b7f7b, Amper: 0x48695c, Ammer: 0x48695c, Mangfall: 0x40727a };
 // ---------------------------------------------------------------- Flüsse und Autobahnen: Bänder, die sich über das Gelände legen
 export function baueBaender(szene) {
   const ort = [], idx = [], farbe = [], c = new THREE.Color();
@@ -286,13 +411,9 @@ export function baueBaender(szene) {
     }
   };
   // Flüsse: Wasser grün-blau (Alpenflüsse sind trüb türkis), an den Innenseiten der Schleifen helle Kiesbänke
-  const WASSER = { Isar: 0x3f7f86, Loisach: 0x3f7f86, Lech: 0x447b84, Inn: 0x5b7f7b, Amper: 0x48695c, Ammer: 0x48695c, Mangfall: 0x40727a };
-  const KIES = new THREE.Color(0xb3ab98), w = new THREE.Color(), wh = new THREE.Color();
+  const KIES = new THREE.Color(0xb3ab98);
   for (const F of FLUESSE) {
-    const P = F.p, h = F.breit / 2; w.set(WASSER[F.name] ?? 0x3f7480);
-    // das Wasser ist an manchen Stellen heller (flach, schnell) – Farbe je Punkt leicht verschieden
-    const farbeI = i => wh.copy(w).multiplyScalar(0.9 + 0.2 * wirr(P[i][0] * 0.01, P[i][1] * 0.01));
-    streifen(P, () => h, () => h, farbeI, 1.2);
+    const P = F.p, h = F.breit / 2;               // das Wasser selbst baut baueFlusswasser
     streifen(P, i => h + Math.max(0, P[i][2] || 0) * F.breit * 0.9, () => 2 - h, KIES, 1.0);       // Kiesbank auf der einen Seite …
     streifen(P, () => 2 - h, i => h + Math.max(0, -(P[i][2] || 0)) * F.breit * 0.9, KIES, 1.0);    // … oder auf der anderen
   }
@@ -301,7 +422,35 @@ export function baueBaender(szene) {
     P.push(s.p[s.p.length - 1]); streifen(P, () => s.breit / 2, () => s.breit / 2, c.set(0x62666b).clone(), 2.0);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(ort, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.frustumCulled = false; szene.add(m); return m;
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.frustumCulled = false; szene.add(m);
+  szene.add(baueFlusswasser());
+  return m;
+}
+
+// Das Wasser der Flüsse: je Punkt drei Ecken quer (Ufer – Mitte – Ufer), damit das Malprogramm weiß, wie weit es zum Ufer ist.
+// Die Punkte laufen flussabwärts (von der Quelle zur Mündung) – daraus kommt die Fließrichtung.
+function baueFlusswasser() {
+  const pos = [], farbe = [], wasser = [], idx = [], w = new THREE.Color();
+  for (const F of FLUESSE) {
+    const P = F.p, h = F.breit / 2; w.set(WASSER[F.name] ?? 0x3f7480);
+    let vor = -1;
+    for (let i = 0; i < P.length; i++) {
+      const [x, z] = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, qx = -dz, qz = dx;
+      if (seeBei(x, z)) { vor = -1; continue; }
+      const x1 = x + qx * h, z1 = z + qz * h, x2 = x - qx * h, z2 = z - qz * h;
+      const y = Math.max(bodenHoehe(x, z), bodenHoehe(x1, z1), bodenHoehe(x2, z2)) + 1.2, v = pos.length / 3;
+      const hell = 0.9 + 0.2 * wirr(x * 0.01, z * 0.01);
+      pos.push(x1, y, z1, x, y, z, x2, y, z2);
+      for (let k = 0; k < 3; k++) farbe.push(w.r * hell, w.g * hell, w.b * hell);
+      wasser.push(0, dx, dz, h * 0.8, h, dx, dz, h * 0.8, 0, dx, dz, h * 0.8);
+      if (vor >= 0) idx.push(vor, vor + 1, v, vor + 1, v + 1, v, vor + 1, vor + 2, v + 1, vor + 2, v + 2, v + 1);
+      vor = v;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); g.setAttribute('wasser', new THREE.Float32BufferAttribute(wasser, 4)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, wasserMat()); m.frustumCulled = false; return m;
 }
 
 export { NN };
