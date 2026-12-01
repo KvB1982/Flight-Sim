@@ -129,29 +129,6 @@ vec3 offenesLand(vec2 w, float fw, float a) {
   c = mix(c, gegend, zf);
   return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.8);       // aus der Luft wirken die Farben etwas blasser
 }
-// Die Frucht eines Ackers als Farbe (ohne Fahrspuren) – dieselben Farben wie in acker()
-vec3 frucht(float r, float r2) {
-  if (r < 0.30) return mix(vec3(0.33, 0.52, 0.20), vec3(0.45, 0.60, 0.25), r2);
-  if (r < 0.44) return vec3(0.24, 0.40, 0.14);
-  if (r < 0.60) return mix(vec3(0.74, 0.66, 0.36), vec3(0.60, 0.64, 0.30), r2);
-  if (r < 0.645) return vec3(0.78, 0.72, 0.20);
-  if (r < 0.81) return mix(vec3(0.44, 0.33, 0.22), vec3(0.52, 0.41, 0.28), r2);
-  if (r < 0.90) return vec3(0.40, 0.55, 0.22);
-  return mix(vec3(0.52, 0.56, 0.27), vec3(0.62, 0.55, 0.32), r2);
-}
-// Felder aus der Ferne: Die einzelnen Streifen sind dann kleiner als ein Bildpunkt und würden flimmern.
-// Deshalb malen wir größere Flicken (gut 200 m, ganz weit weg die ganze Flur von 850 m) in der Farbe einer Frucht –
-// so sieht man auch in 20 km noch den bunten Flickenteppich statt eines grünen Breis. fw = Meter je Bildpunkt
-vec3 flur(vec2 w, float fw) {
-  vec2 blk = floor(w / 850.0);
-  float ang = (h21(blk) - 0.5) * 1.3, ca = cos(ang), sa = sin(ang);
-  vec2 l = w - blk * 850.0, q = vec2(ca * l.x - sa * l.y, sa * l.x + ca * l.y);
-  vec2 id = floor(q / vec2(140.0, 300.0)) + blk * 37.0;
-  vec3 klein = frucht(h21(id + 0.37), h21(id + 11.0));
-  vec3 gross = mix(frucht(h21(blk + 0.61), h21(blk + 5.0)), vec3(0.42, 0.50, 0.24), 0.35);
-  vec3 c = mix(klein, gross, smoothstep(160.0, 420.0, fw));
-  return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.82);
-}
 vec3 waldKronen(vec2 w) {
   float fw = fwidth(w.x), n = mix(rausch(w / 7.0), 0.5, clamp(fw / 5.0, 0.0, 1.0)), m = rausch(w / 60.0);
   vec3 c = mix(vec3(0.12, 0.25, 0.11), vec3(0.20, 0.34, 0.14), m);     // Fichten dunkel, Laubbäume heller
