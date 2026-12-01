@@ -29,7 +29,12 @@ const LISTE = [
   { name: 'kirche', dreiecke: 1100, hoch: 30, farben: { rot: null } },
   { name: 'stall', dreiecke: 650, hoch: 8.0, farben: { rot: null, grau: [[0, 22], 0.15, 0.62] } },
   { name: 'huette', dreiecke: 600, hoch: 6.5, farben: { gruen: null } },
-  { name: 'heurund', dreiecke: 60, hoch: 1.5, farben: { gelb: null } }
+  { name: 'heurund', dreiecke: 60, hoch: 1.5, farben: { gelb: null } },
+  // für die Flugplätze: Autos auf dem Parkplatz, Zelt und Bänke vor dem Vereinsheim, Traktor zum Mähen am Grasplatz
+  { name: 'gelaendewagen', dreiecke: 500, hoch: 1.85, farben: { blau: null } },
+  { name: 'pavillon', dreiecke: 300, hoch: 3.2, farben: { weiss: null } },
+  { name: 'bank', dreiecke: 120, hoch: 0.9, farben: { holz: null } },
+  { name: 'traktor', dreiecke: 500, hoch: 2.7, farben: { gruen: null } }
 ];
 const ZELLE = 512, SPALTEN = 4;
 

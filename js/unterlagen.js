@@ -7,6 +7,7 @@ import { PLAETZE, platzVon, platzWelt, NM } from './region.js';
 import { grad3 } from './navigation.js';
 import { flugplan, planBei, platzBlatt, uhr, himmel, fussMeer, bahnOrt, STARTLAUF, RUNDE_HOCH, IST_ANFLUG } from './flugplan.js';
 import { FT, GRAD } from './flugzeuge.js';
+import { grundriss } from './flugplaetze.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text, eltern) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (eltern) eltern.appendChild(e); return e; };
@@ -206,7 +207,7 @@ export class Unterlagen {
     const pfeil = (x0, y0, x1, y1, farbe, breit = 2) => { const w = Math.atan2(y1 - y0, x1 - x0); g.strokeStyle = g.fillStyle = farbe; g.lineWidth = breit; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
       g.beginPath(); g.moveTo(x1, y1); g.lineTo(x1 - 10 * Math.cos(w - 0.4), y1 - 10 * Math.sin(w - 0.4)); g.lineTo(x1 - 10 * Math.cos(w + 0.4), y1 - 10 * Math.sin(w + 0.4)); g.closePath(); g.fill(); };
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.setLineDash([]);
-    const Lg = P.lang, V = P.vorfeld, asphalt = P.belag !== 'gras', grau = asphalt ? '#6a6d72' : '#7fae5c';
+    const Lg = P.lang, V = P.vorfeld, asphalt = P.belag !== 'gras', grau = asphalt ? '#6a6d72' : '#7fae5c', haeuser = grundriss(P);
     if (weit) {
       // Umgebung: Kreise in 5 und 10 Meilen, in jeder Himmelsrichtung das höchste Gelände
       const [cx, cy] = K.bild(P.mx, P.mz);
@@ -233,7 +234,9 @@ export class Unterlagen {
     if (mpp < 30) {
       flaeche(12, Lg - 60, -45, Lg / 2, grau); for (const z of [30, Lg / 2, Lg - 30]) flaeche(40, 12, -28, z, grau);
       flaeche(70, 110, V.x - 10, V.z, asphalt ? '#7b7e83' : '#8fb86c', '#555'); flaeche(32, 12, -58, V.z, grau);
-      flaeche(34, 26, V.x - 60, V.z + 30, '#8c3a30', '#333'); flaeche(18, 12, V.x - 55, V.z - 25, '#b0563c', '#333'); if (asphalt) flaeche(6, 6, V.x - 30, V.z - 48, '#3d5d78', '#222');
+      // die Häuser genau so, wie das Spiel sie baut (flugplaetze.js): Böden grau, Häuser rotbraun, Turm blau
+      for (const o of haeuser) if (o.art === 'boden' && o.w * o.l > 300 && o.w < 200) flaeche(o.w, o.l, o.x, o.z, '#9a9da1');
+      for (const o of haeuser) if (o.haus) o.art === 'turm' ? flaeche(o.gross ? 9 : 6, o.gross ? 9 : 6, o.x, o.z, '#3d5d78', '#222') : flaeche(o.w || 14, o.l || 20, o.x, o.z, '#8c3a30', '#333');
     }
     flaeche(Math.max(P.breit, 2.2 * mpp), Lg, 0, Lg / 2, asphalt ? '#2f3237' : '#4f8a3a', '#fff');
     if (nah) {
@@ -245,8 +248,13 @@ export class Unterlagen {
       }
       const [wx, wy] = L(30, 200); g.fillStyle = '#ff6a1f'; g.beginPath(); g.arc(wx, wy, 5, 0, 7); g.fill(); text('Windsack', wx, wy - 13, '#8a3a08', 11);
       const [hx, hy] = L(P.rollhalt.x, P.rollhalt.z); g.strokeStyle = '#e8c63a'; g.lineWidth = 3; g.beginPath(); g.arc(hx, hy, 7, 0, 7); g.stroke(); text('Wartepunkt', hx, hy + 17, '#6a5200', 11);
-      g.textAlign = 'left'; const [vx, vy] = L(V.x - 85, V.z - 4); text('Vorfeld (hier parken)', vx, vy, '#1b232b', 12);
-      const [ax, ay] = L(V.x - 85, V.z + 34); text('Halle', ax, ay, '#5a1a12', 11); g.textAlign = 'center'; if (asphalt) { const [tx, ty] = L(V.x - 30, V.z - 60); text('Turm', tx, ty + 6, '#1b3550', 10); }
+      const [vx, vy] = L(V.x - 10, V.z); text('Vorfeld', vx, vy + 4, '#1b232b', 11); g.textAlign = 'left';
+      g.textAlign = 'center'; for (const o of haeuser) if (o.haus && o.name) {
+        // Name außen neben das Haus (auf der Seite weg von der Bahn), damit nichts darüber liegt
+        const [mx, my] = L(o.x, o.z), [hx, hy] = L(o.x - (o.w || 6) / 2 - 3 * mpp, o.z); g.textAlign = hx < mx - 2 ? 'right' : hx > mx + 2 ? 'left' : 'center';
+        text(o.name, hx, hy + (Math.abs(hx - mx) < 2 ? (hy > my ? 10 : -4) : 4), o.art === 'turm' ? '#1b3550' : '#5a1a12', 10);
+      }
+      g.textAlign = 'center';
       text(`${Lg} × ${P.breit} m ${asphalt ? 'Asphalt' : 'Gras'}`, ...L(-(P.breit / 2 + 70 * mpp), Lg * 0.78), '#1b232b', 12);
     }
     // Pisten-Nummern und Kurse an beiden Enden. Die Nummer steht an dem Ende, an dem man mit diesem Kurs aufsetzt.

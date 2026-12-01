@@ -81,8 +81,60 @@
    "zellen": {
     "gelb": 8
    }
+  },
+  "gelaendewagen": {
+   "ab": 296252,
+   "ecken": 1364,
+   "dreiecke": 967,
+   "masse": [
+    2.64,
+    1.85,
+    1.6
+   ],
+   "zellen": {
+    "blau": 9
+   }
+  },
+  "pavillon": {
+   "ab": 345704,
+   "ecken": 740,
+   "dreiecke": 488,
+   "masse": [
+    2.85,
+    3.2,
+    2.85
+   ],
+   "zellen": {
+    "weiss": 10
+   }
+  },
+  "bank": {
+   "ab": 372312,
+   "ecken": 918,
+   "dreiecke": 532,
+   "masse": [
+    1.93,
+    0.9,
+    0.77
+   ],
+   "zellen": {
+    "holz": 11
+   }
+  },
+  "traktor": {
+   "ab": 404880,
+   "ecken": 1419,
+   "dreiecke": 943,
+   "masse": [
+    4.97,
+    2.7,
+    1.94
+   ],
+   "zellen": {
+    "gruen": 12
+   }
   }
  },
  "spalten": 4,
- "reihen": 3
+ "reihen": 4
 }

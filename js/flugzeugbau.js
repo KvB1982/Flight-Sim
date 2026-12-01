@@ -1,69 +1,294 @@
-// Flugsimulator – das Flugzeug „Lerche 172“ aus einfachen Formen: Hochdecker mit Streben, Bugrad, Propeller.
+// Flugsimulator – das Flugzeug „Lerche 172“: ein Hochdecker mit Streben, Bugrad und Propeller.
+// Gebaut aus Querschnitten und Flügelprofilen (Werkzeugkasten js/flugzeugteile.js), bemalt mit EINEM Bild (Lackierung).
+// Die Maße folgen einem bekannten kleinen Schulflugzeug dieser Art: 8,3 m lang, 11 m Spannweite, Flügel 1,6 m tief.
+// Name, Lackierung und Vogel-Zeichen auf der Flosse sind ausgedacht.
 // Die Achsen der Gruppe sind die Achsen der Physik: x = zur linken Fläche, y = oben, z = vorn.
-// Ruder und Klappen bewegen sich sichtbar mit.
+// Ruder, Klappen, Räder, Propeller und Lichter bewegen sich sichtbar mit.
+import { Teil, Ansicht, rumpf, flaeche, spitze, dreh, strebe, profil, feld, einfarbig, leinwand, farbFelder, schrift, vieleck, glasMalen, lackMaterial } from './flugzeugteile.js';
 const THREE = window.THREE;
 
-export function baueLerche() {
-  const g = new THREE.Group();
-  const weiss = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }), blau = new THREE.MeshLambertMaterial({ color: 0x1f5fae }), dunkel = new THREE.MeshLambertMaterial({ color: 0x23262b });
-  const glas = new THREE.MeshLambertMaterial({ color: 0x2d4658 }), grau = new THREE.MeshLambertMaterial({ color: 0x9aa0a6 });
-  const teil = (geo, mat, x, y, z, eltern = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); eltern.add(m); return m; };
-  // Rumpf: Kabine, Motorhaube, Heckrohr (wird nach hinten dünner)
-  teil(new THREE.BoxGeometry(1.15, 1.25, 2.5), weiss, 0, -0.05, 0.1);
-  teil(new THREE.BoxGeometry(1.17, 0.5, 2.0), glas, 0, 0.32, 0.35);                       // Fenster rundum
-  teil(new THREE.BoxGeometry(1.05, 0.95, 1.2), weiss, 0, -0.18, 1.5);                    // Motorhaube
-  teil(new THREE.BoxGeometry(1.19, 0.16, 3.6), blau, 0, -0.2, 0.3);                      // Zierstreifen
-  const heck = teil(new THREE.CylinderGeometry(0.16, 0.55, 3.9, 10), weiss, 0, 0.05, -3.05); heck.rotation.x = -Math.PI / 2;
-  teil(new THREE.ConeGeometry(0.22, 0.45, 10), dunkel, 0, -0.18, 2.3).rotation.x = Math.PI / 2;   // Spinner
-  // Flügel oben auf der Kabine, außen etwas schmaler, mit Streben
-  teil(new THREE.BoxGeometry(11, 0.16, 1.5), weiss, 0, 0.72, 0.1);
-  teil(new THREE.BoxGeometry(11.02, 0.17, 0.25), blau, 0, 0.72, 0.8);
-  for (const s of [-1, 1]) {
-    const strebe = teil(new THREE.CylinderGeometry(0.04, 0.04, 2.55, 6), grau, s * 1.55, 0.02, 0.2); strebe.rotation.z = s * 1.05;
+// ---------------------------------------------------------------- Maße
+// Rumpf: [z, halbe Breite, Oberkante, Unterkante, rund oben, rund unten] von vorn nach hinten
+const RUMPF = [
+  [2.15, 0.03, -0.16, -0.2], [2.12, 0.3, 0.07, -0.47], [2.05, 0.4, 0.17, -0.56], [1.85, 0.47, 0.27, -0.62], [1.45, 0.52, 0.34, -0.64, 2.8, 2.8],
+  [1.15, 0.55, 0.38, -0.65, 3, 3], [0.95, 0.56, 0.55, -0.655, 3, 3], [0.75, 0.57, 0.66, -0.66, 3.2, 3], [0.3, 0.58, 0.67, -0.66, 3.2, 3], [-0.5, 0.57, 0.67, -0.63, 3.2, 3],
+  [-1.1, 0.54, 0.64, -0.56, 3, 2.8], [-1.8, 0.45, 0.48, -0.42, 2.6, 2.6], [-2.6, 0.34, 0.4, -0.27], [-3.5, 0.23, 0.33, -0.12], [-4.4, 0.14, 0.28, 0.02],
+  [-4.95, 0.07, 0.26, 0.12], [-5.08, 0.02, 0.24, 0.17]
+];
+// Flügel: bis 2,9 m von der Mitte gleich tief, dann schmaler; 1,7° V-Form
+const FL_AUS = 5.25, KNICK = 2.9;
+const nase = s => s <= KNICK ? 0.9 : 0.9 - (s - KNICK) / (FL_AUS - KNICK) * 0.1;
+const tiefe = s => s <= KNICK ? 1.6 : 1.6 - (s - KNICK) / (FL_AUS - KNICK) * 0.45;
+const hoch = s => 0.7 + s * 0.03;
+const KLAPPE = [0.62, 2.95], QUER = [2.95, 4.95], SCHNITT = 0.72;   // Klappen und Querruder: hinterer Teil des Flügels ab 72 %
+const STREBE_OBEN = 2.55;
+
+// Seitenansichten im Bild (siehe js/flugzeugteile.js)
+const A_L = new Ansicht(0, 0, 1024, 256, -5.3, 2.3, -0.75, 0.85), A_R = new Ansicht(0, 256, 1024, 256, -5.3, 2.3, -0.75, 0.85);
+const F_L = new Ansicht(0, 512, 512, 256, -5.6, -2.6, 0.05, 1.85), F_R = new Ansicht(512, 512, 512, 256, -5.6, -2.6, 0.05, 1.85);
+
+// ---------------------------------------------------------------- Lackierungen (alle ausgedacht)
+export const LACKE = {
+  schule: { grund: '#f3f2ee', zweit: '#1d3f73', dritt: '#5aa3d8', linie: '#d9a520', kennung: 'D-ELRC', bauch: '#e4e4e0' },
+  rot: { grund: '#f4f1ea', zweit: '#a3201b', dritt: '#e0623a', linie: '#2a2a2a', kennung: 'D-EKMW', bauch: '#e3e0d8' },
+  gruen: { grund: '#f2f3ee', zweit: '#21593a', dritt: '#7fb24a', linie: '#e8c84a', kennung: 'D-EFHB', bauch: '#e2e4dc' },
+  gelb: { grund: '#f6f3e4', zweit: '#c98a10', dritt: '#2d2d2d', linie: '#9a2a20', kennung: 'D-EOSP', bauch: '#e8e3cd' },
+  blau: { grund: '#eef2f6', zweit: '#22304d', dritt: '#c13b2e', linie: '#c7ccd3', kennung: 'D-EJAN', bauch: '#dfe4ea' }
+};
+
+// Wo die Kennlinie (Zierstreifen) am Rumpf liegt: vorn tief, hinten hoch
+const bandY = z => -0.23 + (2.0 - z) / 7.3 * 0.43;
+
+// Das Bild der Lackierung malen
+function lackBild(L) {
+  const c = leinwand(), k = c.getContext('2d');
+  farbFelder(k, { grund: L.grund, zweit: L.zweit, dritt: L.dritt, schwarz: '#24272b', grau: '#8d949b', metall: '#b9bfc5', reifen: '#1c1d1f',
+    glas: '#2b4255', innen: '#3a3f45', sitz: '#4a3b2f', rot: '#d8281e', gruen: '#2fae4a', weissLicht: '#ffffff', gelb: '#f2b21c', dunkelgrau: '#3d4248', spitze: '#f0c419' });
+  for (const [A, links] of [[A_L, true], [A_R, false]]) {
+    k.fillStyle = L.grund; k.fillRect(A.px, A.py, A.pb, A.ph);
+    // Bauch etwas dunkler (Schmutz und Schatten), weich verlaufend
+    const g = k.createLinearGradient(0, A.Y(-0.3), 0, A.Y(-0.7)); g.addColorStop(0, L.grund); g.addColorStop(1, L.bauch); k.fillStyle = g; k.fillRect(A.px, A.Y(-0.3), A.pb, A.Y(-0.75) - A.Y(-0.3));
+    // Nase vorn: Lufteinlässe (dunkel) und Haube
+    vieleck(k, A, [[2.09, 0.85], [2.3, 0.85], [2.3, -0.75], [2.09, -0.75]], '#2a2d31');
+    // Kennlinie: breites Band, schmales Band darunter, feine Linie darüber
+    const band = (u, o, farbe) => vieleck(k, A, [[2.3, bandY(2.3) + o], [-5.3, bandY(-5.3) + o], [-5.3, bandY(-5.3) + u], [2.3, bandY(2.3) + u]], farbe);
+    band(0, 0.11, L.zweit); band(-0.055, -0.01, L.dritt); band(0.13, 0.145, L.linie);
+    // Haube: Fugen und Lüftungsschlitze, Auspuff unten
+    k.strokeStyle = 'rgba(60,66,74,0.65)'; k.lineWidth = 2;
+    const linie = pts => { k.beginPath(); pts.forEach(([z, y], i) => i ? k.lineTo(A.X(z), A.Y(y)) : k.moveTo(A.X(z), A.Y(y))); k.stroke(); };
+    linie([[1.2, 0.4], [1.2, -0.66]]); linie([[2.0, 0.05], [1.25, 0.06]]);
+    for (let i = 0; i < 4; i++) vieleck(k, A, [[1.72 - i * 0.07, 0.2], [1.69 - i * 0.07, 0.2], [1.69 - i * 0.07, 0.08], [1.72 - i * 0.07, 0.08]], '#3c4249');
+    vieleck(k, A, [[1.62, -0.5], [1.42, -0.5], [1.42, -0.58], [1.62, -0.58]], '#4a4f55');
+    // Fenster: Frontscheibe, Tür, hinteres Seitenfenster, Rundumsicht-Fenster oben hinten
+    glasMalen(k, A, [[1.17, 0.36], [0.77, 0.69], [0.77, 0.3], [1.0, 0.3]]);
+    glasMalen(k, A, [[0.74, 0.62], [0.05, 0.62], [0.05, 0.13], [0.74, 0.13]]);
+    glasMalen(k, A, [[-0.02, 0.62], [-0.88, 0.58], [-1.05, 0.38], [-0.95, 0.13], [-0.02, 0.13]]);
+    glasMalen(k, A, [[-1.12, 0.66], [-1.75, 0.5], [-1.62, 0.42], [-1.15, 0.47]]);
+    // Türfugen, Griff, Trittbrett-Markierung
+    k.strokeStyle = 'rgba(70,76,84,0.8)'; linie([[0.78, 0.66], [0.78, -0.4], [0.0, -0.4], [0.0, 0.66]]); linie([[-0.05, -0.38], [-0.9, -0.36]]);
+    vieleck(k, A, [[0.16, 0.0], [0.04, 0.0], [0.04, -0.03], [0.16, -0.03]], '#555b62');
+    // Kennzeichen hinten am Rumpf und Typ-Name vorn an der Haube
+    schrift(k, A, links, L.kennung, -2.55, bandY(-2.55) + 0.31, 0.23, L.zweit, 'bold', 0.95);
+    schrift(k, A, links, 'Lerche 172', 1.62, bandY(1.62) + 0.24, 0.1, L.zweit, 'italic bold', 1);
   }
-  // Klappen (innen) und Querruder (außen): hängen an der Hinterkante und drehen sich um sie
-  const anHinterkante = (breit, x, mat) => { const gel = new THREE.Group(); gel.position.set(x, 0.72, -0.65); g.add(gel); teil(new THREE.BoxGeometry(breit, 0.08, 0.42), mat, 0, 0, -0.2, gel); return gel; };
-  const klappen = [anHinterkante(2.5, 1.9, grau), anHinterkante(2.5, -1.9, grau)];
-  const querL = anHinterkante(2.2, 4.3, weiss), querR = anHinterkante(2.2, -4.3, weiss);
-  // Leitwerk: Höhenflosse mit Ruder, Seitenflosse mit Ruder
-  teil(new THREE.BoxGeometry(3.4, 0.08, 0.7), weiss, 0, 0.12, -4.55);
-  const hoehe = new THREE.Group(); hoehe.position.set(0, 0.12, -4.9); g.add(hoehe); teil(new THREE.BoxGeometry(3.4, 0.07, 0.5), blau, 0, 0, -0.25, hoehe);
-  const flosse = teil(new THREE.BoxGeometry(0.08, 1.5, 0.9), weiss, 0, 0.9, -4.5); flosse.rotation.x = 0.35;
-  const seite = new THREE.Group(); seite.position.set(0, 0.85, -5.0); g.add(seite); teil(new THREE.BoxGeometry(0.07, 1.4, 0.5), blau, 0, 0, -0.25, seite);
-  // Fahrwerk: Bugrad und zwei Haupträder an Federbeinen
-  const rad = new THREE.CylinderGeometry(0.2, 0.2, 0.14, 12); rad.rotateZ(Math.PI / 2);
-  const raeder = [[0, 1.45], [1.3, -0.35], [-1.3, -0.35]].map(([x, z]) => teil(rad, dunkel, x, -0.9, z));
-  teil(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 6), grau, 0, -0.55, 1.45);
-  for (const s of [-1, 1]) { const bein = teil(new THREE.BoxGeometry(0.1, 0.07, 1.45), grau, s * 0.72, -0.72, -0.35); bein.rotation.y = Math.PI / 2; bein.rotation.z = -s * 0.32; }
-  // Propeller: zwei Blätter und eine fast durchsichtige Scheibe, wenn er schnell dreht
-  const prop = new THREE.Group(); prop.position.set(0, -0.18, 2.2); g.add(prop);
-  const blatt = teil(new THREE.BoxGeometry(1.9, 0.14, 0.03), dunkel, 0, 0, 0, prop);
-  const scheibe = teil(new THREE.CircleGeometry(0.95, 20), new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.01, prop);
-  // Staurohr unter dem linken Flügel, dazu die rote Hülle mit Fähnchen und die Bremskeile (nur beim ganzen Flug zu sehen)
+  // Seitenflosse: oben dunkel mit Schwung, darunter ein Streifen, der Vogel in Weiß
+  for (const [A, links] of [[F_L, true], [F_R, false]]) {
+    k.fillStyle = L.grund; k.fillRect(A.px, A.py, A.pb, A.ph);
+    vieleck(k, A, [[-2.6, 1.85], [-5.6, 1.85], [-5.6, 0.55], [-4.3, 0.95], [-3.0, 1.85]], L.zweit);
+    vieleck(k, A, [[-5.6, 0.47], [-4.3, 0.88], [-3.1, 1.85], [-3.0, 1.85], [-4.3, 0.95], [-5.6, 0.55]], L.dritt);
+    vieleck(k, A, [[-5.6, 0.42], [-4.3, 0.83], [-3.2, 1.85], [-3.15, 1.85], [-4.3, 0.86], [-5.6, 0.45]], L.linie);
+    // die Lerche: Körper, zwei Flügel, Schnabel nach vorn (zur Nase)
+    const zm = -4.62, ym = 1.33, w = links ? 1 : 1, v = 0.28;
+    vieleck(k, A, [[zm + 0.5 * v, ym + 0.05 * v], [zm + 0.2 * v, ym + 0.12 * v], [zm - 0.6 * v, ym - 0.02 * v], [zm - 0.95 * v, ym + 0.12 * v], [zm - 0.8 * v, ym - 0.1 * v], [zm + 0.1 * v, ym - 0.12 * v]], '#ffffff');
+    vieleck(k, A, [[zm + 0.05 * v, ym + 0.08 * v], [zm - 0.35 * v * w, ym + 0.75 * v], [zm - 0.3 * v, ym + 0.05 * v]], '#ffffff');
+    vieleck(k, A, [[zm - 0.05 * v, ym + 0.02 * v], [zm - 0.62 * v, ym + 0.55 * v], [zm - 0.4 * v, ym - 0.02 * v]], 'rgba(255,255,255,0.75)');
+    vieleck(k, A, [[zm + 0.5 * v, ym + 0.05 * v], [zm + 0.68 * v, ym + 0.02 * v], [zm + 0.48 * v, ym - 0.01 * v]], L.linie);
+    // Ruderfuge
+    k.strokeStyle = 'rgba(40,44,50,0.7)'; k.lineWidth = 2; k.beginPath(); k.moveTo(A.X(-4.98), A.Y(0.1)); k.lineTo(A.X(-4.98), A.Y(1.8)); k.stroke();
+  }
+  return c;
+}
+const CACHE = {};
+function lackVon(name) {
+  if (!CACHE[name]) CACHE[name] = lackMaterial(lackBild(LACKE[name] || LACKE.schule));
+  return CACHE[name];
+}
+
+// ---------------------------------------------------------------- Hilfsmittel
+const M4 = () => new THREE.Matrix4();
+const schieb = (x, y, z) => M4().makeTranslation(x, y, z);
+// Tropfenform (Radverkleidung): vorn rund, hinten spitz
+function tropfen(cx, cy, z0, z1, hw, hh, farbe = 'grund', S = 10, M = 12) {
+  const R = [];
+  for (let i = 0; i <= S; i++) {
+    const t = i / S, r = Math.max(0.03, Math.sin(Math.PI * Math.pow(t, 0.62))), z = z0 + (z1 - z0) * t, reihe = [];
+    for (let k = 0; k < M; k++) { const a = k / M * Math.PI * 2; reihe.push([cx + Math.cos(a) * hw * r, cy + Math.sin(a) * hh * r * (Math.sin(a) < 0 ? 0.85 : 1), z]); }
+    R.push(reihe);
+  }
+  return new Teil().netz(R, einfarbig(farbe), true);
+}
+// Ein Rad: Reifen und Felge, Achse quer (x)
+function rad(r, breit) {
+  const T = dreh([[r * 0.55, -breit], [r * 0.85, -breit * 1.05], [r * 0.98, -breit * 0.7], [r, 0], [r * 0.98, breit * 0.7], [r * 0.85, breit * 1.05], [r * 0.55, breit]], 'reifen', 18);
+  T.dazu(dreh([[0.01, -breit * 1.02], [r * 0.56, -breit * 1.0], [r * 0.56, breit * 1.0], [0.01, breit * 1.02]], 'metall', 12));
+  return new Teil().dazu(T, M4().makeRotationY(Math.PI / 2));
+}
+// Propellerblatt von der Nabe nach außen (+y), verdreht wie eine Schraube, Spitzen gelb
+function blatt() {
+  const R = [], farben = [], M = 10;
+  for (const r of [0.14, 0.25, 0.4, 0.55, 0.7, 0.82, 0.88, 0.93, 0.955]) {
+    const tief = r < 0.2 ? 0.08 : 0.15 - (r - 0.25) * 0.075 - (r > 0.88 ? (r - 0.88) * 1.2 : 0), dick = r < 0.2 ? 0.05 : 0.03 - r * 0.02;
+    const b = Math.atan(1.6 / (2 * Math.PI * Math.max(r, 0.2)));   // Steigung 1,6 m je Umdrehung
+    const reihe = [];
+    for (let k = 0; k < M; k++) {
+      const a = k / M * Math.PI * 2, u = Math.cos(a) * tief / 2, v = Math.sin(a) * dick / 2;
+      reihe.push([u * Math.cos(b) + v * Math.sin(b), r, -u * Math.sin(b) + v * Math.cos(b)]);
+    }
+    R.push(reihe); farben.push(r > 0.84 ? 'spitze' : 'schwarz');
+  }
+  return new Teil().netz(R, (q, n, i) => feld(farben[i]), true);
+}
+
+// ---------------------------------------------------------------- Das ganze Flugzeug als Teile
+// Gibt das feste Teil und die beweglichen Teile mit ihrem Gelenk zurück
+function lercheTeile() {
+  const fest = new Teil();
+  fest.dazu(rumpf(RUMPF, A_L, A_R, 32));
+  // Flügel je Seite: innen ganz, über Klappe und Querruder nur der vordere Teil, außen wieder ganz mit runder Spitze
+  const st = (s, sg) => ({ s: sg * s, nase: nase(s), tiefe: tiefe(s), hoch: hoch(s), dicke: 0.12, woelb: 0.02 });
+  const reihe = (a, b, n) => { const out = []; for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n); return out; };
+  fest.dazu(flaeche([-KLAPPE[0], 0, KLAPPE[0]].map(s => st(Math.abs(s), Math.sign(s) || 1)).map((q, i) => ({ ...q, s: [-KLAPPE[0], 0, KLAPPE[0]][i] })), { kappen: true, N: 12 }));
+  const bewegt = [];
+  // Gelenk-Linie eines Ruders: Punkte am Anfang und Ende, Drehachse zeigt immer nach +x
+  const gelenk = (s0, s1, sg, unten) => {
+    const P = s => { const t = tiefe(s), pr = profil(SCHNITT, 0.12, 0.02); return new THREE.Vector3(sg * s, hoch(s) + (unten ? pr[1] : (pr[0] + pr[1]) / 2) * t, nase(s) - SCHNITT * t); };
+    const a = P(s0), b = P(s1), achse = b.clone().sub(a).normalize(); if (achse.x < 0) achse.negate();
+    return { ort: a, achse };
+  };
+  for (const sg of [1, -1]) {
+    fest.dazu(flaeche(reihe(KLAPPE[0], QUER[1], 10).map(s => st(s, sg)), { bis: SCHNITT, kappen: true, N: 10 }));
+    const aussen = reihe(QUER[1], FL_AUS, 2).map(s => st(s, sg));
+    fest.dazu(flaeche([...aussen, ...spitze(aussen[aussen.length - 1], 0.25, 5, sg)], { kappen: true, N: 12 }));
+    // Klappe und Querruder
+    const klappe = flaeche(reihe(KLAPPE[0], KLAPPE[1], 4).map(s => st(s, sg)), { von: SCHNITT, kappen: true, N: 6 });
+    bewegt.push({ art: 'klappe', sg, teil: klappe, ...gelenk(KLAPPE[0], KLAPPE[1], sg, true) });
+    const quer = flaeche(reihe(QUER[0], QUER[1], 6).map(s => st(s, sg)), { von: SCHNITT, kappen: true, N: 6 });
+    bewegt.push({ art: 'quer', sg, teil: quer, ...gelenk(QUER[0], QUER[1], sg, false) });
+    // Strebe vom Rumpf zum Flügel, mit kleiner Verkleidung oben
+    const oben = [sg * STREBE_OBEN, hoch(STREBE_OBEN) + profil(0.3)[1] * 1.6 + 0.01, 0.22];
+    fest.dazu(strebe([sg * 0.46, -0.48, 0.24], oben, 0.028, 0.075, 'grund'));
+    fest.kiste(sg * STREBE_OBEN, oben[1] - 0.02, 0.22, 0.05, 0.03, 0.1, 'grund');
+    // Tankdeckel oben auf dem Flügel, Lampen-Fassungen an der Spitze
+    fest.kiste(sg * 1.35, hoch(1.35) + 0.12, 0.55, 0.045, 0.012, 0.045, 'metall');
+    // Hauptfahrwerk: Federstahl-Bein vom Rumpf schräg nach außen, Trittstufe
+    fest.dazu(strebe([sg * 0.42, -0.6, -0.3], [sg * 1.2, -0.86, -0.35], 0.03, 0.06, 'grau'));
+    fest.dazu(strebe([sg * 0.6, -0.68, -0.3], [sg * 0.62, -0.5, -0.1], 0.012, 0.012, 'metall'));
+    fest.kiste(sg * 0.62, -0.5, -0.06, 0.08, 0.01, 0.06, 'metall');
+  }
+  // Höhenleitwerk und Höhenruder als EINE Fläche gerechnet, am Gelenk (z = −4,88) geteilt: So ist die Flosse hinten so dick wie das Ruder vorn
+  const HG = -4.88, SG = -4.98;
+  const hl = s => { const n = -4.22 - Math.abs(s) / 1.6 * 0.28, hk = -5.4 + Math.abs(s) / 1.6 * 0.12; return { s, nase: n, tiefe: n - hk, hoch: 0.15, dicke: 0.085, woelb: 0, teil: (n - HG) / (n - hk) }; };
+  const hs = [-1.6, -1.1, -0.5, 0, 0.5, 1.1, 1.6].map(hl), hAlle = [...spitze(hs[0], 0.12, 3, -1).reverse(), ...hs, ...spitze(hs[6], 0.12, 3, 1)];
+  fest.dazu(flaeche(hAlle.map(q => ({ ...q, bis: q.teil })), { N: 9 }));
+  bewegt.push({ art: 'hoehe', teil: flaeche(hAlle.map(q => ({ ...q, von: q.teil })), { N: 6 }), ort: new THREE.Vector3(0, 0.15, HG), achse: new THREE.Vector3(1, 0, 0) });
+  // Seitenflosse mit Rückenflosse und Seitenruder, ebenso als eine Fläche (Gelenk senkrecht bei z = −4,98)
+  const sl = [[0.2, -2.75, 0.55, 0.03], [0.42, -3.75, 0.54, 0.055], [1.0, -4.2, 0.5, 0.085], [1.68, -4.68, 0.43, 0.11]].map(([s, n, r, d]) => ({ s, nase: n, tiefe: n - SG + r, hoch: 0, dicke: d, woelb: 0, teil: (n - SG) / (n - SG + r) }));
+  const sAlle = [...sl, ...spitze(sl[3], 0.12, 3)];
+  fest.dazu(flaeche(sAlle.map(q => ({ ...q, bis: q.teil })), { achse: 'y', ansichtL: F_L, ansichtR: F_R, N: 9 }));
+  bewegt.push({ art: 'seite', teil: flaeche(sAlle.map(q => ({ ...q, von: q.teil })), { achse: 'y', ansichtL: F_L, ansichtR: F_R, N: 6, kappen: true }), ort: new THREE.Vector3(0, 0.85, SG), achse: new THREE.Vector3(0, 1, 0) });
+  // Spinner (Propellerhaube) und Auspuff, Antennen, Lampe unter dem Bauch
+  fest.dazu(dreh([[0.21, 2.1], [0.205, 2.2], [0.18, 2.3], [0.13, 2.39], [0.06, 2.45], [0.005, 2.47]], 'zweit', 18), schieb(0, -0.18, 0));
+  fest.dazu(dreh([[0.035, 1.5], [0.035, 1.3], [0.025, 1.28]], 'metall', 8), schieb(0.18, -0.64, 0));
+  fest.dazu(strebe([0, 0.66, 0.45], [0, 0.98, 0.12], 0.008, 0.012, 'schwarz'));
+  fest.dazu(strebe([0, 0.66, -0.3], [0, 0.9, -0.55], 0.008, 0.012, 'schwarz'));
+  fest.kiste(0, -0.66, -1.5, 0.05, 0.03, 0.12, 'schwarz');
+  fest.dazu(strebe([0, -0.45, -2.5], [0, -0.68, -2.75], 0.006, 0.01, 'schwarz'));
+  // Staurohr unter dem linken Flügel
+  fest.dazu(strebe([4.3, 0.62, 0.55], [4.3, 0.56, 0.62], 0.012, 0.03, 'metall'));
+  fest.dazu(dreh([[0.014, 0.85], [0.014, 0.5]], 'metall', 6), schieb(4.3, 0.56, 0));
+  // Räder mit Verkleidung (die Gruppe federt): [x, z, Radius]
+  const raeder = [[0, 1.45, 0.17], [1.3, -0.35, 0.2], [-1.3, -0.35, 0.2]].map(([x, z, r], i) => {
+    const T = new Teil().dazu(rad(r, i ? 0.075 : 0.06), schieb(x, -1.1 + r, z));
+    T.dazu(tropfen(x, -0.88, z + (i ? 0.34 : 0.3), z - (i ? 0.6 : 0.42), i ? 0.115 : 0.09, i ? 0.19 : 0.16));
+    if (!i) { T.dazu(strebe([0, -0.88, z], [0, -0.55, z + 0.08], 0.025, 0.025, 'metall')); T.kiste(0, -0.7, z + 0.05, 0.08, 0.03, 0.08, 'grau'); }
+    return { teil: T };
+  });
+  // Propeller: zwei Blätter
+  const prop = new Teil().dazu(blatt()).dazu(blatt(), M4().makeRotationZ(Math.PI));
+  return { fest, bewegt, raeder, prop };
+}
+
+// ---------------------------------------------------------------- Lichter (eigene, leuchtende Stoffe)
+// Weicher Lichtschein um eine Lampe (ein rundes Bild, das immer zur Kamera schaut)
+let SCHEIN = null;
+function scheinBild() {
+  if (SCHEIN) return SCHEIN;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const v = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(0.25, 'rgba(255,255,255,0.45)'); v.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = v; x.fillRect(0, 0, 64, 64); SCHEIN = new THREE.CanvasTexture(c); return SCHEIN;
+}
+function lichter(g) {
+  const lampe = (farbe, x, y, z, b, h, t, gross = 0.5) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), new THREE.MeshBasicMaterial({ color: farbe })); m.position.set(x, y, z); g.add(m);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: scheinBild(), color: farbe, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.scale.set(gross, gross, 1); m.add(s); return m;
+  };
+  const spitzeY = hoch(FL_AUS + 0.2);
+  return {
+    rot: lampe(0xff2a1a, FL_AUS + 0.24, spitzeY, 0.55, 0.05, 0.05, 0.1), gruen: lampe(0x1aff4a, -FL_AUS - 0.24, spitzeY, 0.55, 0.05, 0.05, 0.1),
+    blitzL: lampe(0xffffff, FL_AUS + 0.24, spitzeY, 0.35, 0.05, 0.05, 0.08, 1.3), blitzR: lampe(0xffffff, -FL_AUS - 0.24, spitzeY, 0.35, 0.05, 0.05, 0.08, 1.3),
+    dreh: lampe(0xff1a10, 0, 1.79, -4.72, 0.06, 0.07, 0.1), lande: lampe(0xfffbe0, 1.6, hoch(1.6) + 0.02, nase(1.6) + 0.005, 0.22, 0.07, 0.02, 1.2),
+    heck: lampe(0xffffff, 0, 0.21, -5.1, 0.04, 0.04, 0.04, 0.35)
+  };
+}
+
+// ---------------------------------------------------------------- Das Flugzeug für die Physik
+export function baueLerche(lack = 'schule') {
+  const g = new THREE.Group(), mat = lackVon(lack), T = lercheTeile();
+  g.add(new THREE.Mesh(T.fest.form(), mat));
+  // Bewegliche Teile hängen an einem Gelenk: Gruppe am Gelenk-Punkt, das Teil darin zurückgeschoben
+  const amGelenk = b => { const gel = new THREE.Group(); gel.position.copy(b.ort); const m = new THREE.Mesh(new Teil().dazu(b.teil, schieb(-b.ort.x, -b.ort.y, -b.ort.z)).form(), mat); gel.add(m); g.add(gel); return gel; };
+  const klappen = [], quer = {};
+  let hoeheG, seiteG;
+  for (const b of T.bewegt) {
+    const gel = amGelenk(b); gel.userData.achse = b.achse;
+    if (b.art === 'klappe') klappen.push(gel); else if (b.art === 'quer') quer[b.sg > 0 ? 'L' : 'R'] = gel; else if (b.art === 'hoehe') hoeheG = gel; else seiteG = gel;
+  }
+  const raeder = T.raeder.map(r => { const m = new THREE.Mesh(r.teil.form(), mat); g.add(m); return m; });
+  const prop = new THREE.Group(); prop.position.set(0, -0.18, 2.17); g.add(prop);
+  const blaetter = new THREE.Mesh(T.prop.form(), mat); prop.add(blaetter);
+  const scheibe = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28), new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  scheibe.position.z = 0.01; prop.add(scheibe);
+  const L = lichter(g);
+  // Rote Hülle auf dem Staurohr mit Fähnchen und gelbe Bremskeile (nur beim ganzen Flug zu sehen)
   const rot = new THREE.MeshLambertMaterial({ color: 0xd8281e }), gelb = new THREE.MeshLambertMaterial({ color: 0xf2b21c });
-  teil(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 6), grau, 4.3, 0.56, 0.65).rotation.x = Math.PI / 2;
-  teil(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6), grau, 4.3, 0.62, 0.52);
+  const teil = (geo, m, x, y, z, eltern) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); eltern.add(me); return me; };
   const huelle = new THREE.Group(); g.add(huelle);
-  teil(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 8), rot, 4.3, 0.56, 0.75, huelle).rotation.x = Math.PI / 2;
-  teil(new THREE.BoxGeometry(0.02, 0.5, 0.07), rot, 4.3, 0.3, 0.8, huelle);
+  teil(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 8), rot, 4.3, 0.56, 0.77, huelle).rotation.x = Math.PI / 2;
+  teil(new THREE.BoxGeometry(0.02, 0.5, 0.07), rot, 4.3, 0.3, 0.83, huelle);
   const keile = new THREE.Group(); g.add(keile);
-  for (const x of [1.3, -1.3]) for (const z of [-0.08, -0.62]) teil(new THREE.BoxGeometry(0.3, 0.14, 0.16), gelb, x, -1.02, z, keile);
-  let dreh = 0;
+  for (const x of [1.3, -1.3]) for (const z of [-0.08, -0.62]) teil(new THREE.BoxGeometry(0.3, 0.14, 0.16), gelb, x, -1.03, z, keile);
+  const dreheUm = (gel, w) => gel.setRotationFromAxisAngle(gel.userData.achse, w);
+  let dreh = 0, uhr = 0;
   return {
     gruppe: g,
-    // jedes Bild: Lage aus der Physik übernehmen, Ruder, Klappen und Propeller bewegen
+    // jedes Bild: Lage aus der Physik übernehmen, Ruder, Klappen, Propeller und Lichter bewegen
     stelle(f, dt) {
       g.position.set(f.p[0], f.p[1], f.p[2]); g.quaternion.set(f.q[0], f.q[1], f.q[2], f.q[3]);
       const R = f.T.ruderMax;
-      // Ruder nach oben = Hinterkante hoch. Am Gelenk (x-Achse) hebt eine positive Drehung die Hinterkante (−z).
-      hoehe.rotation.x = f.ruder.hoehe * R.hoehe + f.trimm * 0.1;
-      querR.rotation.x = f.ruder.quer * R.quer; querL.rotation.x = -f.ruder.quer * R.quer;       // nach rechts rollen: rechtes Querruder hoch
-      seite.rotation.y = f.ruder.seite * R.seite;
-      for (const k of klappen) k.rotation.x = -f.klappen * 30 * Math.PI / 180;
-      raeder.forEach((r, i) => { r.position.y = -0.9 + Math.min(0.2, f.rad[i]); });
+      // Ruder nach oben = Hinterkante hoch: Bei einer Achse nach +x hebt eine positive Drehung die Hinterkante (−z).
+      dreheUm(hoeheG, f.ruder.hoehe * R.hoehe + f.trimm * 0.1);
+      dreheUm(quer.R, f.ruder.quer * R.quer); dreheUm(quer.L, -f.ruder.quer * R.quer);       // nach rechts rollen: rechtes Querruder hoch
+      dreheUm(seiteG, f.ruder.seite * R.seite);
+      for (const k of klappen) dreheUm(k, -f.klappen * 30 * Math.PI / 180);
+      raeder.forEach((r, i) => { r.position.y = Math.min(0.2, f.rad[i]); });
       dreh += f.drehzahl / 60 * 2 * Math.PI * dt; prop.rotation.z = dreh % (2 * Math.PI);
-      huelle.visible = !!(f.sys && f.sys.huelle); keile.visible = !!(f.sys && f.sys.keile);
-      blatt.visible = f.drehzahl < 500; scheibe.visible = f.drehzahl >= 300;
+      const sys = f.sys;
+      huelle.visible = !!(sys && sys.huelle); keile.visible = !!(sys && sys.keile);
+      blaetter.visible = f.drehzahl < 500; scheibe.visible = f.drehzahl >= 300;
+      // Lichter: Positionslichter mit dem Hauptschalter, Drehlicht und Blitzer mit dem Warnlicht, Landelicht mit seinem Schalter.
+      // Ohne Systeme (Flugschule, freier Flug) leuchtet alles, solange der Motor läuft; das Landelicht mit Klappen.
+      uhr += dt;
+      const strom = sys ? !!sys.haupt : f.drehzahl > 300, warn = sys ? !!(sys.haupt && sys.warn) : strom;
+      L.rot.visible = L.gruen.visible = L.heck.visible = strom;
+      L.dreh.visible = warn && (uhr % 1.0) < 0.35;
+      const blitz = uhr % 1.3; L.blitzL.visible = L.blitzR.visible = warn && (blitz < 0.06 || (blitz > 0.16 && blitz < 0.22));
+      L.lande.visible = sys ? !!(sys.haupt && sys.lande) : strom && f.klappen > 0.2;
     }
   };
+}
+
+// ---------------------------------------------------------------- Abgestellte Flugzeuge (eine feste Form, ein Zeichenaufruf)
+// Gibt { form, stoff } für eine Lerche in der gewünschten Lackierung. Die Form steht mit den Rädern auf y = 0 und schaut nach +z.
+const FORM_CACHE = {};
+export function lercheGeparkt(lack = 'schule') {
+  if (!FORM_CACHE.lerche) {
+    const T = lercheTeile(), alles = new Teil().dazu(T.fest);
+    for (const b of T.bewegt) alles.dazu(b.teil);
+    for (const r of T.raeder) alles.dazu(r.teil);
+    alles.dazu(T.prop, M4().makeTranslation(0, -0.18, 2.17).multiply(M4().makeRotationZ(0.6)));
+    FORM_CACHE.lerche = new Teil().dazu(alles, schieb(0, 1.1, 0)).form();
+  }
+  return { form: FORM_CACHE.lerche, stoff: lackVon(lack) };
 }
