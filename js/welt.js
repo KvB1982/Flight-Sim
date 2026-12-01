@@ -5,6 +5,7 @@ import { PLAETZE } from './region.js';
 import { Gelaende, baueSeen, baueBaender, wasserZeit } from './gelaende3d.js';
 import { baueWahrzeichen } from './stadt.js';
 import { Landschaft } from './landschaft.js';
+import { baueFlugplatz, modelleNachbauen } from './flugplatzbau.js';
 
 const THREE = window.THREE;
 const WOLKEN = 75, WOLKEN_FELD = 70000;      // so viele Haufenwolken auf einem Feld von 70 × 70 km
@@ -16,12 +17,17 @@ function sprenkel(g, w, h, farben, n, r) { const z = zufall(7); for (let i = 0; 
 
 // Die Bahn als ein langes Bild: Asphalt, Mittellinie, Schwellen-Streifen, die beiden Bahn-Zahlen, Zielpunkt-Balken.
 // Bei einem Grasplatz: gemähter Streifen mit weißen Marken am Rand.
+const FEIN_WEIT = 9000;      // so nah muss die Kamera sein, damit ein Flugplatz mit allen Häusern gezeigt wird
+// Windsack: rot-weiße Ringe wie echt
+function sackBild() {
+  return bild(64, 64, g => { for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#f0571c'; g.fillRect(0, i * 64 / 5, 64, 64 / 5 + 1); } });
+}
 function bahnBild(B) {
   const P = 8, W = Math.round(B.breit * P), H = B.lang >= 1000 ? 4096 : 2048, m = H / B.lang;      // quer 8 Punkte pro Meter, längs 3 bis 4
   return bild(W, H, (g) => {
     if (B.belag === 'gras') {
-      g.fillStyle = '#7fae52'; g.fillRect(0, 0, W, H);
-      sprenkel(g, W, H, ['#73a049', '#8ab95c', '#79a84e'], 7000, 5);
+      g.fillStyle = '#365a22'; g.fillRect(0, 0, W, H);
+      sprenkel(g, W, H, ['#30521e', '#3f6628', '#385c23'], 7000, 5);
       for (let z = 0; z < B.lang; z += 16) { g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(0, z * m, W, 8 * m); }      // Mäh-Streifen
       g.fillStyle = '#f4f4ee';
       for (let z = 0; z <= B.lang; z += 50) { g.fillRect(0, H - z * m - 3 * m, 10, 3 * m); g.fillRect(W - 10, H - z * m - 3 * m, 10, 3 * m); }
@@ -138,7 +144,7 @@ export class Welt {
     this.wolken.instanceMatrix.needsUpdate = true; this.wolkenDaten.needsUpdate = true;
   }
   baueLicht() {
-    this.szene.add(new THREE.HemisphereLight(0xdfeeff, 0x5a6b45, 0.95));
+    this.szene.add(new THREE.HemisphereLight(0xdfeeff, 0x6d6c5e, 0.95));
     const s = new THREE.DirectionalLight(0xfff3dc, 1.0); s.position.set(-0.5, 0.8, -0.4); this.szene.add(s);
   }
   baueGelaende() {
@@ -162,7 +168,7 @@ export class Welt {
   }
   // Alle sechs Flugplätze. Jeder wird in seinem eigenen Maß gebaut (Bahnanfang = 0, die Bahn läuft nach +z) und dann an seinen Ort gedreht.
   bauePlatz() {
-    this.saecke = [];
+    this.saecke = []; this.plaetzeFein = [];
     for (const B of PLAETZE) this.baueEinenPlatz(B);
   }
   baueEinenPlatz(B) {
@@ -172,22 +178,20 @@ export class Welt {
       m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); S.add(m); return m; };
     // Bild oben = fernes Ende. Eine liegende Fläche zeigt ihr „oben“ nach −z, deshalb um die Hochachse drehen.
     const bahn = flach(Br, L, 0, L / 2, 0xffffff, 0.05, bahnBild(B)); bahn.rotation.z = Math.PI;
-    const grau = asphalt ? 0x4a4c50 : 0x6f9c49;                               // Rollwege: Asphalt oder kurz gemähtes Gras
+    const grau = asphalt ? 0x4a4c50 : 0x2f521d;                               // Rollwege: Asphalt oder kurz gemähtes Gras
     flach(12, L - 60, -45, L / 2, grau, 0.035);                              // Rollweg neben der Bahn
     for (const z of [30, L / 2, L - 30]) flach(40, 12, -28, z, grau, 0.035);  // Abzweige zur Bahn
-    flach(70, 110, V.x - 10, V.z, asphalt ? 0x505357 : 0x67934a, 0.04);       // Vorfeld
+    flach(70, 110, V.x - 10, V.z, asphalt ? 0x505357 : 0x2b4a1b, 0.04);       // Vorfeld
     flach(32, 12, -58, V.z, grau, 0.035);
     if (asphalt) { flach(40, 0.3, -65, V.z, 0xe8c63a, 0.06); flach(0.3, L - 60, -45, L / 2, 0xe8c63a, 0.06); for (const z of [30, L / 2, L - 30]) flach(34, 0.3, -28, z, 0xe8c63a, 0.06); }   // gelbe Rolllinie
-    // Häuser: Halle, Vereinsheim, Turm (an Grasplätzen kein Turm)
-    const kiste = (w, h, l, x, z, farbe) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), new THREE.MeshLambertMaterial({ color: farbe })); m.position.set(x, h / 2, z); S.add(m); return m; };
-    kiste(34, 9, 26, V.x - 60, V.z + 30, 0xb9bec4); kiste(34, 1.2, 26.6, V.x - 60, V.z + 30, 0x7a2f2a).position.y = 9.6;
-    kiste(18, 5, 12, V.x - 55, V.z - 25, 0xd9cfb8); kiste(19, 0.8, 13, V.x - 55, V.z - 25, 0x8b3a30).position.y = 5.4;
-    if (asphalt) { kiste(5, 14, 5, V.x - 30, V.z - 48, 0xcfd3d6); kiste(8, 3.2, 8, V.x - 30, V.z - 48, 0x3d5d78).position.y = 15.6; }
+    // Häuser, Turm, abgestellte Flugzeuge, Autos, Bäume: je Platz anders, nach dem echten Vorbild (js/flugplaetze.js, js/flugplatzbau.js).
+    // Gezeigt wird das nur in der Nähe (schritt), von weit weg sieht man nur Bahn und Vorfeld.
+    const { fein, modelle } = baueFlugplatz(B); S.add(fein); this.plaetzeFein.push({ B, fein, modelle, fertig: false });
     // Windsack: ein Mast und ein Kegel, der sich in den Wind dreht (steht in der Welt, nicht im gedrehten Platz)
     const sx = B.x + 30 * Math.cos(B.kurs) - 200 * Math.sin(B.kurs), sz = B.z + 30 * Math.sin(B.kurs) + 200 * Math.cos(B.kurs);
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 6), new THREE.MeshLambertMaterial({ color: 0xdddddd })); mast.position.set(sx, B.hoehe + 3, sz); this.szene.add(mast);
     const sack = new THREE.Group(); sack.position.set(sx, B.hoehe + 6, sz); this.szene.add(sack);
-    const tuete = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.2, 10, 1, true), new THREE.MeshLambertMaterial({ color: 0xff6a1f, side: THREE.DoubleSide }));
+    const tuete = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.2, 10, 1, true), new THREE.MeshLambertMaterial({ map: sackBild(), side: THREE.DoubleSide }));
     tuete.rotation.x = -Math.PI / 2; tuete.position.z = 1.6; sack.add(tuete); this.saecke.push(sack);
     // PAPI: je vier Lampen links neben der Bahn (vom Anflug aus gesehen), an beiden Enden – nur am Heimatplatz
     if (B.id === 'lerchenfeld') this.papi = [36, 18].map(richtung => {
@@ -254,6 +258,12 @@ export class Welt {
       // (mit Absicht größer als echt, damit man den Gleitweg schon weit vor der Bahn sieht).
       const l0 = p.lampen[0], gross = Math.max(1, Math.hypot(f.p[0] - l0.position.x, f.p[2] - l0.position.z) / 350), seite = Math.sign(l0.position.x);
       p.lampen.forEach((l, i) => { l.material.color.set(w > PAPI_WINKEL[i] ? 0xffffff : 0xff2a1a); l.scale.setScalar(gross); l.position.x = seite * (PLATZ.breit / 2 + 8 + i * 4 * gross); l.position.y = gross; });
+    }
+    // Flugplätze nur in der Nähe mit allen Häusern zeigen; Modelle aus dem Reitturnier kommen dazu, sobald sie geladen sind
+    const kx = this.kamera.position.x, kz = this.kamera.position.z;
+    for (const P of this.plaetzeFein) {
+      P.fein.visible = Math.hypot(kx - P.B.mx, kz - P.B.mz) < FEIN_WEIT;
+      if (!P.fertig && P.fein.visible) P.fertig = modelleNachbauen(P.fein, P.modelle);
     }
     for (const sack of this.saecke) { const w = luft.wind([sack.position.x, 6, sack.position.z], f.t), stark = Math.hypot(w[0], w[2]); sack.rotation.y = Math.atan2(w[0], w[2]); sack.rotation.x = Math.max(0, 1.1 - stark * 0.16); }     // wenig Wind: Der Sack hängt
     const h = Math.max(0, f.hoeheGrund), g = 12 + h * 0.12;
