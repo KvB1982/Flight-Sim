@@ -1,7 +1,0 @@
-roh/nach_00 https://s.3daistudio.com/media/audios/b7791650-c0b7-4ba8-958f-1152868db172-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
-roh/nach_01 https://s.3daistudio.com/media/audios/0bf1199c-04c0-4a03-9517-9cdddf91c008-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
-roh/nach_02 https://s.3daistudio.com/media/audios/79b8f62d-5a7a-4456-bd30-44e07ae8f141-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
-roh/nach_03 https://s.3daistudio.com/media/audios/810157d7-92f5-47fd-bbbc-4f07e879816a-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
-roh/nach_04 https://s.3daistudio.com/media/audios/b72bdf14-50d2-40b2-8d3c-d90db17f0253-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
-roh/nach_05 https://s.3daistudio.com/media/audios/be43951b-01b6-4778-aca7-a74c7326ea7f-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
-roh/nach_06 https://s.3daistudio.com/media/audios/1abf1d39-6b81-4e46-9a09-c484aed03aef-0_speech_speaking_briskly_and_routinely_like_an_e.mp3
