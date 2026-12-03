@@ -9,56 +9,58 @@ import { FT, GRAD } from './flugzeuge.js';
 import { NM, NN } from './region.js';
 import { grad3 } from './navigation.js';
 
-export const RUF = 'D-ELRC', RUF_LAUT = 'Delta, Ecko, Lima, Romeo, Tscharli';   // so geschrieben, damit die Stimme es deutsch ausspricht und nicht englisch
-// So spricht die Stimme einen Spruch: Kennzeichen buchstabiert, Bahn-Zahlen einzeln („zwo fünf“)
+export const RUF = 'D-ELRC', RUF_LAUT = 'Delta Ecko Lima Romeo Tscharli';   // deutsch geschrieben (sonst spricht die Stimme es englisch) und ohne Kommas: am Funk sagt man es flüssig in einem Zug
+// So spricht die Stimme einen Spruch: Kennzeichen am Stück, Bahn-Zahlen einzeln („zwo fünf“), Höhe als Wort
 const ZIFFER = ['null', 'eins', 'zwo', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'];
-export const laut = text => text.replaceAll(RUF, RUF_LAUT).replace(/Piste (\d)(\d)/g, (m, a, b) => `Piste ${ZIFFER[a]} ${ZIFFER[b]}`).replace(/QNH (\d)(\d)(\d)(\d)/g, (m, a, b, c, d) => `Q N H ${ZIFFER[a]} ${ZIFFER[b]} ${ZIFFER[c]} ${ZIFFER[d]}`);
-// Aus diesen Stücken setzt der Flugleiter seine Sprüche zusammen. Für jedes Stück gibt es eine Aufnahme
-// (sprache/info/<name>.mp3, siehe tools/sprache.mjs): text = so steht es im Funkspruch, laut = so wird es gesprochen.
-// plaetze = die Flugplätze aus region.js, winde = alle Wind-Texte, die vorkommen können (aus windText).
 const ZAHL = ['null', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf', 'dreizehn', 'vierzehn', 'fünfzehn', 'sechzehn', 'siebzehn', 'achtzehn', 'neunzehn', 'zwanzig'];
-export function funkStuecke(plaetze, winde) {
-  const z = t => t.replace(/\d/g, d => ZIFFER[d] + ' ').trim(), kurz = n => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_');
-  const s = [{ name: 'ruf', text: RUF, laut: RUF_LAUT + ',' }, { name: 'qnh', text: 'QNH 1013', laut: 'Q N H eins null eins drei,' },
-    { name: 'kein_verkehr', text: 'Kein Verkehr gemeldet', laut: 'Kein Verkehr gemeldet.' }, { name: 'in_betrieb', text: 'in Betrieb', laut: 'in Betrieb,' },
-    { name: 'platzrunde', text: 'Platzrunde links herum', laut: 'Platzrunde links herum.' }, { name: 'piste_frei', text: 'Piste frei', laut: 'Piste frei,' },
-    { name: 'wiederhoeren', text: 'auf Wiederhören und guten Flug', laut: 'auf Wiederhören und guten Flug!' },
-    { name: 'wiederholen', text: 'bitte wiederholen Sie', laut: 'bitte wiederholen Sie.' }, { name: 'negativ', text: 'negativ, ich wiederhole', laut: 'negativ, ich wiederhole.' }];
-  const bahnen = new Set();
-  for (const P of plaetze) {
-    s.push({ name: 'info_' + P.id, text: `${P.name} Info`, laut: `${P.name} Info,` }, { name: 'willkommen_' + P.id, text: `willkommen in ${P.name}`, laut: `willkommen in ${P.name}!` });
-    P.bahnen.forEach(b => bahnen.add(b));
-  }
-  for (const b of [...bahnen].sort()) s.push({ name: 'piste_' + b, text: `Piste ${b}`, laut: `Piste ${z(b)},` });
-  for (const w of new Set(winde)) s.push({ name: kurz(w), text: w, laut: w.replace(/(\d+) Grad/, (m, g) => z(g) + ' Grad').replace(/(\d+) Knoten/, (m, k) => (ZAHL[k] || k) + ' Knoten') + ',' });
-  return s;
-}
+const ziffern = t => t.replace(/\d/g, d => ZIFFER[d] + ' ').trim();
+const fussWort = f => (f >= 1000 ? ZAHL[Math.floor(f / 1000)] + 'tausend' : '') + (f % 1000 ? ZAHL[f % 1000 / 100] + 'hundert' : '');
+export const laut = text => text.replaceAll(RUF, RUF_LAUT).replace(/Lerche 172/g, 'Lerche eins sieben zwo').replace(/Piste (\d\d)/g, (m, b) => `Piste ${ziffern(b)}`)
+  .replace(/QNH (\d{4})/g, (m, q) => `Q N H ${ziffern(q)}`).replace(/(\d+) Grad/g, (m, g) => ziffern(g) + ' Grad').replace(/(\d+) Knoten/g, (m, k) => (ZAHL[k] || k) + ' Knoten')
+  .replace(/(\d+) Fuß/g, (m, f) => fussWort(+f) + ' Fuß').replace(/\b1 Meilen/g, 'eine Meile').replace(/(\d) Meilen/g, (m, n) => ZIFFER[n] + ' Meilen');
+const kurz = n => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const HIMMEL = ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich'];
-// Auch der Pilot (du) hat eine Stimme: Seine Funksprüche werden genauso aus Stücken zusammengesetzt (sprache/pilot/<name>.mp3).
-// plaetze = die Flugplätze, namen = alle Namen, die als Wegpunkt vorkommen können (aus PUNKTE in navigation.js).
-export function pilotStuecke(plaetze, namen) {
-  const z = t => t.replace(/\d/g, d => ZIFFER[d] + ' ').trim(), kurz = n => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '_');
-  const s = [{ name: 'ruf', text: RUF, laut: RUF_LAUT + ',' }, { name: 'lerche', text: 'Lerche 172', laut: 'Lerche eins sieben zwo,' }, { name: 'an_der', text: 'an der', laut: 'an der' },
-    { name: 'abflugbereit', text: 'abflugbereit', laut: 'abflugbereit.' }, { name: 'ich_fliege_los', text: 'ich fliege jetzt los', laut: 'ich fliege jetzt los.' },
-    { name: 'erbitte_landung', text: 'erbitte Landung', laut: 'erbitte Landung.' }, { name: 'qnh', text: 'QNH 1013', laut: 'Q N H eins null eins drei,' }, { name: 'ich_starte', text: 'ich starte', laut: 'ich starte,' },
-    { name: 'verstanden', text: 'Verstanden, danke', laut: 'Verstanden, danke.' }, { name: 'verlaesst', text: 'verlässt die Platzrunde Richtung', laut: 'verlässt die Platzrunde Richtung' },
-    { name: 'wiederhoeren', text: 'auf Wiederhören', laut: 'auf Wiederhören!' }, { name: 'erbitte_rollen', text: 'erbitte Rollen zum Vorfeld', laut: 'erbitte Rollen zum Vorfeld.' },
-    { name: 'endanflug', text: 'Endanflug', laut: 'Endanflug' }, { name: 'gegenanflug', text: 'Gegenanflug', laut: 'Gegenanflug' }, { name: 'zur_landung', text: 'zur Landung', laut: 'zur Landung.' },
-    { name: 'alles_klar', text: 'Alles klar, ich komme', laut: 'Alles klar, ich komme,' }, { name: 'gelandet', text: 'gelandet, rolle zum Vorfeld. Danke', laut: 'gelandet, rolle zum Vorfeld. Danke!' },
-    { name: 'startinfo', text: 'erbitte Startinformation', laut: 'erbitte Startinformation.' }, { name: 'sichtflug', text: 'Sichtflug nach', laut: 'Sichtflug nach' }, { name: 'rundflug', text: 'Rundflug über', laut: 'Rundflug über' },
-    { name: 'des_platzes', text: 'des Platzes', laut: 'des Platzes,' }, { name: 'fuss', text: 'Fuß', laut: 'Fuß,' }];
-  const bahnen = new Set();
-  for (const P of plaetze) { s.push({ name: 'info_' + P.id, text: `${P.name} Info`, laut: `${P.name} Info,` }, { name: 'hallo_' + P.id, text: `Hallo ${P.name}`, laut: `Hallo ${P.name},` }); P.bahnen.forEach(b => bahnen.add(b)); }
-  for (const b of [...bahnen].sort()) s.push({ name: 'piste_' + b, text: `Piste ${b}`, laut: `Piste ${z(b)},` });
-  for (let n = 1; n <= 9; n++) s.push({ name: 'meilen_' + n, text: `${n} Meilen`, laut: n === 1 ? 'eine Meile' : `${ZIFFER[n]} Meilen` });
-  for (const h of HIMMEL) s.push({ name: kurz(h), text: h, laut: h });
-  for (let n = 1; n <= 13; n++) s.push({ name: 'tausend_' + n, text: `${n} tausend`, laut: `${ZAHL[n]}tausend` });
-  for (let n = 1; n <= 9; n++) s.push({ name: 'hundert_' + n, text: `${n} hundert`, laut: `${ZAHL[n]}hundert` });
-  for (const n of new Set(namen)) s.push({ name: 'ort_' + kurz(n), text: n, laut: n + ',' });
+
+// Die Aufnahmen für den Funk. Früher waren es kleine Wortstücke („Piste zwo fünf“), aneinandergeklebt – das klang wie ein Roboter
+// (Kristian am 02.12.2026: „abgehackt … wie Robotersprache“). Jetzt ist jede Aufnahme ein ganzer Satz oder ein großer Teil davon,
+// der an einem Komma endet, wo man am Funk ohnehin kurz absetzt. So hat jeder Satz seine natürliche Melodie.
+// Jede Aufnahme: name = Datei sprache/<wer>/<name>.mp3, text = so steht es im Spiel, laut = so wird es gesprochen.
+const satz = (name, text) => ({ name, text, laut: laut(text) });
+
+// Der Flugleiter sagt nur wenige verschiedene Sätze: Jeder ist eine ganze Aufnahme.
+// plaetze = die Flugplätze aus region.js, wetter = alle Wetter (aus atmosphaere.js) mit { aus, kn }, bahnBei(P, w) = welche Bahn bei diesem Wetter in Betrieb ist
+export function funkSaetze(plaetze, wetter, bahnBei) {
+  const s = [satz('wiederholen', `${RUF}, bitte wiederholen Sie.`), satz('negativ', `${RUF}, negativ, ich wiederhole.`)], schon = new Set();
+  const dazu = (name, text) => { if (!schon.has(text)) { schon.add(text); s.push(satz(name, text)); } };
+  for (const [wk, w] of Object.entries(wetter)) {
+    const wind = windText(w.aus, w.kn);
+    for (const P of plaetze) {
+      const b = P.bahnen[bahnBei(P, w)], l = { start: P, ziel: P, bahnStart: b, bahnZiel: b, wind };
+      for (const S of SPRUECHE) dazu({ abflug: 'abflug', gelandet: 'gelandet_' + P.id, endanflug: 'endanflug_' + wk }[S.id] || `${S.id}_${P.id}_${wk}`, S.info(l));
+    }
+  }
   return s;
 }
-// Macht aus einem Funkspruch des Piloten den Text, der sich aus Stücken zusammensetzen lässt: „4500 Fuß“ → „4 tausend 5 hundert Fuß“
-export const pilotText = text => text.replace(/(\d+) Fuß/, (m, f) => [f >= 1000 ? Math.floor(f / 1000) + ' tausend' : '', f % 1000 >= 100 ? Math.floor(f % 1000 / 100) + ' hundert' : '', 'Fuß'].filter(Boolean).join(' '));
+// Was du selbst funkst, hat viel mehr Möglichkeiten (jedes Ziel, jede Entfernung, jede Höhe). Deshalb besteht ein Spruch aus
+// höchstens drei großen Teilen; das Kennzeichen steht nie allein, sondern immer mitten in einem Teil.
+// plaetze = die Flugplätze, namen = alle Namen, die als Wegpunkt vorkommen können (aus PUNKTE in navigation.js)
+export function pilotSaetze(plaetze, namen) {
+  const s = [satz('verstanden', 'Verstanden, danke.'), satz('rollen', `${RUF}, erbitte Rollen zum Vorfeld.`), satz('ich_komme', `Alles klar, ich komme, ${RUF}.`),
+    satz('gelandet', `${RUF}, gelandet, rolle zum Vorfeld. Danke!`), satz('startinfo', `${RUF}, erbitte Startinformation.`)];
+  const bahnen = [...new Set(plaetze.flatMap(P => P.bahnen))].sort();
+  for (const P of plaetze) {
+    const p = P.id, n = P.name;
+    for (const b of P.bahnen) s.push(satz(`start_${p}_${b}`, `${n} Info, ${RUF}, Lerche 172 an der Piste ${b},`), satz(`endanflug_${p}_${b}`, `${n} Info, ${RUF}, Endanflug Piste ${b}.`));
+    s.push(satz('sicht_' + p, `Sichtflug nach ${n}, abflugbereit.`), satz('hallo_' + p, `Hallo ${n}, ich fliege jetzt los.`), satz('landung_' + p, `${n} Info, ${RUF}, erbitte Landung.`),
+      satz('anruf_' + p, `${n} Info, ${RUF}, Lerche 172,`), satz('abflugbereit_' + p, `${n} Info, ${RUF}, abflugbereit.`));
+  }
+  for (const b of bahnen) s.push(satz('starte_' + b, `Piste ${b}, QNH 1013, ich starte, ${RUF}.`), satz('zurueck_' + b, `Piste ${b}, QNH 1013, ${RUF}.`),
+    satz('ende_' + b, `${RUF}, Endanflug Piste ${b}.`), satz('gegen_' + b, `${RUF}, Gegenanflug Piste ${b}.`), satz('bereit_' + b, `${RUF}, abflugbereit Piste ${b}.`));
+  for (let m = 1; m <= 9; m++) for (const h of HIMMEL) s.push(satz(`meilen_${m}_${kurz(h)}`, `${m} Meilen ${h} des Platzes,`));
+  for (let f = FUSS_VON; f <= FUSS_BIS; f += FUSS_SCHRITT) s.push(satz('fuss_' + f, `${f} Fuß, zur Landung.`));
+  for (const o of new Set(namen)) s.push(satz('rund_' + kurz(o), `Rundflug über ${o}, abflugbereit.`), satz('richtung_' + kurz(o), `${RUF} verlässt die Platzrunde Richtung ${o}, auf Wiederhören.`));
+  return s;
+}
 // In welcher Himmelsrichtung vom Platz ist das Flugzeug? (+x ist Westen)
 export const richtungVon = (P, x, z) => HIMMEL[Math.round(((Math.atan2(-(x - P.mx), z - P.mz) / GRAD) % 360 + 360) % 360 / 45) % 8];
 
@@ -77,7 +79,7 @@ export const SPRUECHE = [
     info: l => `${RUF}, auf Wiederhören und guten Flug.`,
     falsch: ['Du bist gerade abgeflogen: Jetzt sagt man nur, wohin man den Platz verlässt.'] },
   { id: 'anflug', name: 'Vor dem Zielplatz', wann: (f, l) => l.letztes && l.zumZiel < 16000 && !f.amBoden, vorbei: (f, l) => l.zumZiel < 3500 || f.amBoden && l.amZiel,
-    frage: l => [`${l.ziel.name} Info, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.start.name} Info, ${RUF}, ${l.meilen} Meilen ${l.richtung}, zur Landung.`, `${l.ziel.name} Info, ${RUF}, abflugbereit.`],
+    frage: l => [`${l.ziel.name} Info, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.start.name} Info, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.ziel.name} Info, ${RUF}, abflugbereit.`],
     info: l => `${RUF}, ${l.ziel.name} Info, Piste ${l.bahnZiel} in Betrieb, ${l.wind}, QNH 1013, Platzrunde links herum.`,
     zurueck: l => [`Piste ${l.bahnZiel}, QNH 1013, ${RUF}.`, `Piste ${l.andereZiel}, QNH 1013, ${RUF}.`, `Alles klar, ich komme, ${RUF}.`],
     falsch: ['Am Zielplatz ruft man dessen Flugleiter, sagt wo und wie hoch man ist und dass man landen will.', 'Die Bahn in Betrieb liest man genau zurück. Sie richtet sich nach dem Wind: Gelandet wird gegen den Wind.'] },
@@ -130,5 +132,8 @@ export class Funk {
 }
 // Für die Lage: Entfernung in Meilen und Höhe in Fuß schön gerundet
 export const meilen = m => Math.max(1, Math.round(m / NM));
+// Am Funk sagt man die Höhe auf 500 Fuß gerundet („dreitausendfünfhundert Fuß“)
+export const FUSS_VON = 500, FUSS_BIS = 14500, FUSS_SCHRITT = 500;
 export const fussMeer = y => Math.round((y + NN) / FT / 100) * 100;
+export const funkFuss = y => Math.min(FUSS_BIS, Math.max(FUSS_VON, Math.round((y + NN) / FT / FUSS_SCHRITT) * FUSS_SCHRITT));
 export const windText = (aus, kn) => kn < 1 ? 'Wind still' : `Wind ${grad3(Math.round(aus / 10) * 10 * GRAD)} Grad, ${Math.round(kn)} Knoten`;

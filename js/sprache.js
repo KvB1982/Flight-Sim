@@ -12,8 +12,10 @@ import { SPRACHE } from '../sprache/liste.js';
 
 // Zerlegt einen Text in Aufnahmen der Stimme `wer`: ['info/ruf', 'info/piste_36', …]. Passt nicht alles genau: null.
 // Es wird immer das längste Stück genommen, das an der Stelle passt; Leerzeichen, Punkte und Kommas dazwischen sind egal.
+const SORTIERT = new WeakMap();   // je Liste und Stimme die Namen, längster Text zuerst (nur einmal sortieren)
 export function teileVon(wer, text, liste = SPRACHE) {
-  const stuecke = Object.keys(liste).filter(n => n.startsWith(wer + '/')).sort((a, b) => liste[b].length - liste[a].length);
+  if (!SORTIERT.has(liste)) SORTIERT.set(liste, {});
+  const merk = SORTIERT.get(liste), stuecke = merk[wer] ||= Object.keys(liste).filter(n => n.startsWith(wer + '/')).sort((a, b) => liste[b].length - liste[a].length);
   const namen = [], luecke = /^[\s,.!?]*/;
   let rest = String(text).replace(luecke, '');
   while (rest) {

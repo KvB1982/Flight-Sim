@@ -6,7 +6,7 @@ import { teileVon, dateiVon } from './sprache.js';
 
 // Zahlen zum Einstellen
 const STIMME_LAUT = { jule: 1.0, info: 1.5, pilot: 1.4, ansage: 0.9 };   // Lautstärke je Stimme (der Funk verliert im Filter Kraft, deshalb mehr)
-const LUECKE = 0.02;              // Pause in Sekunden zwischen zwei Stücken eines Funkspruchs (am Funk spricht man in einem Zug; vorher 0,07)
+const LUECKE = 0.12;              // Pause in Sekunden zwischen zwei Teilen eines Funkspruchs: so lang wie ein kurzes Absetzen am Komma (jeder Teil endet an einem Komma)
 const STILL_TEIL = 0.02;           // leiser als das gilt am Anfang und Ende einer Funk-Aufnahme als Stille (wird nicht abgespielt)
 const FUNK_TIEF = 550, FUNK_HOCH = 2400;   // Funkgerät: alles unter und über diesen Tonhöhen (Hertz) wird abgeschnitten
 const FUNK_KRATZEN = 3.6;         // wie stark die Stimme im Funk verzerrt (1 = gar nicht)
