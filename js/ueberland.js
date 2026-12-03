@@ -3,7 +3,7 @@
 import { KN, FT, GRAD } from './flugzeuge.js';
 import { platzVon, platzWelt, bahnBeiWind, bahnKurs, bahnLage, bodenHoehe, NN, NM } from './region.js';
 import { Navi, rechne, wickel, kursVon, grad3, REISE, NAVI_GRENZE } from './navigation.js';
-import { Funk, richtungVon, meilen, fussMeer, windText } from './funk.js';
+import { Funk, richtungVon, meilen, fussMeer, funkFuss, windText } from './funk.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const LITER = 0.72;                       // ein Liter Flugbenzin wiegt etwa 0,72 kg
@@ -50,7 +50,7 @@ export class Reise {
     return { start: S, ziel: Z, bahnStart: S.bahnen[this.endeStart], bahnStartFalsch: S.bahnen[1 - this.endeStart], bahnZiel: Z.bahnen[this.endeZiel], andereZiel: Z.bahnen[1 - this.endeZiel], bahnJetzt,
       bereit: !f.sys || (f.motorAn && Math.abs(bahnLage(S, 0, f.p[0], f.p[2]).quer) < 60),      // beim ganzen Flug funkt man erst, wenn man vor der Bahn steht
       vorhaben: S === Z ? `Rundflug über ${this.plan.punkte[1].name}` : `Sichtflug nach ${Z.name}`, wind: windText(w.aus, w.kn), naechster: this.plan.punkte[1].name, warOben: this.warOben, vomStart: Math.hypot(f.p[0] - S.mx, f.p[2] - S.mz), zumZiel, letztes: this.navi.letztes,
-      amZiel: zumZiel < Z.lang / 2 + 400, aufLinie, meilen: meilen(zumZiel), richtung: richtungVon(Z, f.p[0], f.p[2]), fuss: fussMeer(f.p[1]), tempo: Math.hypot(f.v[0], f.v[2]) };
+      amZiel: zumZiel < Z.lang / 2 + 400, aufLinie, meilen: meilen(zumZiel), richtung: richtungVon(Z, f.p[0], f.p[2]), fuss: funkFuss(f.p[1]), tempo: Math.hypot(f.v[0], f.v[2]) };
   }
   // Geht der Zeitraffer gerade? Gibt den Grund zurück, warum nicht (oder null = geht)
   rafferNein(f) {
