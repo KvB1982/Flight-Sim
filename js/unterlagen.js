@@ -7,7 +7,7 @@ import { PLAETZE, platzVon, platzWelt, NM } from './region.js';
 import { grad3 } from './navigation.js';
 import { flugplan, planBei, platzBlatt, uhr, himmel, fussMeer, bahnOrt, STARTLAUF, RUNDE_HOCH, IST_ANFLUG } from './flugplan.js';
 import { FT, GRAD } from './flugzeuge.js';
-import { grundriss } from './flugplaetze.js';
+import { grundriss, flaechen } from './flugplaetze.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text, eltern) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (eltern) eltern.appendChild(e); return e; };
@@ -232,12 +232,13 @@ export class Unterlagen {
     }
     // Der Platz selbst: Rollwege, Vorfeld, Häuser, Bahn
     if (mpp < 30) {
-      flaeche(12, Lg - 60, -45, Lg / 2, grau); for (const z of [30, Lg / 2, Lg - 30]) flaeche(40, 12, -28, z, grau);
-      flaeche(70, 110, V.x - 10, V.z, asphalt ? '#7b7e83' : '#8fb86c', '#555'); flaeche(32, 12, -58, V.z, grau);
+      // Rollwege und Vorfelder genau so, wie das Spiel sie baut (flaechen in flugplaetze.js)
+      for (const o of flaechen(P)) if (o.art !== 'linie') flaeche(o.w, o.l, o.x, o.z, o.art === 'vorfeld' ? (asphalt ? '#7b7e83' : '#8fb86c') : grau, o.art === 'vorfeld' ? '#555' : undefined);
       // die Häuser genau so, wie das Spiel sie baut (flugplaetze.js): Böden grau, Häuser rotbraun, Turm blau
       for (const o of haeuser) if (o.art === 'boden' && o.w * o.l > 300 && o.w < 200) flaeche(o.w, o.l, o.x, o.z, '#9a9da1');
       for (const o of haeuser) if (o.haus) o.art === 'turm' ? flaeche(o.gross ? 9 : 6, o.gross ? 9 : 6, o.x, o.z, '#3d5d78', '#222') : flaeche(o.w || 14, o.l || 20, o.x, o.z, '#8c3a30', '#333');
     }
+    if (P.bahn2) flaeche(Math.max(P.bahn2.breit, 2.2 * mpp), P.bahn2.lang, P.bahn2.x, P.bahn2.z + P.bahn2.lang / 2, '#2f3237', '#fff');     // zweite Bahn (nur der andere Verkehr)
     flaeche(Math.max(P.breit, 2.2 * mpp), Lg, 0, Lg / 2, asphalt ? '#2f3237' : '#4f8a3a', '#fff');
     if (nah) {
       // Mittellinie, Schwellen, Aufsetzpunkte, Lichter, Windsack, Wartepunkt – alles, was man am Boden braucht

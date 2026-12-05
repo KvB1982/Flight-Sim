@@ -29,7 +29,8 @@ export const GRENZE = (() => { const a = ort(47.05, 13.25), b = ort(49.65, 9.00)
 // Lerchenfeld ist ausgedacht. Die anderen fünf Plätze gibt es wirklich; Lage, Bahnrichtung und Höhe sind ungefähr,
 // die Bahnen sind im Spiel teils länger als in echt, und die Gebäude sind erfunden.
 function platz(id, name, lat, lon, meer, grad, lang, breit, belag, text, mehr = {}) {
-  const k = grad * GRAD, [mx, mz] = ort(lat, lon), nr = Math.round(grad / 10), gegen = nr > 18 ? nr - 18 : nr + 18;
+  // seit = so viele Meter zur Seite geschoben (links der Bahn = +), damit kein Fluss und keine Autobahn quer über den Platz läuft
+  const k = grad * GRAD, [ox, oz] = ort(lat, lon), seit = mehr.seit || 0, mx = ox + seit * Math.cos(k), mz = oz + seit * Math.sin(k), nr = Math.round(grad / 10), gegen = nr > 18 ? nr - 18 : nr + 18;
   return { id, name, x: mx + Math.sin(k) * lang / 2, z: mz - Math.cos(k) * lang / 2, mx, mz, kurs: k, lang, breit, belag, hoehe: meer - NN, meer,
     bahnen: [String(nr).padStart(2, '0'), String(gegen).padStart(2, '0')], flach: 1800, rand: 3600, text, ...mehr };
 }
@@ -49,8 +50,8 @@ export const PLAETZE = [
   platz('nuernberg', 'Nürnberg', 49.4987, 11.0780, 319, 99, 2700, 45, 'asphalt', 'Verkehrsflughafen im Norden der Stadt, im Knoblauchsland.', { gross: true, flach: 2500, rand: 4800 }),
   platz('stuttgart', 'Stuttgart', 48.6900, 9.2220, 389, 73, 3345, 45, 'asphalt', 'Verkehrsflughafen auf der Hochebene südlich der Stadt.', { gross: true, flach: 2800, rand: 5200 }),
   platz('innsbruck', 'Innsbruck', 47.2600, 11.3440, 581, 80, 2000, 45, 'asphalt', 'Mitten im Inntal zwischen hohen Bergen: Anflug nur durch das Tal.', { gross: true, tal: true, flach: 3000, rand: 6500 }),
-  platz('salzburg', 'Salzburg', 47.7950, 13.0040, 430, 155, 2750, 45, 'asphalt', 'Am Rand der Alpen, im Süden steht der Untersberg.', { gross: true, tal: true, flach: 2500, rand: 4800 }),
-  platz('memmingen', 'Memmingen', 47.9890, 10.2400, 633, 60, 2980, 45, 'asphalt', 'Früher Militärflugplatz, heute Ferienflieger ins Allgäu.', { gross: true, flach: 2600, rand: 4800 }),
+  platz('salzburg', 'Salzburg', 47.7950, 13.0040, 430, 155, 2750, 45, 'asphalt', 'Am Rand der Alpen, im Süden steht der Untersberg.', { gross: true, tal: true, flach: 2500, rand: 4800, seit: 1900 }),
+  platz('memmingen', 'Memmingen', 47.9890, 10.2400, 633, 60, 2980, 45, 'asphalt', 'Früher Militärflugplatz, heute Ferienflieger ins Allgäu.', { gross: true, flach: 2600, rand: 4800, seit: 2000 }),
   platz('friedrichshafen', 'Friedrichshafen', 47.6710, 9.5110, 417, 60, 2356, 45, 'asphalt', 'Am Bodensee, wo einst die Luftschiffe gebaut wurden.', { gross: true, flach: 2300, rand: 4400 })
 ];
 // Vorfeld (Parkplatz) und Wartepunkt vor der Bahn liegen bei jedem Platz an derselben Stelle neben der Bahn
@@ -138,7 +139,7 @@ const ORTE_GROB = [[48.137, 11.575, 8500], [48.370, 10.900, 2200], [47.856, 12.1
 export const FLUESSE = [
   maeander(linie('Isar', 80, [47.44, 11.26], [47.52, 11.28], [47.565, 11.48], [47.60, 11.58], [47.68, 11.57], [47.76, 11.56], [47.83, 11.50], [47.91, 11.43], [47.97, 11.465], [48.03, 11.52], [48.06, 11.535], [48.08, 11.53], [48.105, 11.548], [48.13, 11.583], [48.15, 11.595], [48.18, 11.61], [48.21, 11.635], [48.25, 11.67], [48.40, 11.76], [48.48, 11.95], [48.54, 12.15], [48.62, 12.40], [48.68, 12.69], [48.80, 12.97]), 1500, 160),
   maeander(linie('Lech', 80, [47.50, 10.62], [47.57, 10.70], [47.66, 10.76], [47.81, 10.90], [47.93, 10.90], [48.05, 10.88], [48.20, 10.86], [48.37, 10.91], [48.50, 10.88], [48.62, 10.86], [48.735, 10.93]), 1700, 150),
-  maeander(linie('Inn', 110, [47.14, 10.57], [47.23, 10.74], [47.30, 11.07], [47.268, 11.24], [47.256, 11.29], [47.262, 11.39], [47.29, 11.52], [47.34, 11.70], [47.39, 11.79], [47.40, 11.95], [47.48, 12.06], [47.58, 12.17], [47.72, 12.13], [47.86, 12.13], [47.96, 12.17], [48.06, 12.23], [48.15, 12.33], [48.25, 12.52], [48.27, 12.66], [48.25, 12.80], [48.26, 13.03], [48.40, 13.25]), 2600, 320),
+  maeander(linie('Inn', 110, [47.14, 10.57], [47.23, 10.74], [47.30, 11.07], [47.274, 11.22], [47.274, 11.30], [47.275, 11.40], [47.29, 11.52], [47.34, 11.70], [47.39, 11.79], [47.40, 11.95], [47.48, 12.06], [47.58, 12.17], [47.72, 12.13], [47.86, 12.13], [47.96, 12.17], [48.06, 12.23], [48.15, 12.33], [48.25, 12.52], [48.27, 12.66], [48.25, 12.80], [48.26, 13.03], [48.40, 13.25]), 2600, 320),
   maeander(linie('Loisach', 50, [47.42, 10.93], [47.49, 11.10], [47.58, 11.16], [47.66, 11.24], [47.655, 11.33], [47.70, 11.39], [47.80, 11.42], [47.91, 11.43]), 900, 110),
   maeander(linie('Amper', 45, [48.08, 11.13], [48.13, 11.20], [48.18, 11.25], [48.26, 11.44], [48.33, 11.60], [48.42, 11.74], [48.48, 11.95]), 800, 120),
   maeander(linie('Ammer', 35, [47.60, 11.07], [47.70, 11.00], [47.80, 11.07], [47.87, 11.13], [47.935, 11.125]), 650, 90),
@@ -270,6 +271,8 @@ const grat = (x, z) => {
 };
 const ALLE_STUETZEN = [...ORTE, ...STUETZEN];
 const TAL = FLUESSE.filter(f => ['Isar', 'Inn', 'Loisach', 'Lech', 'Ammer', 'Salzach', 'Iller', 'Rhein'].includes(f.name));
+// Bei Innsbruck fließt der Inn am Nordrand des Tals, der Flughafen liegt südlich davon: Der Talboden reicht dort bis unter die Bahn
+TAL.push(linie('Talboden Innsbruck', 0, [47.262, 11.17], [47.260, 11.344], [47.266, 11.50]));
 // Höhe über dem Meer ohne Seen und ohne Flugplätze, dazu „berg“ (0 = Flachland oder Talboden, 1 = Berghang mitten in den Alpen). Nur für die Tabelle unten.
 // 1. Das „Stockwerk“: aus den Höhen der Orte ringsum, nahe Orte zählen viel mehr. Es ändert sich nur langsam von Ort zu Ort,
 // deshalb wird es nur alle 1000 m ausgerechnet und dazwischen gemittelt (das spart beim Aufbau der großen Gegend viel Zeit).
@@ -317,7 +320,7 @@ function tabelle() {
   const BLOCK = 16, halb = BLOCK * ZELLE / 2, weit = 4000 + halb * 1.5;
   for (let bj = 0; bj < nz; bj += BLOCK) for (let bi = 0; bi < nx; bi += BLOCK) {
     const mx = GRENZE.x0 + bi * ZELLE + halb, mz = GRENZE.z0 + bj * ZELLE + halb;
-    const nah = FLUESSE.filter(f => abstandLinie(f, mx, mz, weit) < weit), taeler = nah.filter(f => TAL.includes(f));
+    const nah = FLUESSE.filter(f => abstandLinie(f, mx, mz, weit) < weit), taeler = TAL.filter(f => abstandLinie(f, mx, mz, weit) < weit);
     const orte = ORTE.filter(o => Math.abs(mx - o.x) < o.r + halb && Math.abs(mz - o.z) < o.r + halb);
     for (let j = bj; j < Math.min(nz, bj + BLOCK); j++) for (let i = bi; i < Math.min(nx, bi + BLOCK); i++) {
       const x = GRENZE.x0 + i * ZELLE, z = GRENZE.z0 + j * ZELLE, k = j * nx + i, [h, b] = grundHoehe(x, z, false, taeler);

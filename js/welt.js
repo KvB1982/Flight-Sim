@@ -6,6 +6,7 @@ import { Gelaende, baueSeen, baueBaender, wasserZeit } from './gelaende3d.js';
 import { baueWahrzeichen } from './stadt.js';
 import { Landschaft } from './landschaft.js';
 import { baueFlugplatz, modelleNachbauen } from './flugplatzbau.js';
+import { flaechen } from './flugplaetze.js';
 
 const THREE = window.THREE;
 const WOLKEN = 75, WOLKEN_FELD = 70000;      // so viele Haufenwolken auf einem Feld von 70 × 70 km
@@ -17,7 +18,7 @@ function sprenkel(g, w, h, farben, n, r) { const z = zufall(7); for (let i = 0; 
 
 // Die Bahn als ein langes Bild: Asphalt, Mittellinie, Schwellen-Streifen, die beiden Bahn-Zahlen, Zielpunkt-Balken.
 // Bei einem Grasplatz: gemähter Streifen mit weißen Marken am Rand.
-const FEIN_WEIT = 9000;      // so nah muss die Kamera sein, damit ein Flugplatz mit allen Häusern gezeigt wird
+const FEIN_WEIT = 9000, FEIN_GROSS = 15000;      // so nah muss die Kamera sein, damit ein Flugplatz mit allen Häusern gezeigt wird
 // Windsack: rot-weiße Ringe wie echt
 function sackBild() {
   return bild(64, 64, g => { for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#f0571c'; g.fillRect(0, i * 64 / 5, 64, 64 / 5 + 1); } });
@@ -179,11 +180,15 @@ export class Welt {
     // Bild oben = fernes Ende. Eine liegende Fläche zeigt ihr „oben“ nach −z, deshalb um die Hochachse drehen.
     const bahn = flach(Br, L, 0, L / 2, 0xffffff, 0.05, bahnBild(B)); bahn.rotation.z = Math.PI;
     const grau = asphalt ? 0x4a4c50 : 0x2f521d;                               // Rollwege: Asphalt oder kurz gemähtes Gras
-    flach(12, L - 60, -45, L / 2, grau, 0.035);                              // Rollweg neben der Bahn
-    for (const z of [30, L / 2, L - 30]) flach(40, 12, -28, z, grau, 0.035);  // Abzweige zur Bahn
-    flach(70, 110, V.x - 10, V.z, asphalt ? 0x505357 : 0x2b4a1b, 0.04);       // Vorfeld
-    flach(32, 12, -58, V.z, grau, 0.035);
-    if (asphalt) { flach(40, 0.3, -65, V.z, 0xe8c63a, 0.06); flach(0.3, L - 60, -45, L / 2, 0xe8c63a, 0.06); for (const z of [30, L / 2, L - 30]) flach(34, 0.3, -28, z, 0xe8c63a, 0.06); }   // gelbe Rolllinie
+    // Rollwege, Vorfelder und gelbe Rolllinien: dieselben Rechtecke wie auf der Flugplatzkarte (flaechen in js/flugplaetze.js)
+    for (const f of flaechen(B)) {
+      if (f.art === 'linie') { if (asphalt) flach(f.w, f.l, f.x, f.z, 0xe8c63a, 0.06); }
+      else if (f.art === 'vorfeld') flach(f.w, f.l, f.x, f.z, asphalt ? 0x505357 : 0x2b4a1b, 0.04);
+      else flach(f.w, f.l, f.x, f.z, grau, 0.035);
+    }
+    // München hat eine zweite Bahn, gleich gerichtet, weit daneben
+    const bahnen = [{ x: 0, z: 0, lang: L, breit: Br }];
+    if (B.bahn2) { const Z = B.bahn2, b2 = flach(Z.breit, Z.lang, Z.x, Z.z + Z.lang / 2, 0xffffff, 0.05, bahnBild({ ...B, breit: Z.breit, lang: Z.lang })); b2.rotation.z = Math.PI; bahnen.push(Z); }
     // Häuser, Turm, abgestellte Flugzeuge, Autos, Bäume: je Platz anders, nach dem echten Vorbild (js/flugplaetze.js, js/flugplatzbau.js).
     // Gezeigt wird das nur in der Nähe (schritt), von weit weg sieht man nur Bahn und Vorfeld.
     const { fein, modelle } = baueFlugplatz(B); S.add(fein); this.plaetzeFein.push({ B, fein, modelle, fertig: false });
@@ -206,11 +211,13 @@ export class Welt {
     });
     if (!asphalt) return;
     // Bahnlichter am Rand, damit man die Bahn auch von weit sieht
-    const licht = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 6, 4), new THREE.MeshBasicMaterial({ color: 0xfff6c8, fog: false }), 2 * 21 + 24), M = new THREE.Matrix4();
+    const licht = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 6, 4), new THREE.MeshBasicMaterial({ color: 0xfff6c8, fog: false }), bahnen.length * (2 * 21 + 24)), M = new THREE.Matrix4();
     let n = 0;
-    for (let i = 0; i <= 20; i++) for (const s of [-1, 1]) { M.makeTranslation(s * (Br / 2 + 1.5), 0.4, i * L / 20); licht.setMatrixAt(n++, M); }
-    for (let i = 0; i < 12; i++) for (const zz of [-3, L + 3]) { M.makeTranslation(-Br / 2 + 1 + i * (Br - 2) / 11, 0.4, zz); licht.setMatrixAt(n++, M); }
-    S.add(licht);
+    for (const b of bahnen) {
+      for (let i = 0; i <= 20; i++) for (const s of [-1, 1]) { M.makeTranslation(b.x + s * (b.breit / 2 + 1.5), 0.4, b.z + i * b.lang / 20); licht.setMatrixAt(n++, M); }
+      for (let i = 0; i < 12; i++) for (const zz of [-3, b.lang + 3]) { M.makeTranslation(b.x - b.breit / 2 + 1 + i * (b.breit - 2) / 11, 0.4, b.z + zz); licht.setMatrixAt(n++, M); }
+    }
+    licht.frustumCulled = false; S.add(licht);
   }
   baueSchatten() {
     // dunkler Fleck unter dem Flugzeug: Daran sieht man beim Landen, wie hoch man noch ist
@@ -262,7 +269,7 @@ export class Welt {
     // Flugplätze nur in der Nähe mit allen Häusern zeigen; Modelle aus dem Reitturnier kommen dazu, sobald sie geladen sind
     const kx = this.kamera.position.x, kz = this.kamera.position.z;
     for (const P of this.plaetzeFein) {
-      P.fein.visible = Math.hypot(kx - P.B.mx, kz - P.B.mz) < FEIN_WEIT;
+      P.fein.visible = Math.hypot(kx - P.B.mx, kz - P.B.mz) < (P.B.gross ? FEIN_GROSS : FEIN_WEIT);
       if (!P.fertig && P.fein.visible) P.fertig = modelleNachbauen(P.fein, P.modelle);
     }
     for (const sack of this.saecke) { const w = luft.wind([sack.position.x, 6, sack.position.z], f.t), stark = Math.hypot(w[0], w[2]); sack.rotation.y = Math.atan2(w[0], w[2]); sack.rotation.x = Math.max(0, 1.1 - stark * 0.16); }     // wenig Wind: Der Sack hängt
