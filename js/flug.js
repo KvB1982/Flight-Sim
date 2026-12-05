@@ -38,6 +38,7 @@ export const BRUCH_TEXT = {
   Fahrwerk: 'Viel zu hart aufgesetzt, das Fahrwerk ist gebrochen.',
   Heck: 'Das Heck ist hart auf die Bahn geschlagen.',
   'Überlast': 'Zu hart am Knüppel gerissen: Die Flügel haben das nicht ausgehalten. Bei viel Fahrt nur sanft ziehen.',
+  'Zusammenstoß': 'Du bist mit einem anderen Flugzeug zusammengestoßen. Schau dich um, bevor du auf die Bahn rollst, und halte in der Luft Abstand.',
   Tempo: 'Viel zu schnell: Über der roten Marke am Fahrtmesser hält das Flugzeug nicht.'
 };
 

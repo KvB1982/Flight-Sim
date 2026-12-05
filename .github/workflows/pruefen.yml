@@ -32,3 +32,5 @@ jobs:
         run: node tools/sprache.mjs streng
       - name: Autopilot
         run: node tools/autopilot.mjs
+      - name: Luftverkehr
+        run: node tools/verkehr.mjs

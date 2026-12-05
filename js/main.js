@@ -23,6 +23,8 @@ import { KnueppelEmpfang, handyAdresse } from './verbindung.js';
 import { inApp, bibliothek, merkeRolle } from './native.js';
 import { Welt } from './welt.js';
 import { baueLerche } from './flugzeugbau.js';
+import { Verkehr } from './verkehr.js';
+import { VerkehrBild } from './verkehrbild.js';
 import { maleBrett, maleHud, maleWind } from './instrumente.js';
 import { baueTouch } from './touch.js';
 import { Klang } from './klang.js';
@@ -63,6 +65,9 @@ const hilfeJetzt = () => unterricht && unterricht.l.hilfeMin && STUFEN.indexOf(E
 const wegJetzt = () => geher || reise ? null : unterricht ? unterricht.l.weg : E.start === 'anflug' ? 'anflug' : 'runde';
 // Überlandflug (Stufe 4): die Reise mit Navi und Funk. Was man davon sieht, malt die ReiseAnsicht (js/reiseansicht.js).
 let reise = null;
+// Der andere Verkehr (nicht in der Flugschule). spieler() sagt ihm, wo du bist.
+let verkehr = null; const vbild = new VerkehrBild(welt.szene);
+const spieler = () => ({ x: f.p[0], y: f.p[1], z: f.p[2], vx: f.v[0], vz: f.v[2], v: Math.hypot(f.v[0], f.v[2]), kurs: f.kurs || 0, boden: f.amBoden });
 // Der Wind hängt von der Höhe über dem Boden ab (am Boden bremst die Erde ihn) – und der Boden liegt nicht überall gleich hoch
 const umwelt = { wind: (p, t) => luft.wind([p[0], p[1] - bodenHoehe(p[0], p[2]), p[2]], t), boden: bodenHoehe };
 
@@ -87,6 +92,9 @@ function los(lektion) {
   reise = plan ? new Reise(plan, WETTER[E.wetter], { navi: E.navi, ganz: park }) : null;
   f = neuesFlugzeug('lerche', ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : {}); luft = neueLuft(WETTER[l ? 'ruhig' : E.wetter]); flug = new Flug();
   setze(f, plan ? reise.startLage() : { ...s.lage, boden: 0 });
+  // Die anderen Flugzeuge: Die Welt läuft schon zehn Minuten, dann wird rund um dich Platz gemacht
+  vbild.neu(); verkehr = !l && E.verkehr !== false ? new Verkehr(WETTER[E.wetter], { saat: 1 + Math.floor(Math.random() * 1e6) }) : null;
+  if (verkehr) { verkehr.vorlauf(600); verkehr.raeume(spieler()); }
   // Beim Überlandflug zählt die Höhe über dem Meer: für den Höhenmesser und für die Luft (oben ist sie dünner)
   if (plan) { f.nn = NN; f.trimm = -0.35; }
   if (s.lage.tempo) { const w = luft.wind(f.p, 0); f.v[0] += w[0]; f.v[2] += w[2]; }      // in der Luft: Der Wind trägt das Flugzeug von Anfang an mit
@@ -141,7 +149,7 @@ function rekEnde(grund, mehr) {
 }
 function menue() {
   rekEnde('menü');
-  ap.neu(); pause = true; imMenue = true; reise = null; ansicht.neu(null, null); unterricht = null; ablauf = null; geher = null; brettAuf = false; ergebnisAuf = false;
+  ap.neu(); pause = true; imMenue = true; reise = null; verkehr = null; ansicht.neu(null, null); unterricht = null; ablauf = null; geher = null; brettAuf = false; ergebnisAuf = false;
   malePanels(); stimmeAus();
   $('ergebnis').classList.remove('an'); $('schule').classList.remove('an'); document.body.classList.remove('in-schule'); $('menue').classList.remove('zu');
   maleMenue();
@@ -452,6 +460,11 @@ function bild(sek, ohneBild) {
     }
     ap.fertig(e);                                           // der Gashebel steht jetzt dort, wo der Autopilot ihn hingeschoben hat
     for (const m of ap.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'warn' ? 7 : 5); rek.ereignis(f, 'autopilot', { text: m.text, was: m.art }); if (m.art === 'warn') klang.piep(); }
+    if (verkehr) {                                          // der andere Verkehr fliegt und rollt weiter; ein Zusammenstoß ist ein Bruch
+      verkehr.schritt(sek * mal, f.bruch ? null : spieler());
+      for (const m of verkehr.meldungen.splice(0)) { melde(m.text, m.art, 8); rek.ereignis(f, 'meldung', { text: m.text, was: m.art }); }
+      if (verkehr.stoss && !f.bruch) f.bruch = 'Zusammenstoß';
+    }
     flug.schritt(f, sek * mal);
     for (const m of flug.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'info' ? 5 : 9); rek.ereignis(f, 'meldung', { text: m.text, was: m.art }); }
     // Flugrekorder: eine Zeile mit allem, was gerade gesteuert wird und was das Flugzeug macht (zu Fuß beim Außencheck nicht)
@@ -462,10 +475,10 @@ function bild(sek, ohneBild) {
     if (flug.ruf) { klang.sprich(flug.ruf, 'ansage'); flug.ruf = null; }
     if (unterricht) schuleSchritt(sek);
     if (ablauf) ganzSchritt(sek);
-    if (reise) ansicht.schritt(f, sek * mal, flug, ablauf);
+    if (reise) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.schritt(f, sek * mal, flug, ablauf); }
   }
   const z = pause || geher ? f : zeigeVon(f, rest / TAKT);
-  lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
+  lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
     for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } kam.stelle(sek, z, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
   maleAp();
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht ? null : ap.aktiv);
@@ -517,6 +530,7 @@ function maleMenue() {
   $('bNeigen').classList.toggle('an', neigung.an);
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
+  $('bVerkehr').textContent = 'Andere Flugzeuge: ' + (E.verkehr !== false ? 'an' : 'aus'); $('bVerkehr').classList.toggle('an', E.verkehr !== false);
   $('handyStand').textContent = { aus: '', nah: '', wartet: 'wartet auf das Handy …', verbunden: 'verbunden ✔', fehler: 'keine Verbindung zum Vermittler (Internet?)' }[empfang.zustand];
   // Nur in der App: der Weg ohne Internet zum iPhone in der Nähe
   $('nah').classList.toggle('an', inApp);
@@ -556,6 +570,7 @@ $('plKarten').onclick = () => { const p = planer.plan().punkte.filter(x => x.art
 $('bAlles').onclick = () => { E.allesOffen = !E.allesOffen; merke(); maleMenue(); };
 $('eMenue').onclick = menue;
 $('bWeg').onclick = () => { E.weg = !E.weg; merke(); maleMenue(); };
+$('bVerkehr').onclick = () => { E.verkehr = E.verkehr === false; merke(); maleMenue(); };
 $('bTon').onclick = () => { E.ton = !E.ton; merke(); maleMenue(); };
 $('bNeigen').onclick = () => { if (neigung.an) { neigung.stopp(); maleMenue(); } else neigung.start().then(ok => { if (!ok) melde('Dieses Gerät hat keinen Neigungssensor oder er ist nicht erlaubt.', 'warn'); maleMenue(); }); };
 $('bHandy').onclick = () => {
@@ -600,7 +615,7 @@ const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('kart
 document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
-window.__flugsim = { tempo, kam, f, E, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get reise() { return reise;
+window.__flugsim = { tempo, kam, f, E, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
   }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 maleMenue();
