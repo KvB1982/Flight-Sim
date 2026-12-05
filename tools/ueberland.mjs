@@ -172,9 +172,9 @@ if (imKnoten) {
     console.log('Die Gegend');
     for (const P of PLAETZE) {
       let uneben = 0; for (let lz = -100; lz <= P.lang + 100; lz += 50) for (const lx of [-120, 0, 120]) { const [x, z] = platzWelt(P, lx, lz); uneben = Math.max(uneben, Math.abs(bodenHoehe(x, z) - P.hoehe)); }
-      // An- und Abflug: Unter einem Weg, der mit 3° von der Bahn wegsteigt, muss bis 8 km Luft sein (beide Richtungen)
+      // An- und Abflug: Unter einem Weg, der mit 3° von der Bahn wegsteigt, muss bis 8 km Luft sein (beide Richtungen; im Gebirgstal bis 4,5 km, weiter draußen biegt das Tal ab)
       let luftMin = Infinity;
-      for (const e of [0, 1]) for (let d = 300; d <= 8000; d += 100) { const [x, z] = platzWelt(P, 0, e ? P.lang + d : -d); luftMin = Math.min(luftMin, P.hoehe + d * Math.tan(3 * GRAD) - bodenHoehe(x, z)); }
+      for (const e of [0, 1]) for (let d = 300; d <= (P.tal ? 4500 : 8000); d += 100) { const [x, z] = platzWelt(P, 0, e ? P.lang + d : -d); luftMin = Math.min(luftMin, P.hoehe + d * Math.tan(3 * GRAD) - bodenHoehe(x, z)); }
       pruefe(`${P.name.padEnd(16)} Bahn ${P.bahnen.join('/')}  ${P.lang} m ${P.belag.padEnd(7)} ${Math.round(P.meer / FT)} ft`, uneben < 0.01 && luftMin > 8, `eben auf ${uneben.toFixed(2)} m, Luft unter dem 3°-Weg mindestens ${Math.round(luftMin)} m`);
     }
     const g = GIPFEL[0]; pruefe('Zugspitze so hoch wie in echt', Math.abs(bodenHoehe(g.x, g.z) + NN - g.meer) < 60, `${Math.round(bodenHoehe(g.x, g.z) + NN)} m (echt ${g.meer})`);

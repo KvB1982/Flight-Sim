@@ -22,7 +22,8 @@ export const SINKEN = 500;           // geplanter Sinkflug: Fuß je Minute
 export const STARTLAUF = 330;        // so viele Meter braucht die Lerche ungefähr bis zum Abheben (nachgemessen in tools/flugtest.mjs)
 // Funk-Frequenzen der Flugleiter. Im Spiel muss man sie nicht einstellen – sie stehen nur auf dem Blatt wie bei einem echten.
 // Alle Zahlen sind ausgedacht (nicht die echten Frequenzen der Plätze).
-export const FREQUENZ = { lerchenfeld: '123,450', augsburg: '124,350', schleissheim: '122,850', vogtareuth: '118,650', koenigsdorf: '122,300', ohlstadt: '123,650' };
+export const FREQUENZ = { lerchenfeld: '123,450', augsburg: '124,350', schleissheim: '122,850', vogtareuth: '118,650', koenigsdorf: '122,300', ohlstadt: '123,650',
+  muenchen: '118,700', nuernberg: '118,300', stuttgart: '119,050', innsbruck: '120,100', salzburg: '118,100', memmingen: '126,850', friedrichshafen: '120,075' };
 
 const HIMMEL = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
 export const himmel = kurs => HIMMEL[Math.round(((kurs / GRAD) % 360 + 360) % 360 / 45) % 8];
@@ -76,9 +77,11 @@ export function platzBlatt(P, wind = { aus: 0, kn: 0 }) {
     if (B.anflugHoch > meer + 400) hinweise.push(`Anflug auf die Piste ${B.nr}: Vor der Bahn liegt Gelände bis ${auf100(B.anflugHoch)} ft. Nicht zu früh sinken.`);
     if (B.abflugHoch > meer + 400) hinweise.push(`Start auf der Piste ${B.nr}: Hinter der Bahn steigt das Gelände bis ${auf100(B.abflugHoch)} ft an.`);
   }
+  if (P.tal) hinweise.push('Flugplatz im Gebirge: An- und Abflug gehen nur durch das Tal. Bleib über der Talmitte und dreh nicht zu den Hängen ein. Bei schlechter Sicht nicht hinfliegen.');
+  if (P.gross) hinweise.push('Großer Flughafen mit Linienverkehr: Am Funk meldet sich der Turm. Halte Ausschau nach großen Flugzeugen – hinter ihnen ist die Luft unruhig.');
   if (!bahnen[0].papi) hinweise.push('Keine Anflug-Lichter (PAPI): Die Höhe im Anflug schätzt du selbst – die Bahn soll nicht flacher und nicht steiler aussehen als gewohnt.');
   const hoechstes = Math.max(...sektoren.map(s => s.hoch));
-  return { id: P.id, name: P.name, text: P.text, meer, rundeHoehe, frequenz: FREQUENZ[P.id] || '–', ruf: `${P.name} Info`, belag: P.belag, bahnen, inBetrieb: bahnen[inBetrieb], sektoren, sicher: auf100(hoechstes + 1000), feuer, marken, hinweise,
+  return { id: P.id, name: P.name, text: P.text, meer, rundeHoehe, frequenz: FREQUENZ[P.id] || '–', ruf: P.ruf, belag: P.belag, bahnen, inBetrieb: bahnen[inBetrieb], sektoren, sicher: auf100(hoechstes + 1000), feuer, marken, hinweise,
     wind: { aus: wind.aus, kn: wind.kn, boe: wind.boe || 0 }, vorfeld: platzWelt(P, P.vorfeld.x, P.vorfeld.z), rollhalt: platzWelt(P, P.rollhalt.x, P.rollhalt.z), echt: P.id !== 'lerchenfeld' };
 }
 export const alleBlaetter = wind => PLAETZE.map(P => platzBlatt(P, wind));
@@ -159,12 +162,12 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
   const [lx, lz] = stuecke[stuecke.length - 1] ? [stuecke[stuecke.length - 1].x1, stuecke[stuecke.length - 1].z1] : [Z.mx, Z.mz];
   zeilen.push({ art: 'landung', was: WAS.landung, name: `${Z.name}, Piste ${Z.bahnen[bz]}`, s: weit, rest: 0, zeit: t, hoehe: hZ, verbraucht: liter, tank: tank === null ? null : tank - liter, x: lx, z: lz, feuer: feuerBei(lx, lz), danach: null });
   // Wann wird gefunkt? (so wie das Spiel die Funksprüche auslöst)
-  const funk = [{ zeit: 0, text: `Vor dem Start: ${S.name} Info rufen (${FREQUENZ[S.id]}), Piste und QNH zurücklesen.` }];
+  const funk = [{ zeit: 0, text: `Vor dem Start: ${S.ruf} rufen (${FREQUENZ[S.id]}), Piste und QNH zurücklesen.` }];
   // minBei: Minute an einer Stelle der Linie (Meilen ab dem Start). Hinter dem Beginn des Anflugs gilt der Anfang des Anflugs.
   const minBei = s => { const x = stuecke.find(q => q.lang > 0 && s <= q.s1 + 1e-9) || stuecke[0]; return x.t0 + (clamp(s, x.s0, x.s1) - x.s0) / (x.lang || 1) * x.min; };
   const endAn = stuecke.find(q => q.art === 'end');
   if (D > 5) funk.push({ zeit: minBei(Math.min(eben, 4000 / NM)), text: 'Platzrunde verlassen: Abflug melden.' });
-  funk.push({ zeit: minBei(Math.min(eben, Math.max(0, D - 16000 / NM))), text: `Etwa 8 Meilen vor dem Ziel: ${Z.name} Info rufen (${FREQUENZ[Z.id]}), Ort und Höhe sagen, Piste zurücklesen.` });
+  funk.push({ zeit: minBei(Math.min(eben, Math.max(0, D - 16000 / NM))), text: `Etwa 8 Meilen vor dem Ziel: ${Z.ruf} rufen (${FREQUENZ[Z.id]}), Ort und Höhe sagen, Piste zurücklesen.` });
   funk.push({ zeit: endAn ? endAn.t0 : t - 1.5, text: 'Im Endanflug melden.' }, { zeit: t, text: 'Nach der Landung melden und zum Vorfeld rollen.' });
   const hinweise = [...R.hinweise];
   if (gekuerzt) hinweise.push({ art: 'warn', text: `Die Strecke ist zu kurz für ${plan.hoehe} ft: Mehr als ${Math.floor(hoch / 100) * 100} ft schaffst du nicht, bevor du wieder sinken musst. Plane tiefer.` });

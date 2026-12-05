@@ -12,7 +12,7 @@ export const kurvenRadius = kn => (kn * KN) ** 2 / (9.81 * Math.tan(SCHRAEG * Ma
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FARBEN = { see: [86, 140, 196], fluss: [86, 140, 196], ort: [214, 196, 176], dorf: [220, 205, 182], wald: [168, 200, 146], feld: [214, 222, 168], alm: [196, 206, 150], fels: [176, 166, 150], schnee: [240, 243, 247] };
-const BILD_ZELLE = 500;        // ein Bildpunkt des Karten-Hintergrunds ist so viele Meter breit
+const BILD_ZELLE = 800;        // ein Bildpunkt des Karten-Hintergrunds ist so viele Meter breit
 
 // Der Hintergrund (Farben nach der Landschaft, Berge mit Schatten) wird nur einmal gemalt und dann immer wieder benutzt
 let grund = null;
