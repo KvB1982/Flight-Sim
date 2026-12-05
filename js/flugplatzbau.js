@@ -14,7 +14,8 @@ const THREE = window.THREE;
 import { FassadenEimer, fassadenMaterial, haus, Z, EG_ART, zelle, BILD_B, BILD_H, normale } from './fassaden.js';
 import { DORF, ModellEimer } from './dorfmodelle.js';
 import { lercheGeparkt } from './flugzeugbau.js';
-import { grundriss, zufall } from './flugplaetze.js';
+import { grundriss, zufall, anlage } from './flugplaetze.js';
+import { TYPEN, verkehrGeparkt } from './verkehrbau.js';
 
 // ---------------------------------------------------------------- Formen mit Eckfarben
 const EINHEIT = {};
@@ -161,9 +162,14 @@ function halle(E, F, T, o) {
 }
 // Turm: Schaft, Glaskanzel, Dachkante, Geländer, Antenne mit rotem Licht
 function turm(E, F, o) {
-  const { x, z, h } = o, k = o.gross ? 8 : o.klein ? 4.5 : 6.2, s = o.gross ? 6 : o.klein ? 3.5 : 4.6, unten = h - (o.gross ? 4 : 3);
+  const { x, z, h } = o, k = o.schlank ? 11 : o.gross ? 8 : o.klein ? 4.5 : 6.2, s = o.gross ? 6 : o.klein ? 3.5 : 4.6, unten = h - (o.schlank ? 5 : o.gross ? 4 : 3);
   if (o.gross) haus(E, x - 6, 0, z, 12, 14, 7, 0, { og: Z.modern, farbe: 0xeeeeea, eg: EG_ART.glas, dach: 'flach' });
-  haus(E, x, 0, z, s, s, unten, 0, { og: o.gross ? Z.modern : Z.putz, farbe: 0xecebe5, dach: 'flach' });
+  if (o.schlank) {
+    // hoher Turm eines Verkehrsflughafens: runder Betonschaft, oben ein Kelch, darauf die Kanzel und ein Technik-Geschoss
+    F.teil('rolle', x, (unten - 5) / 2, z, 5.6, unten - 5, 5.6, 0xe4e3dc); F.teil('kegel', x, unten - 3.4, z, 12.5, 6, 12.5, 0xd9d8d1, 0, Math.PI);
+    for (let y = 12; y < unten - 8; y += 9) F.teil('rolle', x, y, z, 5.75, 0.5, 5.75, 0x9aa5ae);
+    F.teil('rolle', x, h + 1.6, z, 6, 2.6, 6, 0xdcdcd6); F.teil('kugel', x + 1.5, h + 4.3, z, 2.6, 2.6, 2.6, 0xf4f4f0);
+  } else haus(E, x, 0, z, s, s, unten, 0, { og: o.gross ? Z.modern : Z.putz, farbe: 0xecebe5, dach: 'flach' });
   F.kiste(x, unten - 0.35, z, k + 0.6, 0.35, k + 0.6, 0xd9d9d4);                                     // Boden der Kanzel
   haus(E, x, unten, z, k, k, h - unten, 0, { og: Z.glas, farbe: 0xa9c4d6, dach: 'flach', dachFeld: Z.kies });
   F.kiste(x, h, z, k + 1.4, 0.45, k + 1.4, 0x40464d);                                                // Dach mit Überstand
@@ -335,10 +341,164 @@ function baum(F, x, z, h, tanne, r) {
   else { F.teil('rolle6', x, h * 0.2, z, 0.45, h * 0.4, 0.45, 0x5a4632); F.teil('kugel', x, h * 0.62, z, h * 0.62, h * 0.6, h * 0.62, gruen); }
 }
 
+// ---------------------------------------------------------------- Verkehrsflughäfen
+const GELB = 0xe8c63a, ALU = 0xdfe3e6, BLECH = 0xc9ced3, DUNKEL = 0x34495c;
+// Abfertigung: lange Glashalle, zum Vorfeld (seite) hin ein Gang mit Fenstern, Dach je Flughafen anders
+function abfertigung(E, F, G, T, o) {
+  const { x, z, w, l, h, seite: s } = o, vorn = x + s * w / 2;
+  if (o.dach === 'sattel') haus(E, x, 0, z, w, l, h * 0.7, 0, { og: Z.glas, eg: EG_ART.glas, farbe: 0xc9d8de, dach: 'sattel', dachFarbe: 0x6a6f75, dachFeld: Z.schiefer, first: w * 0.2 });
+  else haus(E, x, 0, z, w, l, h, 0, { og: Z.glas, eg: EG_ART.glas, farbe: 0xb8cfdd, dach: 'flach' });
+  // niedriger Gang zum Vorfeld, an dem die Fluggastbrücken hängen
+  haus(E, vorn - s * 1, 0, z, 7, l + 20, 8.5, 0, { og: Z.glasBraun, eg: EG_ART.tor, farbe: 0xcfd6da, dach: 'flach' });
+  F.kiste(vorn - s * 1, 8.5, z, 8.4, 0.4, l + 21, 0xe9ebed);
+  if (o.dach === 'flach') {
+    F.kiste(x, h, z, w + 9, 0.9, l + 8, 0xeceeef);                                                    // weit überstehendes Dach
+    for (let zz = z - l / 2 + 14; zz < z + l / 2 - 8; zz += 28) { F.kiste(x, h + 0.9, zz, w * 0.6, 1.2, 9, 0x9fc0d2); F.kiste(x - s * w * 0.36, h + 0.9, zz + 12, 6, 2.2, 6, 0xb5babf); }
+    for (let zz = z - l / 2; zz <= z + l / 2 + 1; zz += l / Math.max(2, Math.round(l / 36))) F.teil('rolle', vorn + s * 3.4, h / 2, zz, 0.9, h, 0.9, 0xf2f2ee);
+  } else if (o.dach === 'bogen') {
+    const n = Math.max(2, Math.round(l / 52)), feld = l / n;                                          // runde Dachschalen quer, eine neben der anderen
+    for (let i = 0; i < n; i++) F.teil('rolle', x, h - 0.5, z - l / 2 + (i + 0.5) * feld, 13, w + 8, feld - 2.5, i % 2 ? 0xdfe4e8 : 0xeceff1, 0, 0, Math.PI / 2);
+  } else if (o.dach === 'schraeg') {
+    F.teil('kiste', x, h + 3.6, z, w + 14, 0.9, l + 8, 0xeceeef, 0, 0, s * 0.1);                       // schräges Dach, zum Vorfeld hin hoch
+    for (let zz = z - l / 2 + 6; zz <= z + l / 2 - 4; zz += 26) {                                    // Stützen wie Bäume: Stamm und vier Äste
+      const bx = vorn + s * 2.5; F.teil('rolle', bx, (h - 4) / 2, zz, 1.0, h - 4, 1.0, 0xf2f2ee);
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) F.teil('rolle6', bx + a * 2.2, h + 0.5, zz + b * 2.2, 0.4, 10, 0.4, 0xf2f2ee, 0, b * 0.42, -a * 0.42);
+    }
+  } else F.kiste(vorn + s * 3, h * 0.7 - 0.4, z, 7, 0.4, l, 0x8a6a4a);                                  // Innsbruck: Holz-Vordach
+  // Name des Flughafens: groß auf dem Dach zum Vorfeld und zur Vorfahrt
+  const r = T.text(o.schild, '#ffffff', '#1f3e6b'), hoch = o.dach === 'sattel' ? h * 0.7 - 2.4 : o.dach === 'flach' ? h + 3.1 : h - 3.2, tief = o.dach === 'flach' ? w / 2 - 2 : w / 2 + 0.25;
+  if (r) for (const v of [1, -1]) T.tafel(r, x + v * s * tief, hoch, z, r[4] * 3.6, 3.6, v * s * Math.PI / 2);
+  // Fahrstraße am Haus entlang für Gepäckwagen und Busse
+  G.boden(vorn + s * 8.5, 0.06, z, 7.5, l + 50, 0x43464a); for (const a of [4.9, 12.1]) G.boden(vorn + s * a, 0.07, z, 0.25, l + 50, 0xe9e9e4);
+}
+// Lage eines Flugzeugs: alles in f() steht in seinem Maß (x = links, z = vorn)
+const amFlugzeug = (F, o, f) => F.mit(o.x, 0, o.z, o.d, 0, f);
+function schleppFahrzeug(F, z) {
+  F.kiste(0, 0.25, z, 2.6, 0.95, 5.2, 0xf2f2ee); F.kiste(0, 1.2, z + 1.2, 1.9, 0.9, 1.5, 0x2b3540); F.kiste(0, 0.3, z - 3.6, 0.16, 0.16, 2.2, 0x777777);
+  for (const a of [1.25, -1.25]) for (const b of [1.6, -1.6]) F.teil('rolle6', a, 0.45, z + b, 0.9, 0.35, 0.9, 0x1a1a1a, 0, 0, Math.PI / 2);
+}
+function gepaeckZug(F, x, z, n) {
+  F.kiste(x, 0.2, z + 3.4, 1.4, 1.0, 2.6, GELB); F.kiste(x, 1.2, z + 3.0, 1.2, 0.7, 1.0, 0x2b3540);
+  for (let i = 0; i < n; i++) { F.kiste(x, 0.45, z - i * 3.2, 1.6, 0.14, 2.8, 0x555a5f); F.kiste(x, 0.6, z - i * 3.2, 1.5, 1.5, 1.55, i % 2 ? ALU : 0xc4ccd3); F.kiste(x, 2.1, z - i * 3.2, 1.7, 0.08, 2.9, [0x2c4f8a, 0xd8352a, 0x2c6a3a][i % 3]); }
+}
+function tankwagen(F, x, z) {
+  F.kiste(x, 0.5, z, 2.5, 0.5, 10, 0x3f4449); F.teil('rolle', x, 2.1, z - 1.2, 2.4, 7, 2.4, 0xf2f2ee, 0, Math.PI / 2); F.kiste(x, 1.0, z + 3.9, 2.5, 2.3, 2.1, 0x2c6a3a); F.kiste(x, 2.2, z + 4.96, 2.2, 0.9, 0.04, 0x26323c);
+  for (const b of [3.8, -1.5, -3.6]) for (const a of [1.15, -1.15]) F.teil('rolle6', x + a, 0.5, z + b, 1, 0.4, 1, 0x1a1a1a, 0, 0, Math.PI / 2);
+}
+function hubwagen(F, x, z, hoch) {                    // Bordküche: Kasten auf einer Schere, steht quer an der Tür
+  F.kiste(x - 1.2, 0.5, z, 7.5, 0.5, 2.5, 0x3f4449); F.kiste(x - 4.1, 1.0, z, 1.9, 2.0, 2.4, 0xf2f2ee); F.kiste(x, hoch - 0.3, z, 5.2, 2.5, 2.5, 0xf4f4f0); F.kiste(x, hoch + 0.9, z, 5.25, 0.5, 2.55, 0xd8352a);
+  for (const a of [-1.3, 1.3]) F.teil('kiste', x + a * 0.2, hoch / 2, z, 0.2, hoch * 1.05, 0.25, 0x777777, 0, 0, a * 0.5);
+  for (const a of [1.6, -3.6]) for (const b of [1.15, -1.15]) F.teil('rolle6', x + a, 0.5, z + b, 0.4, 1, 1, 0x1a1a1a);
+}
+function foerderband(F, x, z, hoch) {
+  F.kiste(x, 0.3, z, 6.5, 0.7, 1.9, 0xf0c22e); F.teil('kiste', x + 0.6, hoch / 2 + 0.6, z, 7.6, 0.25, 1.0, 0x2a2a2a, 0, 0, Math.atan2(hoch - 1, 7));
+  for (const a of [2.2, -2.2]) for (const b of [0.9, -0.9]) F.teil('rolle6', x + a, 0.4, z + b, 0.35, 0.8, 0.8, 0x1a1a1a);
+}
+function bus(F, x, z, d) {
+  F.mit(x, 0, z, d, 0, () => { F.kiste(0, 0.35, 0, 2.6, 2.7, 12, 0xf2f2ee); F.kiste(0, 1.5, 0, 2.64, 1.1, 11.4, 0x26323c); F.kiste(0, 0.75, 0, 2.63, 0.3, 12.02, 0x2c4f8a);
+    for (const b of [4, -4]) for (const a of [1.2, -1.2]) F.teil('rolle6', a, 0.5, b, 1, 0.4, 1, 0x1a1a1a, 0, 0, Math.PI / 2); });
+}
+// Ein Standplatz: gelbe Einroll-Linie, Haltebalken, Fluggastbrücke(n), Nummer – und wenn dort ein Flugzeug steht, die Wagen drumherum
+function tor(F, G, T, o, flieger) {
+  const Ty = TYPEN[o.typ], s = o.seite, R = Ty.rohr.r, nase = Ty.rohr.zN, schwelle = -Ty.boden - R * 0.35, nx = o.x - s * nase;        // nx = wo die Nase steht
+  G.boden(o.x + s * 22, 0.07, o.z, nase * 2 + 44, 0.45, GELB); G.boden(o.x - s * nase * 0.7, 0.07, o.z, 0.45, 6, GELB);
+  for (const v of [-1, 1]) G.boden(o.x, 0.065, o.z + v * (o.klasse === 'A' ? 41 : o.klasse === 'K' ? 26 : 22), nase * 2 + 26, 0.3, 0xd8352a);     // rote Grenze des Standplatzes
+  const nr = T.text((s > 0 ? 'A' : 'B') + o.nr, '#1b232b', '#f2c230'); if (nr) T.tafel(nr, o.tx + s * 3.2, 11.2, o.z, nr[4] * 2.4, 2.4, s * Math.PI / 2);
+  if (o.bruecke) {
+    // Brücke(n) zur linken Seite des Flugzeugs: Drehkopf am Haus, Tunnel, fahrbare Stütze, Kopf an der Tür
+    const tueren = o.klasse === 'A' ? [Ty.tueren[0], Ty.tueren[1]] : [Ty.tueren[0]];
+    tueren.forEach((tz, i) => {
+      const tx = o.x - s * tz, zb = o.z + s * (R + 5.5 + i * 6), lang = Math.abs(tx - o.tx) - 1.5, mx = (tx + o.tx + s * 1.5) / 2, y = schwelle - 0.35;
+      F.teil('rolle', o.tx + s * 2.2, y + 1.35, zb, 4.6, 3.1, 4.6, ALU); F.teil('rolle', o.tx + s * 2.2, y / 2, zb, 1.1, y, 1.1, 0x9aa0a6);
+      F.kiste(mx, y, zb, lang, 2.7, 2.5, ALU); F.kiste(mx, y + 1.1, zb, lang * 0.92, 0.75, 2.56, DUNKEL); F.kiste(mx, y + 2.7, zb, lang, 0.12, 2.7, 0xb9c0c6);
+      F.kiste(tx, y, (zb + o.z + s * (R + 0.2)) / 2, 3.4, 2.8, Math.abs(zb - o.z - s * (R + 0.2)) + 2.6, BLECH); F.kiste(tx, y + 1.0, o.z + s * (R + 0.55), 2.6, 1.9, 0.5, 0x26292c);
+      const fx = tx + s * 4.5; F.kiste(fx, 0.9, zb, 0.5, y - 0.9, 0.5, 0x777c82); F.kiste(fx, 0.5, zb, 1.0, 0.5, 4.2, 0x555a5f);
+      for (const b of [-1.8, 1.8]) F.teil('rolle6', fx, 0.45, zb + b, 0.9, 0.5, 0.9, 0x1a1a1a, Math.PI / 2, 0, Math.PI / 2);
+    });
+  }
+  if (o.frei) return;
+  flieger.push({ typ: o.typ, lack: o.lack, x: o.x, z: o.z, d: o.d });
+  amFlugzeug(F, o, () => {
+    schleppFahrzeug(F, nase + 7.2);
+    if (o.wagen & 1) gepaeckZug(F, -(R + 7), nase * 0.25, o.klasse === 'A' ? 5 : 3); else foerderband(F, -(R + 4.2), nase * 0.45, -Ty.boden - R * 0.6);
+    if (o.wagen & 2 || o.klasse === 'A') tankwagen(F, -Ty.licht.halb * 0.55, -R * 3.2 - 6);
+    if (o.klasse !== 'R') hubwagen(F, -(R + 3.4), Ty.tueren[1], schwelle);
+    if (o.klasse === 'A') foerderband(F, -(R + 4.2), -nase * 0.45, -Ty.boden - R * 0.6);
+    for (const [a, b] of [[Ty.licht.halb + 1.5, -2], [-Ty.licht.halb - 1.5, -2], [0, nase + 3]]) F.teil('kegel', a, 0.35, b, 0.5, 0.7, 0.5, 0xff6a1f);            // Leitkegel
+  });
+  if (!o.bruecke) { bus(F, nx + s * 6, o.z + s * (R + 9), 0.15); amFlugzeug(F, o, () => { F.teil('kiste', R + 1.6, schwelle / 2, Ty.tueren[0], 3.2, 0.2, 1.1, 0x9aa0a6, 0, 0, -Math.atan2(schwelle, 3)); }); }   // Reiher: Treppe und Vorfeld-Bus
+}
+function flutlicht(F, o) {
+  F.teil('rolle6', o.x, o.h / 2, o.z, 0.7, o.h, 0.7, 0x9aa0a6); F.kiste(o.x, o.h, o.z, 1.2, 1.8, 6, 0x2f3438);
+  for (let i = -2; i <= 2; i++) for (const y of [0.3, 1.1]) F.kiste(o.x + 0.65 * Math.sign(-o.x || 1), o.h + y, o.z + i * 1.1, 0.1, 0.5, 0.8, 0xfff6d0);
+}
+function vordach(F, o) {
+  F.kiste(o.x, o.h, o.z, o.w, 0.5, o.l, 0xe4e6e8); F.kiste(o.x, o.h + 0.5, o.z, o.w * 0.5, 0.25, o.l * 0.96, 0x9fc0d2);
+  for (let zz = o.z - o.l / 2 + 3; zz <= o.z + o.l / 2 - 2; zz += 18) for (const s of [-1, 1]) F.teil('rolle', o.x + s * (o.w / 2 - 1), o.h / 2, zz, 0.45, o.h, 0.45, 0xb0b4b8);
+}
+function parkhaus(F, o, r) {
+  const { x, z, w, l, h } = o, n = Math.max(2, Math.round(h / 3));
+  F.kiste(x, 0, z, w - 1.2, h - 0.4, l - 1.2, 0x33363a);
+  for (let i = 0; i <= n; i++) F.kiste(x, i * h / n - (i ? 1.0 : 0), z, w, i ? 1.1 : 0.3, l, i % 2 ? 0xd9dcde : 0xcfd3d6);
+  for (const [a, b] of [[1, 1], [-1, -1]]) { F.teil('rolle', x + a * (w / 2 + 5.5), h / 2, z + b * (l / 2 - 7), 12, h, 12, 0xc4c8cc); F.teil('rolle', x + a * (w / 2 + 5.5), h / 2 + 0.2, z + b * (l / 2 - 7), 7, h, 7, 0x8f959b); }   // Auffahrt als Schnecke
+  // Autos auf dem obersten Parkdeck
+  F.mit(0, h + 0.1, 0, 0, 0, () => { for (let i = 0; i < Math.min(26, w * l / 120); i++) auto(F, x + (r() - 0.5) * (w - 6), z + (r() - 0.5) * (l - 6), 0, AUTOFARBEN[Math.floor(r() * AUTOFARBEN.length)]); });
+}
+function buero(E, F, T, o) {
+  haus(E, o.x, 0, o.z, o.w, o.l, o.h, 0, { og: o.og === 'glas' ? Z.glas : Z.modern, eg: EG_ART.glas, farbe: o.farbe, dach: 'flach', dachFeld: Z.kies });
+  F.kiste(o.x, o.h, o.z, o.w * 0.4, 2.4, o.l * 0.3, 0xb5babf);
+  if (o.schild) { const r = T.text(o.schild, '#ffffff', '#8a2020'); if (r) for (const v of [1, -1]) T.tafel(r, o.x + v * (o.w / 2 + 0.2), o.h - 2.4, o.z, r[4] * 2.6, 2.6, v * Math.PI / 2); }
+}
+// München: großes helles Dach auf hohen Stützen über dem Platz zwischen den Abfertigungen
+function forum(F, G, o, r) {
+  const { x, z, w, l, h } = o;
+  G.boden(x, 0.06, z, w + 60, l + 50, 0x9c968a);
+  F.kiste(x, h, z, w, 1.4, l, 0xf1f3f4);
+  for (let i = 0; i < 7; i++) F.kiste(x - w / 2 + (i + 0.5) * w / 7, h + 1.4, z, w / 7 - 3, 0.5, l - 8, i % 2 ? 0xa9c8da : 0xbcd4e2);       // Glasfelder
+  for (const a of [-1, -0.33, 0.33, 1]) for (const b of [-1, 1]) { const sx = x + a * (w / 2 - 8), sz = z + b * (l / 2 - 8); F.teil('rolle', sx, h / 2, sz, 1.8, h, 1.8, 0xe6e8ea); F.teil('kegel', sx, h - 3, sz, 9, 6, 9, 0xe6e8ea, 0, Math.PI); }
+  F.teil('rolle', x, 0.4, z, 16, 0.8, 16, 0xb9b3a6); F.teil('rolle', x, 0.6, z, 14, 0.9, 14, 0x6fa3c4);                                    // Brunnen
+  for (let i = 0; i < 10; i++) baum(F, x + (r() - 0.5) * (w - 30), z + (i % 2 ? 1 : -1) * (14 + r() * 20), 7 + r() * 3, false, r);
+}
+function lkw(F, o) {
+  F.mit(o.x, 0, o.z, o.d, 0, () => { F.kiste(0, 0.9, -1.4, 2.5, 2.9, 9.5, o.farbe); F.kiste(0, 0.5, 4.6, 2.5, 2.6, 2.2, 0xe9e9e4); F.kiste(0, 1.9, 5.72, 2.2, 0.9, 0.04, 0x26323c);
+    for (const b of [4.6, -3.6, -5]) for (const a of [1.15, -1.15]) F.teil('rolle6', a, 0.5, b, 1, 0.4, 1, 0x1a1a1a, 0, 0, Math.PI / 2); });
+}
+function kisten(F, o, r) { for (let i = 0; i < 3; i++) F.kiste(o.x, 0.25, o.z + i * 2.2, 2.0, 1.6, 1.55, [ALU, 0xc4ccd3, 0xb8c6d0][Math.floor(r() * 3)], 0); F.kiste(o.x, 0.1, o.z + 2.2, 2.2, 0.15, 7, 0x555a5f); }
+function tanklager(F, G, o) {
+  G.boden(o.x, 0.05, o.z, 46, 46, 0x8a8880);
+  for (const [a, b] of [[-11, -11], [11, -11], [-11, 11], [11, 11]]) { F.teil('rolle', o.x + a, 5.5, o.z + b, 17, 11, 17, 0xf0f0ec); F.teil('kegel', o.x + a, 11.6, o.z + b, 17, 1.2, 17, 0xdcdcd6); F.teil('rolle', o.x + a, 9.4, o.z + b, 17.2, 0.5, 17.2, 0x2c6a3a); }
+  for (const v of [-1, 1]) { F.kiste(o.x + v * 23, 0, o.z, 0.5, 1.4, 46.5, 0xa8a8a0); F.kiste(o.x, 0, o.z + v * 23, 46.5, 1.4, 0.5, 0xa8a8a0); }
+  F.kiste(o.x, 0.5, o.z, 0.4, 0.4, 44, 0xb8bcc0); F.kiste(o.x + 28, 0, o.z, 5, 3, 7, 0xe2e2dc);
+}
+function radar(F, o) {
+  const { x, z, h } = o;
+  for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) F.teil('rolle6', x + a * 1.5, h / 2, z + b * 1.5, 0.35, h + 1, 0.35, 0xd8352a, 0, b * 0.06, -a * 0.06);
+  for (let y = 4; y < h; y += 5) F.kiste(x, y, z, 4.6 - y * 0.06, 0.25, 4.6 - y * 0.06, y % 10 < 5 ? 0xf2f2ee : 0xd8352a);
+  F.kiste(x, h, z, 6, 0.4, 6, 0x9aa0a6); F.teil('rolle', x, h + 1.4, z, 1.0, 2.4, 1.0, 0xb8bcc0);
+  F.teil('kiste', x, h + 4.2, z, 11, 4.2, 0.5, 0xff7a2a, 0.7, 0.18); F.kiste(x, h + 6.6, z, 9, 0.5, 0.4, 0xf2f2ee, 0.7);
+  F.kiste(x + 8, 0, z, 6, 3.2, 8, 0xe6e6e0);
+}
+// Memmingen: alter Flugzeug-Bunker, mit Gras bewachsen, vorn ein Betontor
+function bunker(F, G, o) {
+  F.mit(o.x, 0, o.z, o.d, 0, () => { F.teil('rolle', 0, 0, 0, 26, 32, 15, 0x5c7242, 0, Math.PI / 2); F.kiste(0, 0, 16, 21, 6.4, 0.8, 0x9a9c94); F.kiste(0, 0, 16.3, 15, 5.2, 0.5, 0x6f736c); F.kiste(0, 0, -16, 10, 3, 6, 0x8a8c84); });
+  G.boden(o.x + 30 * Math.sin(o.d), 0.05, o.z + 30 * Math.cos(o.d), 20, 30, 0x55585c, o.d);
+}
+// Friedrichshafen: ein Luftschiff am Ankermast
+function luftschiff(F, G, o) {
+  G.boden(o.x, 0.05, o.z, 60, 60, 0x4f7a36);
+  F.mit(o.x, 0, o.z, o.d, 0, () => {
+    F.teil('kugel', 0, 13, 0, 17, 17, 75, 0xf4f4f0); F.teil('kugel', 0, 13, 0, 17.15, 2.2, 75.3, 0x2c4f8a);
+    for (const rz of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) F.teil('kiste', 0, 13, -30, 0.3, 15, 8, 0x2c4f8a, 0, 0, rz + Math.PI / 4);
+    F.kiste(0, 3.1, 14, 2.8, 2.3, 11, 0xe9e9e4); F.kiste(0, 4.0, 14, 2.86, 0.9, 10, 0x26323c);
+    for (const a of [-7.5, 7.5]) F.teil('rolle', a, 9, -8, 1.4, 2.6, 1.4, 0x8f959b, 0, Math.PI / 2);
+    F.teil('rolle6', 0, 6.5, 39.5, 0.8, 13, 0.8, 0xd8352a); F.kiste(0, 0, 39.5, 5, 0.6, 5, 0x777c82); F.teil('rolle6', 0, 0.5, 14, 0.4, 1.0, 1.0, 0x1a1a1a);
+  });
+}
+
 // ---------------------------------------------------------------- Ein ganzer Platz
 // Gibt { fein, modelle } zurück: fein = Gruppe mit allem; modelle = Liste der Reitturnier-Häuser, die später dazukommen
 export function baueFlugplatz(B) {
-  const fein = new THREE.Group(), E = new FassadenEimer(), F = new Formen(), G = new Formen(), T = new Schilder(), r = zufall(B.lang * 31 + 7), modelle = [], lerchen = [];
+  const fein = new THREE.Group(), E = new FassadenEimer(), F = new Formen(), G = new Formen(), T = new Schilder(), r = zufall(B.lang * 31 + 7), modelle = [], lerchen = [], flieger = [];
   for (const o of grundriss(B)) {
     const a = o.art;
     if (a === 'halle') halle(E, F, T, o);
@@ -378,8 +538,22 @@ export function baueFlugplatz(B) {
       else if (o.typ === 'jet') jet(F, o.x, o.z, o.d, o.farbe, o.streifen);
       else if (o.typ === 'heli') heli(F, o.x, o.z, o.d, o.farbe);
       else if (o.typ === 'doppel') doppel(F, o.x, o.z, o.d, o.farbe);
+      else if (TYPEN[o.typ]) flieger.push(o);
     }
-    else if (a === 'lichter') anflugLichter(fein, B);
+    else if (a === 'abfertigung') abfertigung(E, F, G, T, o);
+    else if (a === 'tor') tor(F, G, T, o, flieger);
+    else if (a === 'flutlicht') flutlicht(F, o);
+    else if (a === 'vordach') vordach(F, o);
+    else if (a === 'parkhaus') parkhaus(F, o, r);
+    else if (a === 'haus') buero(E, F, T, o);
+    else if (a === 'forum') forum(F, G, o, r);
+    else if (a === 'lkw') lkw(F, o);
+    else if (a === 'kisten') kisten(F, o, r);
+    else if (a === 'tanklager') tanklager(F, G, o);
+    else if (a === 'radar') radar(F, o);
+    else if (a === 'bunker') bunker(F, G, o);
+    else if (a === 'luftschiff') luftschiff(F, G, o);
+    else if (a === 'lichter') { const A = o.beide && anlage(B); if (A) for (const b of A.bahnen) for (const ende of [0, 1]) anflugLichter(fein, b, ende, B.zielpunkt); else anflugLichter(fein, { x: 0, z: 0, lang: B.lang, breit: B.breit }, 0); }
   }
   // gelbe Parkmarken auf dem Vorfeld (ein T je abgestelltem Flugzeug), nur auf Asphalt
   if (B.belag !== 'gras') for (const o of lerchen) { G.boden(o.x + 6, 0.07, o.z, 0.25, 6, 0xe8c63a); G.boden(o.x + 9, 0.07, o.z, 6, 0.25, 0xe8c63a); }
@@ -388,6 +562,8 @@ export function baueFlugplatz(B) {
   if (!G.leer) fein.add(new THREE.Mesh(G.form(), bodenStoff()));
   const s = T.mesh(); if (s) fein.add(s);
   for (const o of lerchen) { const { form, stoff } = lercheGeparkt(o.lack); const m = new THREE.Mesh(form, stoff); m.position.set(o.x, 0, o.z); m.rotation.y = o.d; fein.add(m); }
+  // die anderen Flugzeuge (js/verkehrbau.js): an den Fluggastbrücken, vor den Hallen, bei den Kleinen
+  for (const o of flieger) { const { form, stoff } = verkehrGeparkt(o.typ, o.lack); const m = new THREE.Mesh(form, stoff); m.position.set(o.x, 0, o.z); m.rotation.y = o.d; fein.add(m); }
   return { fein, modelle };
 }
 // Häuser aus dem Reitturnier dazu, sobald ihr Bild geladen ist. Gibt true zurück, wenn es geklappt hat.
@@ -399,14 +575,17 @@ export function modelleNachbauen(fein, modelle) {
   if (!M.leer) fein.add(new THREE.Mesh(M.form(), DORF.material));
   return true;
 }
-// Anflug-Lichter vor der Bahn (nur an großen Plätzen): eine Reihe weißer Lampen und ein Querbalken
-function anflugLichter(fein, B) {
-  const P = [];
-  for (let z = -30; z >= -420; z -= 30) P.push([0, z]);
-  for (let i = -6; i <= 6; i++) if (i) P.push([i * 2.2, -150]);
-  for (let i = -3; i <= 3; i++) if (i) P.push([i * 2.2, -300]);
-  const l = new THREE.InstancedMesh(new THREE.SphereGeometry(0.45, 6, 4), new THREE.MeshBasicMaterial({ color: 0xfff2c8, fog: false }), P.length), m = new THREE.Matrix4();
-  P.forEach(([x, z], i) => { l.setMatrixAt(i, m.makeTranslation(x, 0.8, z)); }); l.frustumCulled = false; fein.add(l);
+// Anflug-Lichter vor einem Bahnende (b = Bahn mit x, z, lang, breit; ende 0 = Anfang, 1 = fernes Ende): eine Reihe weißer Lampen
+// und zwei Querbalken. Mit zielpunkt dazu vier Lampen neben der Bahn (zwei weiß, zwei rot) wie die Gleitweg-Anzeige.
+function anflugLichter(fein, b, ende, zielpunkt) {
+  const P = [], ort = (x, z) => ende ? [b.x - x, b.z + b.lang - z] : [b.x + x, b.z + z];
+  for (let z = -30; z >= -420; z -= 30) P.push(ort(0, z));
+  for (let i = -6; i <= 6; i++) if (i) P.push(ort(i * 2.2, -150));
+  for (let i = -3; i <= 3; i++) if (i) P.push(ort(i * 2.2, -300));
+  const kugeln = (liste, farbe, r, y) => { const l = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 6, 4), new THREE.MeshBasicMaterial({ color: farbe, fog: false }), liste.length), m = new THREE.Matrix4();
+    liste.forEach(([x, z], i) => l.setMatrixAt(i, m.makeTranslation(x, y, z))); l.frustumCulled = false; fein.add(l); };
+  kugeln(P, 0xfff2c8, 0.45, 0.8);
+  if (zielpunkt) { const p = i => ort(b.breit / 2 + 10 + i * 5, zielpunkt); kugeln([p(0), p(1)], 0xff2a1a, 1.2, 1.1); kugeln([p(2), p(3)], 0xffffff, 1.2, 1.1); }
   const masten = new Formen(); for (const [x, z] of P) masten.teil('rolle6', x, 0.4, z, 0.12, 0.8, 0.12, 0x8a8e92);
   fein.add(new THREE.Mesh(masten.form(), formenStoff()));
 }

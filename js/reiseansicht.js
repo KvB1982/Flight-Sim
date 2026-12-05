@@ -139,7 +139,7 @@ export class ReiseAnsicht {
       this.karte.male({ plan: R.plan.punkte, feuer: this.feuer });
       $('fkText').textContent = `Wo bist du? Vergleiche Seen, Orte und Straßen mit dem Blick aus dem Fenster. Du fliegst ${grad3(f.kurs)}° · ${sender}`;
     } else {
-      this.karte.male({ plan: R.plan.punkte, nr: R.navi.nr, f, spur: this.spur, feuer: this.feuer });
+      this.karte.male({ plan: R.plan.punkte, nr: R.navi.nr, f, spur: this.spur, feuer: this.feuer, verkehr: this.verkehr });
       $('fkText').textContent = `Nächster Punkt: ${L.nach.name} · ${(L.weit / NM).toFixed(1)} NM · Kurs laut Plan ${grad3(b.steuer)}° · Du fliegst ${grad3(f.kurs)}° · ${sender}`;
     }
     $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;

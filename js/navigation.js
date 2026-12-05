@@ -17,10 +17,14 @@ export const grad3 = k => String(Math.round(((k / GRAD) % 360 + 360) % 360) || 3
 
 // ---------------------------------------------------------------- Funkfeuer
 // Sender am Boden, zu denen eine Nadel im Cockpit zeigt. Namen, Kennungen und Orte sind von uns gesetzt (keine echten Funkfeuer).
-const feuer = (id, name, lat, lon) => { const [x, z] = ort(lat, lon); return { id, name: 'Funkfeuer ' + name, kurz: name, x, z, art: 'feuer' }; };
+const feuer = (id, name, lat, lon, weit) => { const [x, z] = ort(lat, lon); return { id, name: 'Funkfeuer ' + name, kurz: name, x, z, art: 'feuer', weit }; };
 export const FEUER = [
   feuer('LFD', 'Lerchenfeld', 47.990, 11.225), feuer('AGB', 'Augsburg', 48.400, 10.960), feuer('MUN', 'München Nord', 48.260, 11.520),
-  feuer('ROS', 'Rosenheim', 47.920, 12.170), feuer('TLZ', 'Tölz', 47.800, 11.500), feuer('MRN', 'Murnau', 47.690, 11.230)
+  feuer('ROS', 'Rosenheim', 47.920, 12.170), feuer('TLZ', 'Tölz', 47.800, 11.500), feuer('MRN', 'Murnau', 47.690, 11.230),
+  // seit 05.12.2026: Sender für die große Gegend (weit = am Funk gibt es dafür noch keinen eigenen Satz)
+  feuer('ERD', 'Erding', 48.330, 11.950, true), feuer('NBG', 'Nürnberg', 49.470, 11.200, true), feuer('STG', 'Stuttgart', 48.720, 9.330, true), feuer('INN', 'Inntal', 47.330, 11.650, true),
+  feuer('SBG', 'Salzburg', 47.900, 12.950, true), feuer('ALG', 'Allgäu', 47.900, 10.300, true), feuer('BOD', 'Bodensee', 47.720, 9.600, true), feuer('ING', 'Ingolstadt', 48.750, 11.500, true),
+  feuer('ULM', 'Ulm', 48.420, 10.050, true), feuer('RGB', 'Regensburg', 48.980, 12.050, true), feuer('KTZ', 'Kitzbühel', 47.450, 12.350, true)
 ];
 // Was zeigt das Funkfeuer-Instrument? peil = Richtung zum Sender, dme = Entfernung in NM,
 // nadel = −1 … 1: wo die gewählte Kurslinie liegt (rechts = nach rechts fliegen), zu = fliegt man zum Sender hin?
@@ -32,11 +36,11 @@ export function feuerAnzeige(f, F, kursGewaehlt) {
 
 // ---------------------------------------------------------------- Punkte, die man im Planer antippen kann
 export const PUNKTE = [
-  ...PLAETZE.map(P => ({ id: P.id, name: P.name, x: P.mx, z: P.mz, art: 'platz' })),
-  ...FEUER.map(F => ({ id: F.id, name: F.name, x: F.x, z: F.z, art: 'feuer' })),
-  ...ORTE.map(o => ({ id: 'o:' + o.name, name: o.name, x: o.x, z: o.z, art: 'ort' })),
-  ...SEEN.map(s => ({ id: 's:' + s.name, name: s.name, x: s.x, z: s.z, art: 'see' })),
-  ...GIPFEL.map(g => ({ id: 'g:' + g.name, name: g.name, x: g.x, z: g.z, art: 'gipfel' }))
+  ...PLAETZE.map(P => ({ id: P.id, name: P.name, x: P.mx, z: P.mz, art: 'platz', weit: !!P.gross })),
+  ...FEUER.map(F => ({ id: F.id, name: F.name, x: F.x, z: F.z, art: 'feuer', weit: F.weit })),
+  ...ORTE.map(o => ({ id: 'o:' + o.name, name: o.name, x: o.x, z: o.z, art: 'ort', weit: o.weit })),
+  ...SEEN.map(s => ({ id: 's:' + s.name, name: s.name, x: s.x, z: s.z, art: 'see', weit: s.weit })),
+  ...GIPFEL.map(g => ({ id: 'g:' + g.name, name: g.name, x: g.x, z: g.z, art: 'gipfel', weit: g.weit }))
 ];
 export const punktVon = id => PUNKTE.find(p => p.id === id);
 // Der nächste Punkt zu einem Ort auf der Karte (höchstens `weit` Meter weg); Flugplätze und Funkfeuer gewinnen knapp
@@ -51,7 +55,16 @@ export const AUSFLUEGE = [
   { name: 'Kleines Dreieck zu den Bergen', text: 'Über den Starnberger See nach Königsdorf, an Kochelsee und Murnau vorbei nach Ohlstadt und zurück. Etwa 25 Minuten.', punkte: ['lerchenfeld', 'koenigsdorf', 'ohlstadt', 'lerchenfeld'], hoehe: 4500 },
   { name: 'Großes Dreieck im Norden', text: 'Nach Augsburg am Lech, weiter nach Oberschleißheim bei München und zurück. Etwa 45 Minuten.', punkte: ['lerchenfeld', 'augsburg', 'schleissheim', 'lerchenfeld'], hoehe: 4000 },
   { name: 'Zum Inn nach Vogtareuth', text: 'Über Wolfratshausen und Holzkirchen nach Osten bis zum Inn. Etwa 25 Minuten, gelandet wird in Vogtareuth.', punkte: ['lerchenfeld', 'o:Wolfratshausen', 'o:Holzkirchen', 'vogtareuth'], hoehe: 4500 },
-  { name: 'Kurzer Hüpfer nach Königsdorf', text: 'Der einfachste Überlandflug: über den Starnberger See auf den Grasplatz bei Bad Tölz. Etwa 9 Minuten.', punkte: ['lerchenfeld', 's:Starnberger See', 'koenigsdorf'], hoehe: 4000 }
+  { name: 'Kurzer Hüpfer nach Königsdorf', text: 'Der einfachste Überlandflug: über den Starnberger See auf den Grasplatz bei Bad Tölz. Etwa 9 Minuten.', punkte: ['lerchenfeld', 's:Starnberger See', 'koenigsdorf'], hoehe: 4000 },
+  // seit 05.12.2026: Ausflüge zu den großen Flughäfen (dort ist Linienverkehr)
+  { name: 'Zum großen Flughafen München', text: 'Über Dachau und Oberschleißheim zum Flughafen im Erdinger Moos. Dort starten und landen die großen Jets. Etwa 25 Minuten.', punkte: ['lerchenfeld', 'o:Dachau', 'schleissheim', 'muenchen'], hoehe: 4000 },
+  { name: 'Durchs Inntal nach Innsbruck', text: 'Über Bad Tölz und den Achensee ins Inntal und zwischen den Bergen nach Innsbruck. Für Geübte. Etwa 40 Minuten.', punkte: ['lerchenfeld', 'o:Bad Tölz', 's:Achensee', 'INN', 'innsbruck'], hoehe: 8500 },
+  { name: 'Nach Salzburg am Alpenrand', text: 'Über Rosenheim und den Chiemsee nach Osten bis Salzburg. Etwa 45 Minuten.', punkte: ['lerchenfeld', 'o:Rosenheim', 's:Chiemsee', 'salzburg'], hoehe: 5500 },
+  { name: 'Ins Allgäu nach Memmingen', text: 'Über Landsberg am Lech nach Westen ins Allgäu. Etwa 30 Minuten.', punkte: ['lerchenfeld', 'o:Landsberg', 'memmingen'], hoehe: 4500 },
+  { name: 'An den Bodensee', text: 'Über Kempten und Lindau an den größten See der Gegend, gelandet wird in Friedrichshafen. Etwa 50 Minuten.', punkte: ['lerchenfeld', 'o:Kempten', 'o:Lindau', 'friedrichshafen'], hoehe: 6500 },
+  { name: 'Nach Stuttgart', text: 'Über Augsburg und Ulm an der Donau nach Stuttgart. Ein langer Flug: etwa 65 Minuten, voll tanken.', punkte: ['lerchenfeld', 'augsburg', 'o:Ulm', 'stuttgart'], hoehe: 5500 },
+  { name: 'In den Norden nach Nürnberg', text: 'Über Augsburg, die Donau und das Altmühltal nach Nürnberg. Etwa 65 Minuten, voll tanken.', punkte: ['lerchenfeld', 'augsburg', 'o:Ingolstadt', 'nuernberg'], hoehe: 5000 },
+  { name: 'Von Flughafen zu Flughafen', text: 'Start am großen Flughafen München, über Landshut und Regensburg nach Nürnberg. Etwa 60 Minuten.', punkte: ['muenchen', 'o:Landshut', 'o:Regensburg', 'nuernberg'], hoehe: 5000 }
 ];
 
 // ---------------------------------------------------------------- Der Flugplaner

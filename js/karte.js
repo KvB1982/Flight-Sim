@@ -12,7 +12,7 @@ export const kurvenRadius = kn => (kn * KN) ** 2 / (9.81 * Math.tan(SCHRAEG * Ma
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FARBEN = { see: [86, 140, 196], fluss: [86, 140, 196], ort: [214, 196, 176], dorf: [220, 205, 182], wald: [168, 200, 146], feld: [214, 222, 168], alm: [196, 206, 150], fels: [176, 166, 150], schnee: [240, 243, 247] };
-const BILD_ZELLE = 500;        // ein Bildpunkt des Karten-Hintergrunds ist so viele Meter breit
+const BILD_ZELLE = 800;        // ein Bildpunkt des Karten-Hintergrunds ist so viele Meter breit
 
 // Der Hintergrund (Farben nach der Landschaft, Berge mit Schatten) wird nur einmal gemalt und dann immer wieder benutzt
 let grund = null;
@@ -115,6 +115,13 @@ export class Karte {
     if (was.anflugPlan) this.maleAnflugPlan(was.anflugPlan);
     // Die geflogene Spur und das Flugzeug
     if (was.spur && was.spur.length > 1) { g.strokeStyle = '#ffb020'; g.lineWidth = 2.2; g.beginPath(); was.spur.forEach(([x, z], i) => { const [a, b] = this.bild(x, z); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); }
+    // Die anderen Flugzeuge: kleine weiße Pfeile, bei den nahen steht die Höhe in hundert Fuß daneben
+    if (was.verkehr) for (const v of was.verkehr) {
+      const [a, b] = this.bild(v.x, v.z); if (a < -10 || b < -10 || a > W + 10 || b > H + 10) continue;
+      g.save(); g.translate(a, b); g.rotate(v.kurs); g.fillStyle = v.boden ? '#c9d2da' : '#ffffff'; g.strokeStyle = '#1b232b'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(0, -7); g.lineTo(6, 5); g.lineTo(0, 2); g.lineTo(-6, 5); g.closePath(); g.fill(); g.stroke(); g.restore();
+      if (!v.boden && this.mpp < 120) { g.fillStyle = '#1b232b'; g.font = '10px sans-serif'; g.fillText(String(Math.round((v.y + NN) / 30.48)).padStart(3, '0'), a + 14, b + 3); }
+    }
     if (was.f) {
       const f = was.f, [a, b] = this.bild(f.p[0], f.p[2]);
       g.save(); g.translate(a, b); g.rotate(f.kurs); g.fillStyle = '#ffdc3c'; g.strokeStyle = '#1b232b'; g.lineWidth = 1.5;

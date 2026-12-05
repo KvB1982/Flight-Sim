@@ -89,8 +89,8 @@ console.log('Flugplan: besondere Fälle');
 }
 
 // ---------------------------------------------------------------- 4. Die Flugplatzkarten
-console.log('Flugplatzkarten: alle sechs Plätze');
-pruefe('sechs Karten', alleBlaetter(WETTER.ruhig).length === 6 && PLAETZE.length === 6);
+console.log('Flugplatzkarten: alle dreizehn Plätze');
+pruefe('dreizehn Karten', alleBlaetter(WETTER.ruhig).length === 13 && PLAETZE.length === 13);
 pruefe('jede Frequenz gibt es nur einmal', new Set(Object.values(FREQUENZ)).size === PLAETZE.length && PLAETZE.every(P => FREQUENZ[P.id]));
 for (const P of PLAETZE) {
   const B = platzBlatt(P, WETTER.seite), n = P.name;

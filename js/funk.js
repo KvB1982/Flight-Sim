@@ -67,20 +67,21 @@ export const richtungVon = (P, x, z) => HIMMEL[Math.round(((Math.atan2(-(x - P.m
 // Die Funksprüche eines Überlandflugs, der Reihe nach. Jeder hat: wann = wann er dran ist, frage = was man selbst sagt
 // (die erste Antwort ist richtig, gemischt wird beim Anzeigen), info = was der Flugleiter antwortet,
 // zurueck = was man danach wiederholen muss (oder nichts).
+// ruf = wie der Platz am Funk heißt: an kleinen Plätzen „… Info“ (Flugleiter), an den großen Flughäfen „… Turm“ (dort gibt es noch keine Aufnahmen, es spricht die Stimme des Geräts).
 // l = Lage: { start, ziel (Plätze), bahnStart, bahnZiel (Zahlen als Text), andereZiel, wind: 'Wind 270 Grad, 8 Knoten', naechster (Name des ersten Wegpunkts), vorhaben: 'Sichtflug nach …' oder 'Rundflug über …' }
 export const SPRUECHE = [
   { id: 'start', name: 'Vor dem Start', wann: (f, l) => f.amBoden && !l.warOben && l.bereit !== false, vorbei: (f, l) => l.warOben,
-    frage: l => [`${l.start.name} Info, ${RUF}, Lerche 172 an der Piste ${l.bahnStart}, ${l.vorhaben}, abflugbereit.`, `Hallo ${l.start.name}, ich fliege jetzt los.`, `${l.start.name} Info, ${RUF}, erbitte Landung.`],
-    info: l => `${RUF}, ${l.start.name} Info, Piste ${l.bahnStart}, ${l.wind}, QNH 1013. Kein Verkehr gemeldet.`,
+    frage: l => [`${l.start.ruf}, ${RUF}, Lerche 172 an der Piste ${l.bahnStart}, ${l.vorhaben}, abflugbereit.`, `Hallo ${l.start.name}, ich fliege jetzt los.`, `${l.start.ruf}, ${RUF}, erbitte Landung.`],
+    info: l => `${RUF}, ${l.start.ruf}, Piste ${l.bahnStart}, ${l.wind}, QNH 1013. Kein Verkehr gemeldet.`,
     zurueck: l => [`Piste ${l.bahnStart}, QNH 1013, ich starte, ${RUF}.`, `Piste ${l.bahnStartFalsch}, QNH 1013, ich starte, ${RUF}.`, 'Verstanden, danke.'],
     falsch: ['Man nennt zuerst die Station, dann das eigene Kennzeichen, dann wo man ist und was man vorhat.', 'Die Bahn und das QNH liest man genau zurück – „verstanden“ reicht nicht.'] },
   { id: 'abflug', name: 'Platz verlassen', wann: (f, l) => l.warOben && l.vomStart > 4000 && l.vomStart < 15000, vorbei: (f, l) => l.vomStart > 15000,
-    frage: l => [`${RUF} verlässt die Platzrunde Richtung ${l.naechster}, auf Wiederhören.`, `${RUF}, erbitte Rollen zum Vorfeld.`, `${l.start.name} Info, ${RUF}, Endanflug Piste ${l.bahnStart}.`],
+    frage: l => [`${RUF} verlässt die Platzrunde Richtung ${l.naechster}, auf Wiederhören.`, `${RUF}, erbitte Rollen zum Vorfeld.`, `${l.start.ruf}, ${RUF}, Endanflug Piste ${l.bahnStart}.`],
     info: l => `${RUF}, auf Wiederhören und guten Flug.`,
     falsch: ['Du bist gerade abgeflogen: Jetzt sagt man nur, wohin man den Platz verlässt.'] },
   { id: 'anflug', name: 'Vor dem Zielplatz', wann: (f, l) => l.letztes && l.zumZiel < 16000 && !f.amBoden, vorbei: (f, l) => l.zumZiel < 3500 || f.amBoden && l.amZiel,
-    frage: l => [`${l.ziel.name} Info, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.start.name} Info, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.ziel.name} Info, ${RUF}, abflugbereit.`],
-    info: l => `${RUF}, ${l.ziel.name} Info, Piste ${l.bahnZiel} in Betrieb, ${l.wind}, QNH 1013, Platzrunde links herum.`,
+    frage: l => [`${l.ziel.ruf}, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.start.ruf}, ${RUF}, Lerche 172, ${l.meilen} Meilen ${l.richtung} des Platzes, ${l.fuss} Fuß, zur Landung.`, `${l.ziel.ruf}, ${RUF}, abflugbereit.`],
+    info: l => `${RUF}, ${l.ziel.ruf}, Piste ${l.bahnZiel} in Betrieb, ${l.wind}, QNH 1013, Platzrunde links herum.`,
     zurueck: l => [`Piste ${l.bahnZiel}, QNH 1013, ${RUF}.`, `Piste ${l.andereZiel}, QNH 1013, ${RUF}.`, `Alles klar, ich komme, ${RUF}.`],
     falsch: ['Am Zielplatz ruft man dessen Flugleiter, sagt wo und wie hoch man ist und dass man landen will.', 'Die Bahn in Betrieb liest man genau zurück. Sie richtet sich nach dem Wind: Gelandet wird gegen den Wind.'] },
   { id: 'endanflug', name: 'Im Endanflug', wann: (f, l) => l.aufLinie && !f.amBoden, vorbei: (f, l) => f.amBoden && l.amZiel,

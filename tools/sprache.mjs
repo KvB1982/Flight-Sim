@@ -23,6 +23,8 @@ import { GRAD } from '../js/flugzeuge.js';
 import { WETTER } from '../js/atmosphaere.js';
 import { teileVon } from '../js/sprache.js';
 
+// An den großen Flughäfen (gross) und für die Punkte der weiten Gegend (weit) gibt es noch keine Aufnahmen: Dort spricht die Stimme des Geräts.
+const KLEIN = PLAETZE.filter(p => !p.gross), NAH = PUNKTE.filter(p => !p.weit);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Wer spricht mit welcher Stimme? fest = wie gleichmäßig (0 = lebendig, 1 = ruhig)
 export const STIMMEN = { jule: { stimme: 'Matilda', fest: 0.5 }, info: { stimme: 'George', fest: 0.35, ton: '[speaking briskly and routinely, like an experienced radio operator]' }, ansage: { stimme: 'River', fest: 0.8 }, pilot: { stimme: 'Will', fest: 0.35, ton: '[speaking briskly and routinely, like an experienced pilot on the radio]' } };
@@ -53,9 +55,9 @@ for (const m of quelle.matchAll(/'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) {
 }
 // 3. Der Flugleiter: jeder Funkspruch, den er sagen kann, als ganzer Satz
 const bahnBei = (P, w) => bahnBeiWind(P, w.aus * GRAD, w.kn);
-for (const s of funkSaetze(PLAETZE, WETTER, bahnBei)) saetze.push({ wer: 'info', ...s });
+for (const s of funkSaetze(KLEIN, WETTER, bahnBei)) saetze.push({ wer: 'info', ...s });
 // 3b. Der Pilot: seine eigenen Funksprüche in großen Teilen
-for (const s of pilotSaetze(PLAETZE, PUNKTE.map(p => p.name))) saetze.push({ wer: 'pilot', ...s });
+for (const s of pilotSaetze(KLEIN, NAH.map(p => p.name))) saetze.push({ wer: 'pilot', ...s });
 // 4. Höhen-Ansage vor dem Aufsetzen (js/flug.js)
 for (const [zahl, wort] of [['100', 'Einhundert.'], ['50', 'Fünfzig.'], ['20', 'Zwanzig.'], ['10', 'Zehn.']]) saetze.push({ wer: 'ansage', name: zahl, text: zahl, laut: wort });
 
@@ -82,7 +84,7 @@ writeFileSync(listeDatei, '// Aufnahmen für alles Gesprochene. Nicht von Hand �
 // Probe: Lässt sich jeder Funkspruch, den der Flugleiter sagen kann, ganz aus Aufnahmen zusammensetzen? (bei jedem Wetter, an jedem Platz)
 const alleInfo = Object.fromEntries(saetze.filter(s => s.wer === 'info').map(s => ['info/' + s.name, s.text]));
 let kaputt = 0;
-for (const S of PLAETZE) for (const Z of PLAETZE) for (const w of Object.values(WETTER)) {
+for (const S of KLEIN) for (const Z of KLEIN) for (const w of Object.values(WETTER)) {
   const l = { start: S, ziel: Z, bahnStart: S.bahnen[bahnBei(S, w)], bahnZiel: Z.bahnen[bahnBei(Z, w)], bahnJetzt: Z.bahnen[bahnBei(Z, w)], wind: windText(w.aus, w.kn) };
   for (const text of [...SPRUECHE.map(x => x.info(l)), `${RUF}, bitte wiederholen Sie.`, `${RUF}, negativ, ich wiederhole.`]) if (!teileVon('info', text, alleInfo)) { kaputt++; console.log('  ✗ Funkspruch lässt sich nicht zusammensetzen: ' + text); }
 }
@@ -93,11 +95,11 @@ const richtungen = ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 's�
 const probe = l => { for (const S of SPRUECHE) for (const text of [...S.frage(l), ...(S.zurueck ? S.zurueck(l) : [])]) { const t = teileVon('pilot', text, allePilot);
   if (!t) { kaputt++; console.log('  ✗ Funkspruch des Piloten lässt sich nicht zusammensetzen: ' + text); } else if (t.length > 3) { kaputt++; console.log('  ✗ Funkspruch des Piloten hat mehr als drei Teile: ' + text); } } };
 const hoehen = []; for (let f = FUSS_VON; f <= FUSS_BIS; f += FUSS_SCHRITT) hoehen.push(f);
-const lage = (S, Z, e, i) => { const ort = PUNKTE[i % PUNKTE.length].name;
+const lage = (S, Z, e, i) => { const ort = NAH[i % NAH.length].name;
   return { start: S, ziel: Z, bahnStart: S.bahnen[e], bahnStartFalsch: S.bahnen[1 - e], bahnZiel: Z.bahnen[e], andereZiel: Z.bahnen[1 - e], bahnJetzt: Z.bahnen[e], naechster: ort,
     vorhaben: i % 2 ? `Rundflug über ${ort}` : `Sichtflug nach ${Z.name}`, meilen: 1 + i % 9, richtung: richtungen[Math.floor(i / 9) % 8], fuss: hoehen[i % hoehen.length] }; };
-for (const S of PLAETZE) for (const Z of PLAETZE) for (const e of [0, 1]) probe(lage(S, Z, e, PLAETZE.indexOf(S) * 7 + PLAETZE.indexOf(Z)));
-for (let i = 0; i < Math.max(PUNKTE.length * 2, 72, hoehen.length); i++) probe(lage(PLAETZE[i % PLAETZE.length], PLAETZE[(i + 1) % PLAETZE.length], i % 2, i));
+for (const S of KLEIN) for (const Z of KLEIN) for (const e of [0, 1]) probe(lage(S, Z, e, KLEIN.indexOf(S) * 7 + KLEIN.indexOf(Z)));
+for (let i = 0; i < Math.max(NAH.length * 2, 72, hoehen.length); i++) probe(lage(KLEIN[i % KLEIN.length], KLEIN[(i + 1) % KLEIN.length], i % 2, i));
 
 if (arg('json')) console.log(JSON.stringify(fehlt));
 else {
