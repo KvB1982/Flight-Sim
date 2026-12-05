@@ -14,7 +14,9 @@
 <!-- Zum Ansehen der Flugzeuge aus js/flugzeugbau.js: ziehen = drehen, Mausrad = näher/weiter.
      Starten mit python3 tools/server.py, dann http://localhost:8765/tools/flugzeug.html -->
 <div id="leiste">
+  <select id="typ"></select>
   <select id="lack"></select>
+  <button id="raeder">Fahrwerk</button>
   <button id="ruder">Ruder bewegen</button>
   <button id="klappen">Klappen</button>
   <button id="licht">Lichter</button>
@@ -24,47 +26,59 @@
 <script src="../lib/three.min.js"></script>
 <script type="module">
 import { baueLerche, LACKE } from '../js/flugzeugbau.js';
+import { baueVerkehr, TYPEN, LACKE_VON } from '../js/verkehrbau.js';
 const THREE = window.THREE;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
 const szene = new THREE.Scene(); szene.background = new THREE.Color(0x9cc3e4);
-const kamera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 500);
+const kamera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 1500);
 const sonne = new THREE.DirectionalLight(0xffffff, 0.85); sonne.position.set(30, 50, 20); szene.add(sonne);
 const himmel = new THREE.HemisphereLight(0xcfe3f5, 0x6b6a55, 0.55); szene.add(himmel);
 const boden = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshLambertMaterial({ color: 0x8a8f86 })); boden.rotation.x = -Math.PI / 2; szene.add(boden);
 // Ein nachgemachtes Flugzeug für stelle(): steht mit den Rädern auf dem Boden
 const f = { p: [0, 1.1, 0], q: [0, 0, 0, 1], T: { ruderMax: { hoehe: 0.44, quer: 0.35, seite: 0.28 } }, ruder: { hoehe: 0, quer: 0, seite: 0 }, trimm: 0, klappen: 0, rad: [0, 0, 0], drehzahl: 0, sys: { haupt: false, warn: false, lande: false } };
 let flugzeug = null;
-const sel = document.getElementById('lack');
-for (const n of Object.keys(LACKE)) sel.add(new Option(n, n));
-function neu() { if (flugzeug) szene.remove(flugzeug.gruppe); flugzeug = baueLerche(sel.value); szene.add(flugzeug.gruppe); }
-sel.onchange = neu; neu();
+const sel = document.getElementById('lack'), selTyp = document.getElementById('typ');
+selTyp.add(new Option('Lerche 172', 'lerche')); for (const n in TYPEN) selTyp.add(new Option(TYPEN[n].name, n));
+// Die anderen Flugzeuge (js/verkehrbau.js) bekommen eine einfache Lage statt des ganzen Flugzeugs f
+const lage = { x: 0, y: 0, z: 0, kurs: 0, nick: 0, roll: 0, raeder: 1, motor: false, licht: false, lande: false };
+function lacke() { sel.length = 0; for (const n of selTyp.value === 'lerche' ? Object.keys(LACKE) : LACKE_VON[selTyp.value]) sel.add(new Option(n, n)); }
+function neu() {
+  if (flugzeug) szene.remove(flugzeug.gruppe);
+  const lerche = selTyp.value === 'lerche';
+  flugzeug = lerche ? baueLerche(sel.value) : baueVerkehr(selTyp.value, sel.value); szene.add(flugzeug.gruppe);
+  const r = lerche ? 0 : TYPEN[selTyp.value].rohr; blick.weit = lerche ? 14 : r ? r.L * 1.5 : 16; blick.ziel.set(0, lerche ? 1.1 : r ? r.r * 1.6 : 1, lerche ? -1 : 0);
+  boden.scale.setScalar(r ? 3 : 1);
+}
+selTyp.onchange = () => { lacke(); neu(); }; sel.onchange = neu;
 let ruderAn = false, licht = false, nacht = false;
 document.getElementById('ruder').onclick = () => { ruderAn = !ruderAn; };
 document.getElementById('klappen').onclick = () => { f.klappen = f.klappen >= 1 ? 0 : f.klappen + 1 / 3; };
-document.getElementById('licht').onclick = () => { licht = !licht; Object.assign(f.sys, { haupt: licht, warn: licht, lande: licht }); };
-document.getElementById('motor').onclick = () => { f.drehzahl = f.drehzahl ? 0 : 2300; };
+document.getElementById('raeder').onclick = () => { lage.raeder = lage.raeder ? 0 : 1; };
+document.getElementById('licht').onclick = () => { licht = !licht; lage.licht = lage.lande = licht; Object.assign(f.sys, { haupt: licht, warn: licht, lande: licht }); };
+document.getElementById('motor').onclick = () => { f.drehzahl = f.drehzahl ? 0 : 2300; lage.motor = !lage.motor; };
 document.getElementById('nacht').onclick = () => { nacht = !nacht; sonne.intensity = nacht ? 0.08 : 0.85; himmel.intensity = nacht ? 0.12 : 0.55; szene.background.set(nacht ? 0x0d1420 : 0x9cc3e4); };
 // Kamera um das Flugzeug
 const blick = { az: 2.3, el: 0.25, weit: 14, ziel: new THREE.Vector3(0, 1.1, -1) };
+lacke(); neu();
 let zieht = null;
 addEventListener('pointerdown', e => { if (e.target.tagName !== 'CANVAS') return; zieht = [e.clientX, e.clientY]; });
 addEventListener('pointerup', () => { zieht = null; });
 addEventListener('pointermove', e => { if (!zieht) return; blick.az -= (e.clientX - zieht[0]) * 0.008; blick.el = Math.max(-0.4, Math.min(1.5, blick.el + (e.clientY - zieht[1]) * 0.006)); zieht = [e.clientX, e.clientY]; });
-addEventListener('wheel', e => { blick.weit = Math.max(2, Math.min(60, blick.weit * (e.deltaY > 0 ? 1.1 : 0.9))); });
+addEventListener('wheel', e => { blick.weit = Math.max(2, Math.min(200, blick.weit * (e.deltaY > 0 ? 1.1 : 0.9))); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); });
 let t = 0;
 function bild(dt = 1 / 60) {
   t += dt;
   if (ruderAn) { f.ruder.hoehe = Math.sin(t * 1.3); f.ruder.quer = Math.sin(t * 1.7); f.ruder.seite = Math.sin(t * 1.1); }
-  flugzeug.stelle(f, dt);
+  if (selTyp.value === 'lerche') flugzeug.stelle(f, dt); else flugzeug.stelle(lage, dt, blick.weit);
   const c = Math.cos(blick.el);
   kamera.position.set(blick.ziel.x + Math.sin(blick.az) * c * blick.weit, blick.ziel.y + Math.sin(blick.el) * blick.weit, blick.ziel.z + Math.cos(blick.az) * c * blick.weit);
   kamera.lookAt(blick.ziel); renderer.render(szene, kamera);
 }
 function schleife() { bild(); requestAnimationFrame(schleife); }
 schleife();
-window.__schau = { f, blick, bild, kamera, szene, renderer, setzeLack: n => { sel.value = n; neu(); } };
+window.__schau = { f, blick, bild, kamera, szene, renderer, lage, setzeLack: n => { sel.value = n; neu(); }, setzeTyp: (t, l) => { selTyp.value = t; lacke(); if (l) sel.value = l; neu(); } };
 </script>
 </body>
 </html>
