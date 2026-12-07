@@ -71,7 +71,7 @@ export class Kamera {
     // Zu Fuß: Die Kamera steht hinter der Figur und schaut ihr über die Schulter (E.fuss = 'figur'),
     // oder sie ist der Kopf des Menschen (E.fuss = 'augen', umschalten mit der Kamera-Taste)
     if (geher) {
-      lerche.gruppe.visible = true; lerche.sicht(E.modell !== false, false); blick.brettWeg = true; k.clearViewOffset(); k.fov = 70; k.up.set(0, 1, 0);
+      lerche.gruppe.visible = true; lerche.sicht(E.modell !== false, false); blick.brettWeg = true; blick.d3 = false; if (lerche.cockpit) lerche.cockpit.zeige(false); k.clearViewOffset(); k.fov = 70; k.up.set(0, 1, 0);
       const boden = bodenHoehe(geher.x, geher.z), el = Math.max(-0.7, Math.min(0.7, blick.el)), vx = -Math.sin(geher.kurs), vz = Math.cos(geher.kurs);
       const naeher = (this.eingabe.unten('Equal', 'BracketRight', 'NumpadAdd') ? 1 : 0) - (this.eingabe.unten('Minus', 'NumpadSubtract') ? 1 : 0);
       blick.fuss = Math.max(FUSS_NAH, Math.min(FUSS_WEIT, (blick.fuss || FUSS_ABSTAND) * Math.exp(-naeher * 1.2 * dt)));
@@ -94,7 +94,11 @@ export class Kamera {
     this.fuss = null;
     // Wer im Cockpit zur Seite oder nach oben schaut, sieht das Instrumentenbrett nicht mehr – dafür Flügel und Streben
     blick.brettWeg = E.kamera === 'cockpit' && (Math.abs(blick.jetztAz) > 0.5 || blick.jetztEl > 0.3);
-    lerche.gruppe.visible = E.kamera !== 'cockpit' || blick.brettWeg;
+    // 3D-Cockpit aus Meshy (Einstellung, zuerst an): kein gemaltes Brett, die Uhren sind im Bild (js/cockpit3d.js)
+    const C = lerche.cockpit;
+    blick.d3 = E.kamera === 'cockpit' && E.cockpit3d !== false && !!(C && C.da);
+    if (C) C.zeige(blick.d3);
+    lerche.gruppe.visible = E.kamera !== 'cockpit' || blick.brettWeg || blick.d3;
     lerche.sicht(E.modell !== false, E.kamera === 'cockpit');       // im Cockpit immer die selbst gebaute Lerche (mit Sitzen und Brett)
     if (E.kamera === 'cockpit') {
       // Der Kopf des Piloten. Das Instrumentenbrett verdeckt unten das Bild, deshalb liegt der Horizont weiter oben.
@@ -102,7 +106,7 @@ export class Kamera {
       V.set(...f.T.auge).applyQuaternion(Q); k.position.set(f.p[0] + V.x, f.p[1] + V.y, f.p[2] + V.z);
       k.quaternion.copy(Q).multiply(UM).multiply(Q2.setFromAxisAngle(HOCH, -blick.jetztAz)).multiply(Q3.setFromAxisAngle(QUER, blick.jetztEl));
       k.fov = 70;
-      if (blick.brettWeg) k.clearViewOffset(); else { const mehr = 1 + BRETT_ANTEIL * 0.75; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }
+      if (blick.brettWeg || blick.d3) k.clearViewOffset(); else { const mehr = 1 + BRETT_ANTEIL * 0.75; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }
     } else {
       k.clearViewOffset();
       if (E.kamera === 'hinten') {
