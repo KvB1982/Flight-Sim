@@ -40,7 +40,7 @@ export class Kamera {
   }
   // Alle Formen des Flugzeugs (ohne Schilder und Punkte), einmal gesammelt – gegen sie wird zu Fuß die Sicht geprüft
   formen() {
-    if (!this._formen) { this._formen = []; this.lerche.gruppe.traverse(o => { if (o.isMesh) this._formen.push(o); }); }
+    if (!this._formen) this._formen = this.lerche.selbst.slice();    // auch wenn das fertige Modell zu sehen ist: es hat ungefähr dieselbe Form
     this.lerche.gruppe.updateMatrixWorld(true); return this._formen;
   }
   // Liegt über der Stelle (x, z) ein Flügel? Dann gibt es die Höhe knapp unter seiner Unterseite zurück, sonst unendlich.
@@ -71,7 +71,7 @@ export class Kamera {
     // Zu Fuß: Die Kamera steht hinter der Figur und schaut ihr über die Schulter (E.fuss = 'figur'),
     // oder sie ist der Kopf des Menschen (E.fuss = 'augen', umschalten mit der Kamera-Taste)
     if (geher) {
-      lerche.gruppe.visible = true; blick.brettWeg = true; k.clearViewOffset(); k.fov = 70; k.up.set(0, 1, 0);
+      lerche.gruppe.visible = true; lerche.sicht(E.modell !== false, false); blick.brettWeg = true; k.clearViewOffset(); k.fov = 70; k.up.set(0, 1, 0);
       const boden = bodenHoehe(geher.x, geher.z), el = Math.max(-0.7, Math.min(0.7, blick.el)), vx = -Math.sin(geher.kurs), vz = Math.cos(geher.kurs);
       const naeher = (this.eingabe.unten('Equal', 'BracketRight', 'NumpadAdd') ? 1 : 0) - (this.eingabe.unten('Minus', 'NumpadSubtract') ? 1 : 0);
       blick.fuss = Math.max(FUSS_NAH, Math.min(FUSS_WEIT, (blick.fuss || FUSS_ABSTAND) * Math.exp(-naeher * 1.2 * dt)));
@@ -95,6 +95,7 @@ export class Kamera {
     // Wer im Cockpit zur Seite oder nach oben schaut, sieht das Instrumentenbrett nicht mehr – dafür Flügel und Streben
     blick.brettWeg = E.kamera === 'cockpit' && (Math.abs(blick.jetztAz) > 0.5 || blick.jetztEl > 0.3);
     lerche.gruppe.visible = E.kamera !== 'cockpit' || blick.brettWeg;
+    lerche.sicht(E.modell !== false, E.kamera === 'cockpit');       // im Cockpit immer die selbst gebaute Lerche (mit Sitzen und Brett)
     if (E.kamera === 'cockpit') {
       // Der Kopf des Piloten. Das Instrumentenbrett verdeckt unten das Bild, deshalb liegt der Horizont weiter oben.
       Q.set(f.q[0], f.q[1], f.q[2], f.q[3]);

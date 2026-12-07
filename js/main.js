@@ -714,6 +714,7 @@ function maleMenue() {
   $('bNeigen').classList.toggle('an', neigung.an);
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
+  $('bModell').textContent = 'Lerche: ' + (E.modell !== false ? 'fertiges 3D-Modell' : 'selbst gebaut'); $('bModell').classList.toggle('an', E.modell !== false);
   $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (Tab)'; $('bDaten').classList.toggle('an', E.daten !== false);
   // Was auf den Kacheln der Startseite unten steht: der Stand je Modul
   const geschafft = LEKTIONEN.filter(l => stand[l.id]).length;
@@ -768,6 +769,7 @@ $('plKarten').onclick = () => { const p = planer.plan().punkte.filter(x => x.art
 $('bAlles').onclick = () => { E.allesOffen = !E.allesOffen; merke(); maleMenue(); };
 $('eMenue').onclick = menue;
 $('bWeg').onclick = () => { E.weg = !E.weg; merke(); maleMenue(); };
+$('bModell').onclick = () => { E.modell = E.modell === false; merke(); maleMenue(); };
 $('bDaten').onclick = () => { E.daten = E.daten === false; merke(); maleMenue(); };
 $('bVerkehr').onclick = () => { E.verkehr = E.verkehr === false; merke(); maleMenue(); };
 $('bTon').onclick = () => { E.ton = !E.ton; merke(); maleMenue(); };
