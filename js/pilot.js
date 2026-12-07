@@ -1,19 +1,18 @@
-// Flugsimulator – die Pilotin zu Fuß beim Außencheck: eine echte 3D-Figur mit Knochen und Bewegungen.
+// Flugsimulator – der Pilot zu Fuß beim Außencheck: eine echte 3D-Figur mit Knochen und Bewegungen.
 //
-// Die Figur kommt aus dem Schwester-Spiel Police Quest (dort heißt sie Kim): ein Modell aus 3D AI Studio mit einem Gerüst
-// aus 30 Knochen (modelle/pilot.glb). Die Bewegungen liegen in einer eigenen Datei (modelle/pilot_bewegungen.glb):
+// Die Figur kommt aus dem Schwester-Spiel Police Quest (dort heißt sie Kim) – nicht in Uniform, sondern privat in Jeans und
+// rotem Pulli, wie ein Hobby-Pilot (dort kim_zivil2.glb, mit Meshy gemacht), auf Kims Gerüst aus 30 Knochen (modelle/pilot.glb). Die Bewegungen liegen in einer eigenen Datei (modelle/pilot_bewegungen.glb):
 // Aufnahmen echter Menschen von Mixamo, auf Kims Gerüst umgerechnet. Wir brauchen davon nur vier:
 //   stehen · umsehen · gehen · laufen
 // Je nach Tempo blendet das Spiel weich zwischen ihnen um, so wie in Police Quest (js/polizist.js dort).
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
 const THREE = window.THREE;
-const GROSS = 1.8;                  // so groß ist die Figur im Spiel (Meter, mit Mütze)
-const MODELL_HOCH = 1.871;          // so groß ist sie in der Datei
+const GROSS = 1.8;                  // so groß ist die Figur im Spiel (Meter)
 const TEMPO_GEHEN = 0.89, TEMPO_LAUFEN = 4.56;     // so schnell (Meter pro Sekunde) sind die Aufnahmen – danach richtet sich, wie schnell die Beine laufen
 const AB_LAUFEN = 2.0;              // ab diesem Tempo wird gelaufen statt gegangen
 const WECHSEL = 7;                  // so schnell wird zwischen zwei Bewegungen umgeblendet (größer = schneller)
-const HELLER = 1.35;                // die dunkelblaue Uniform wäre sonst fast schwarz
+const HELLER = 1.12;                // etwas heller, sonst wirken Pulli und Jeans zu dunkel (wie in Police Quest)
 const UMSEHEN = [9, 24];            // wer herumsteht, sieht sich alle 9 bis 24 Sekunden einmal um
 const BRAUCHE = ['stehen', 'umsehen', 'gehen', 'laufen'];
 
@@ -25,10 +24,13 @@ export class Pilot {
     const lader = new GLTFLoader(), basis = new URL('../modelle/', import.meta.url).href;
     const hole = name => new Promise((ok, nein) => lader.load(basis + name, ok, undefined, nein));
     Promise.all([hole('pilot.glb'), hole('pilot_bewegungen.glb')]).then(([gltf, bew]) => this.baue(gltf.scene, bew.animations))
-      .catch(f => console.warn('Pilotin nicht geladen', f));
+      .catch(f => console.warn('Pilot nicht geladen', f));
   }
   baue(modell, clips) {
-    modell.scale.multiplyScalar(GROSS / MODELL_HOCH);
+    // Wie groß ist sie in der Datei? Einmal messen und auf GROSS bringen
+    modell.updateMatrixWorld(true);
+    const kasten = new THREE.Box3().setFromObject(modell), hoch = kasten.max.y - kasten.min.y;
+    if (hoch > 0.1) modell.scale.multiplyScalar(GROSS / hoch);
     modell.traverse(o => {
       if (!o.isMesh) return; o.frustumCulled = false;            // die Figur ist zu Fuß immer im Bild
       const m = o.material;
