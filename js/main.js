@@ -335,7 +335,7 @@ eingabe.wenn = {
   klappenEin() { if (klemmt()) return; if (f.klappenStufe > 0) { f.klappenStufe--; melde(`Klappen ${f.T.klappen[f.klappenStufe]}°`, 'info', 2); } },
   kamera() {
     // Zu Fuß: zwischen „hinter der Figur“ und „mit ihren Augen“ wechseln
-    if (geher) { E.fuss = E.fuss === 'augen' ? 'figur' : 'augen'; merke(); melde(E.fuss === 'augen' ? 'Blick: mit den Augen der Pilotin' : 'Blick: hinter der Pilotin', 'info', 2); return; }
+    if (geher) { E.fuss = E.fuss === 'augen' ? 'figur' : 'augen'; merke(); melde(E.fuss === 'augen' ? 'Blick: mit den Augen des Piloten' : 'Blick: hinter dem Piloten', 'info', 2); return; }
     E.kamera = KAMERAS[(KAMERAS.indexOf(E.kamera) + 1) % KAMERAS.length]; kam.alt = null; kam.mitte(); merke(); },
   blickMitte() { kam.mitte(); },
   weg() { E.weg = !E.weg; merke(); melde(E.weg ? 'Flugweg in der Luft: an' : 'Flugweg in der Luft: aus', 'info', 3); },
