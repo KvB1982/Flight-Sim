@@ -11,6 +11,7 @@
 // damit das Fahrwerk im Flug verschwinden kann.
 // Achsen: x = zur linken Fläche, y = oben, z = vorn. Der Nullpunkt liegt am Boden unter dem Flugzeug (Räder stehen auf y = 0).
 import { Teil, Ansicht, rumpf, flaeche, spitze, dreh, strebe, feld, einfarbig, leinwand, farbFelder, schrift, vieleck, glasMalen, lackMaterial, BILD } from './flugzeugteile.js';
+import { MODELLE, NAH, ladeModell, aufMass } from './verkehrmodelle.js';
 const THREE = window.THREE;
 const GRAD = Math.PI / 180;
 const M4 = () => new THREE.Matrix4();
@@ -432,9 +433,22 @@ const SCHEIBE = new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true
 export function baueVerkehr(typ, lack) {
   const T = TYPEN[typ], F = formen(typ), Te = teileVon(typ), mat = stoffVon(typ, lack || LACKE_VON[typ][0]), g = new THREE.Group();
   g.rotation.order = 'YXZ';
-  g.add(new THREE.Mesh(F.fest, mat));
+  const koerper = new THREE.Mesh(F.fest, mat); g.add(koerper);
   const fw = new THREE.Mesh(F.fahrwerk, mat); g.add(fw);
   const prop = F.prop ? new THREE.Mesh(F.prop, mat) : null; if (prop) g.add(prop);
+  // Fertiges 3D-Modell aus Meshy (js/verkehrmodelle.js): nur für die Lackierung, die das Modell trägt, und nur in der Nähe
+  let echt = null;
+  const M = MODELLE[typ];
+  if (M && (lack || LACKE_VON[typ][0]) === M.lack) ladeModell(typ).then(fertig => {
+    if (!fertig) return;
+    const soll = new THREE.Box3(), b = new THREE.Box3();
+    for (const f of [F.fest, F.fahrwerk]) { f.computeBoundingBox(); b.copy(f.boundingBox); soll.union(b); }
+    const teile = aufMass(typ, soll, T.fahrwerk.fest, T.triebwerke);
+    if (!teile) return;
+    echt = { fest: new THREE.Mesh(teile.fest, fertig.stoff), fw: teile.fahrwerk ? new THREE.Mesh(teile.fahrwerk, fertig.stoff) : null };
+    echt.fest.visible = false; g.add(echt.fest);
+    if (echt.fw) { echt.fw.visible = false; g.add(echt.fw); }
+  });
   const scheiben = Te.scheiben.map(([x, y, z, R]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(R, 24), SCHEIBE); m.position.set(x, y, z); g.add(m); return m; });
   const lampe = (farbe, x, y, z, gross) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: scheinBild(), color: farbe, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -450,9 +464,12 @@ export function baueVerkehr(typ, lack) {
     gruppe: g, typ,
     stelle(a, dt, abstand = 100) {
       g.position.set(a.x, a.y, a.z); g.rotation.set(-(a.nick || 0), -a.kurs, a.roll || 0);
-      fw.visible = T.fahrwerk.fest || a.raeder > 0.5;
+      const raeder = T.fahrwerk.fest || a.raeder > 0.5;
+      const nah = !!echt && abstand < NAH[T.klein ? 'klein' : 'gross'];
+      koerper.visible = !nah; fw.visible = !nah && raeder;
+      if (echt) { echt.fest.visible = nah; if (echt.fw) echt.fw.visible = nah && raeder; }
       const laeuft = a.motor !== false && T.triebwerke.length > 0;
-      if (prop) prop.visible = !laeuft; for (const s of scheiben) s.visible = laeuft;
+      if (prop) prop.visible = !laeuft && !nah; for (const s of scheiben) s.visible = laeuft;
       uhr += dt;
       // Lichter wachsen mit dem Abstand ein wenig mit, damit man andere Flugzeuge von weitem blinken sieht
       const mal = Math.max(1, abstand / 350), an = a.licht !== false && T.art !== 'segler';
