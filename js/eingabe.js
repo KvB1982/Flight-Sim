@@ -49,7 +49,7 @@ export class Eingabe {
       this.taste[ev.code] = true;
       const k = { KeyF: 'klappenAus', KeyV: 'klappenEin', KeyC: 'kamera', KeyP: 'pause', KeyN: 'neu', KeyH: 'hilfe', KeyU: 'blickMitte', KeyR: 'weg', Escape: 'pause', KeyX: 'brett', KeyY: 'liste', KeyZ: 'liste', Enter: 'tun', KeyM: 'karte', KeyO: 'raffer', F2: 'marke', F1: 'unterlagen', F3: 'plankurz', F4: 'ils', F5: 'wetter', Tab: 'daten' }[ev.code];
       if (k) this.druecke(k);
-      if (/^Digit\d$/.test(ev.code) && this.ziffer && this.ziffer(+ev.code.slice(5))) return;      // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer
+      if (/^Digit\d$/.test(ev.code) && this.ziffer && this.ziffer(+ev.code.slice(5), ev.shiftKey)) return;      // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer
       if (/^Digit\d$/.test(ev.code)) this.e.gas = ev.code === 'Digit0' ? 1 : +ev.code.slice(5) / 10;
     });
     window.addEventListener('keyup', ev => { this.taste[ev.code] = false; });

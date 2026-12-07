@@ -22,7 +22,8 @@
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
 <div id="meldungen"></div>
-<div id="schule"><div id="sKopf"><span id="sName"></span></div><div id="sLehrer"></div><div id="sAufgabe"></div><div id="sTipp"></div><div id="sLeiste"><div id="sBalken"></div></div></div>
+<div id="schule"><div id="sKopf"><span id="sName"></span></div><div id="sLehrer"></div><div id="sAufgabe"></div><div id="sTipp"></div><div id="sLeiste"><div id="sBalken"></div></div><button id="sNeu" class="klein">↻ Neu anfangen</button></div>
+<div id="notfall"></div>
 <div id="ergebnis">
   <div class="karte">
     <h1 id="eTitel"></h1><div id="eSterne"></div>
@@ -136,6 +137,7 @@
         <button class="kachel" data-zu="frei"><i>🛩️</i><b>Freier Flug</b><span>Einfach losfliegen in Lerchenfeld</span><em id="kFrei"></em></button>
         <button class="kachel" data-zu="ueberland"><i>🗺️</i><b>Geplanter Flug</b><span>Von Platz zu Platz durchs Alpenvorland</span><em id="kUeberland"></em></button>
         <button class="kachel" data-zu="ganz"><i>🧰</i><b>Der ganze Flug</b><span>Außencheck, Checklisten, Platzrunde, Flugbuch</span><em id="kGanz"></em></button>
+        <button class="kachel" data-zu="herausforderungen"><i>🏅</i><b>Herausforderungen</b><span>30 kurze Flüge mit Wetter und Ausfällen</span><em id="kHerausf"></em></button>
         <button class="kachel" data-zu="buch"><i>📒</i><b>Flugbuch &amp; Rekorder</b><span>Deine Flüge und Aufzeichnungen</span><em id="kBuch"></em></button>
         <button class="kachel" data-zu="einst"><i>⚙️</i><b>Einstellungen</b><span>Steuerung, Hilfen, Ansicht, Ton</span><em id="kEinst"></em></button>
       </div>
@@ -171,6 +173,12 @@
         auf Wunsch als ganzer Flug mit Außencheck, Tanken und Checklisten.</p>
       <button id="bPlan">✏️ Flug planen</button>
       <button id="bKarten">🛬 Flugplatzkarten ansehen</button>
+    </div>
+    <div class="mSeite" data-seite="herausforderungen">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">🏅 Herausforderungen</h2>
+      <p class="hinweis">Kurze Flüge mitten in der Handlung: Seitenwind, Nebel, Motor stottert, Klappen klemmen, Strom weg. Jede hat ein Ziel und bis zu drei Sterne. Gefahr kündigt sich an – achte auf Warnungen. Nach dem Flug siehst du deinen Weg von oben und von der Seite.</p>
+      <div id="wHerausf"></div>
     </div>
     <div class="mSeite" data-seite="ganz">
       <button class="zurueck" data-zu="start">← Zurück</button>

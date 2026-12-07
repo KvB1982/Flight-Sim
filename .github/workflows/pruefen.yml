@@ -36,3 +36,5 @@ jobs:
         run: node tools/verkehr.mjs
       - name: Wetter und ILS
         run: node tools/ils.mjs
+      - name: Herausforderungen
+        run: node tools/herausforderungen.mjs

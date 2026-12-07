@@ -10,7 +10,11 @@ const GELB = '#ffc43c', BLAU = 'rgba(120,225,255,0.85)', GRAU = '#8fa3b3', ROT =
 // soll   : Punkte des Soll-Wegs { x, y, z } oder null
 // marken : Stellen, an denen die Lehrerin etwas angemerkt hat { x, z }
 // mitAnflug : true = rechts den Endanflug von der Seite zeigen (sonst die Höhe über die Zeit)
-export function maleNachflug(c, spur, soll, marken, mitAnflug) {
+// bahn   : andere Bahn als Lerchenfeld 36 { lang, breit, zielpunkt, titel } – dann sind alle Punkte schon so gedreht,
+//          dass die Bahn bei z = 0 beginnt und in Landerichtung nach oben zeigt (x = links der Mittellinie). Ohne: Lerchenfeld.
+let B = PLATZ, ANDERS = null;
+export function maleNachflug(c, spur, soll, marken, mitAnflug, bahn) {
+  B = bahn ? { ...PLATZ, ...bahn } : PLATZ; ANDERS = bahn || null;
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = 720, H = 300;
   c.width = W * dpr; c.height = H * dpr;
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -36,9 +40,9 @@ function linie(g, punkte, farbe, breit, strich) {
 
 // ---------------------------------------------------------------- der Weg von oben
 function vonOben(g, x0, y0, w, h, spur, soll, marken) {
-  kasten(g, x0, y0, w, h, 'Dein Weg von oben (Norden ist oben)');
+  kasten(g, x0, y0, w, h, ANDERS && ANDERS.titel ? ANDERS.titel : 'Dein Weg von oben (Norden ist oben)');
   // Wie groß muss die Karte sein? Alles soll hineinpassen: Flug, Soll-Weg und die Bahn.
-  const alle = [...spur, ...(soll || []), { x: 0, z: 0 }, { x: 0, z: PLATZ.lang }];
+  const alle = [...spur, ...(soll || []), { x: 0, z: 0 }, { x: 0, z: B.lang }];
   let xa = Infinity, xb = -Infinity, za = Infinity, zb = -Infinity;
   for (const p of alle) { xa = Math.min(xa, p.x); xb = Math.max(xb, p.x); za = Math.min(za, p.z); zb = Math.max(zb, p.z); }
   const rand = 22, oben = 30, m = Math.min((w - 2 * rand) / Math.max(xb - xa, 200), (h - oben - rand) / Math.max(zb - za, 200));
@@ -48,7 +52,8 @@ function vonOben(g, x0, y0, w, h, spur, soll, marken) {
   g.save(); g.beginPath(); g.rect(x0, y0 + 24, w, h - 24); g.clip();
   // Flugplatz: Bahn, Rollweg, Vorfeld
   const V = PLATZ.vorfeld, eck = (xl, xr, zu, zo, farbe) => { const [a, b] = P({ x: xl, z: zo }), [c2, d] = P({ x: xr, z: zu }); g.fillStyle = farbe; g.fillRect(Math.min(a, c2), Math.min(b, d), Math.max(1.5, Math.abs(c2 - a)), Math.max(1.5, Math.abs(d - b))); };
-  eck(V.x - 48, V.x + 28, V.z - 58, V.z + 58, '#3a4652'); eck(-49, -41, 21, PLATZ.lang - 21, '#3a4652'); eck(-PLATZ.breit / 2, PLATZ.breit / 2, 0, PLATZ.lang, '#6c7b88');
+  if (!ANDERS) { eck(V.x - 48, V.x + 28, V.z - 58, V.z + 58, '#3a4652'); eck(-49, -41, 21, PLATZ.lang - 21, '#3a4652'); }
+  eck(-B.breit / 2, B.breit / 2, 0, B.lang, '#6c7b88');
   if (soll) linie(g, soll.map(P), BLAU, 1.5, [6, 5]);
   linie(g, spur.map(P), GELB, 2.2);
   // Anfang (Kreis) und Ende (Punkt), dazu die Stellen mit einer Anmerkung
@@ -79,12 +84,12 @@ function vonDerSeite(g, x0, y0, w, h, spur, auf) {
   // rückwärts vom Aufsetzen: alles, was auf der Verlängerung der Bahn lag
   let ab = auf; while (ab > 0 && Math.abs(spur[ab - 1].x) < 350 && spur[ab - 1].z < spur[ab].z + 5 && spur[ab - 1].z > -4700) ab--;
   const stueck = spur.slice(ab, Math.min(spur.length, auf + 8)), zMin = Math.min(-600, stueck[0].z), zMax = Math.max(300, spur[auf].z + 80);
-  const soll = z => Math.max(0, (PLATZ.zielpunkt - z) * Math.tan(PLATZ.gleitweg));
+  const soll = z => Math.max(0, (B.zielpunkt - z) * Math.tan(B.gleitweg));
   const hMax = Math.max(200, ...stueck.map(p => p.h / FT), soll(zMin) / FT) * 1.1;
   const A = hoehenAchse(g, x0, y0, w, h, 0, hMax), X = z => A.li + (z - zMin) / (zMax - zMin) * (A.re - A.li);
   // die Bahn als dicker Strich am Boden
-  g.strokeStyle = '#6c7b88'; g.lineWidth = 5; g.beginPath(); g.moveTo(X(0), A.un + 2); g.lineTo(Math.min(A.re, X(PLATZ.lang)), A.un + 2); g.stroke();
-  linie(g, [[X(zMin), A.Y(soll(zMin) / FT)], [X(PLATZ.zielpunkt), A.Y(0)]], BLAU, 1.5, [6, 5]);
+  g.strokeStyle = '#6c7b88'; g.lineWidth = 5; g.beginPath(); g.moveTo(X(0), A.un + 2); g.lineTo(Math.min(A.re, X(B.lang)), A.un + 2); g.stroke();
+  linie(g, [[X(zMin), A.Y(soll(zMin) / FT)], [X(B.zielpunkt), A.Y(0)]], BLAU, 1.5, [6, 5]);
   linie(g, stueck.map(p => [X(p.z), A.Y(Math.max(0, p.h / FT))]), GELB, 2.2);
   g.fillStyle = GELB; g.beginPath(); g.arc(X(spur[auf].z), A.un, 4, 0, 7); g.fill();
   g.fillStyle = GRAU; g.textAlign = 'left'; g.fillText(`${(-zMin / 1000).toFixed(1)} km vor der Bahn`, A.li, y0 + h - 9);
