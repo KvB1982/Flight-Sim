@@ -6,7 +6,12 @@ export const WETTER = {
   ruhig: { name: 'Windstill', aus: 0, kn: 0, boe: 0, unruhe: 0 },
   leicht: { name: 'Leichter Wind von vorn (8 kn)', aus: 350, kn: 8, boe: 2, unruhe: 0.3 },
   seite: { name: 'Seitenwind von links (10 kn)', aus: 290, kn: 10, boe: 3, unruhe: 0.5 },
-  boeig: { name: 'Böig von rechts (15 kn, Böen 24)', aus: 50, kn: 15, boe: 9, unruhe: 1 }
+  boeig: { name: 'Böig von rechts (15 kn, Böen 24)', aus: 50, kn: 15, boe: 9, unruhe: 1 },
+  // Stufe 5: Wolkendecke und schlechte Sicht (decke = Untergrenze in Fuß über dem Startplatz, dicke in Metern, sicht in Metern; siehe js/wetter.js).
+  // Der Wind ist mit Absicht derselbe wie bei einem Wetter oben: Dann passen die Funk-Aufnahmen des Flugleiters weiter.
+  wolken: { name: 'Bewölkt (Decke 2500 ft, Sicht 10 km)', aus: 290, kn: 10, boe: 3, unruhe: 0.5, decke: 2500, dicke: 700, sicht: 10000 },
+  tief: { name: 'Tiefe Wolken (Decke 600 ft, Sicht 3 km)', aus: 350, kn: 8, boe: 2, unruhe: 0.3, decke: 600, dicke: 900, sicht: 3000 },
+  nebel: { name: 'Hochnebel (Decke 300 ft, Sicht 1,5 km)', aus: 0, kn: 0, boe: 0, unruhe: 0, decke: 300, dicke: 800, sicht: 1500 }
 };
 
 export function neueLuft(w) {

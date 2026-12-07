@@ -34,3 +34,5 @@ jobs:
         run: node tools/autopilot.mjs
       - name: Luftverkehr
         run: node tools/verkehr.mjs
+      - name: Wetter und ILS
+        run: node tools/ils.mjs

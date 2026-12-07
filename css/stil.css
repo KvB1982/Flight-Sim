@@ -164,6 +164,7 @@ body.mit-touch #funk { bottom: auto; left: 50%; transform: translateX(-50%); top
 
 /* ---- Autopilot: Kasten am linken Rand. Zugeklappt nur eine kleine Zeile, aufgeklappt drei Zeilen (Höhe, Kurs, Tempo) mit − und ＋ */
 #ap { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 118px; display: none; flex-direction: column; gap: 5px; background: rgba(14, 19, 24, 0.84); border-radius: 10px; padding: 5px; z-index: 5; }
+body.mit-ils:not(.mit-touch) #ap { top: max(118px, var(--ils-unten, 118px)); }
 #ap.an { display: flex; } #ap.aktiv { box-shadow: 0 0 0 2px #5fd07a; }
 #apKopf { padding: 6px 10px; font-size: 14px; text-align: left; border-color: transparent; background: transparent; white-space: nowrap; } #ap.aktiv #apKopf { color: #8fe6a3; font-weight: 600; }
 #apZeilen, #apAus { display: none; } #ap.auf #apZeilen { display: flex; flex-direction: column; gap: 5px; } #ap.auf #apAus { display: block; }
