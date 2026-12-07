@@ -16,7 +16,7 @@ in der Kiste |x| < 0,66, y −0,56 … 0,93, z −1,32 … 0,93 aufgeschnitten, 
 | Brett (Vorderseite) | z 0,68 | Auge bis Brett ≈ 0,84 |
 | Scheibenfuß Mitte | z 0,86, y 0,555, nach außen tiefer und weiter hinten | Scheibe ohne Mittelstrebe |
 | Scheibe oben | y 0,85 | – |
-| A-Säule unten → oben | [±0,535, 0,50, 0,78] → [±0,47, 0,79, 0,40] | schräg nach hinten |
+| A-Säule (Vorderkante) | y 0,37 bei z 0,44 → y 0,78 bei z 0,40, x ±0,51…0,55, 6,5 cm tief | steht hinter dem Brett, davor Glas (seit 07.12.2026 abends) |
 | Türfenster | z 0,03 … 0,62, y 0,33 … 0,72 | – |
 | Kopf des Piloten | [0,25, 0,70, −0,16] | linker Sitz, 0,25 neben der Mitte |
 
@@ -47,5 +47,9 @@ Kristian sah Lücken zwischen Blendschutz, Haube und Säulen. Ursachen und Regel
 - Das Außenmodell wird bis z 0,93 weggeschnitten. Alles, was das Cockpit nicht selbst zudeckt, ist dort ein Loch in eine hohle Hülle.
   Deshalb reicht die Abdeckung über dem Brett bis z 0,95 (über die Schnittkante hinaus) und liegt dort 3 mm über der Haube (`HAUBE`, gemessen mit senkrechten Strahlen auf das Modell bei z 0,95).
 - Die Abdeckung beginnt hinten genau an der Oberkante der schwarzen Wand hinter dem Brett (y 0,495, z 0,70) und geht bis an beide Seitenwände (±0,55).
-- Die Seitenwände reichen vorn bis z 0,96 und unter die Abdeckung, der Fuß der Säule sitzt auf der Abdeckung.
+- Die Seitenwände reichen vorn bis z 0,96 und unter die Abdeckung; der Fuß der Säule steht seit 07.12.2026 abends hinter dem Brett auf der Fensterbank.
 - **Wer die Schnitt-Ebenen (`KABINE`) oder das Außenmodell ändert, misst die Haube neu und prüft das Cockpit aus mehreren Blicken (geradeaus, nach unten, links, rechts, Mitte hinten).**
+
+## Säulen hinter dem Brett (07.12.2026 abends)
+
+In der echten Vorlage steht die Säule ein gutes Stück hinter dem Brett; Brett und Blendschutz stehen frei im Fenster, neben ihnen sieht man durch Glas hinaus. So ist es jetzt gebaut (`PF`, `PB`, `SIMS` in `js/cockpit3d.js`). Säulen, Himmel und Sonnenblenden haben die Farbe der Türverkleidung.
