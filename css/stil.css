@@ -102,7 +102,7 @@ body.mit-liste #meldungen { left: max(10px, env(safe-area-inset-left)); transfor
 #planer { position: fixed; inset: 0; display: none; background: #121a22; z-index: 11; }
 #planer.an { display: flex; }
 #plKarte { position: relative; flex: 1; min-width: 0; } #plBild { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-#plZoom { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; } #plZoom button, #fkLeiste button { background: rgba(23, 32, 42, 0.92); color: #e9eef2; font-size: 15px; padding: 6px 12px; }
+#plZoom { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; } #plZoom button, #fkLeiste button { background: rgba(23, 32, 42, 0.92); color: #e9eef2; font-size: 15px; padding: 6px 12px; }
 #plSeite { width: min(400px, 42vw); overflow-y: auto; padding: 14px 16px 30px; background: #17202a; touch-action: pan-y; }
 #plSeite h1 { margin: 0; font-size: 24px; } #plSeite h2 { font-size: 13px; margin: 14px 0 6px; color: #9fb0bd; text-transform: uppercase; letter-spacing: 0.06em; }
 #plSeite .wahl { align-items: center; } #plSeite .wahl b { min-width: 96px; text-align: center; font-size: 17px; }
@@ -111,12 +111,25 @@ body.mit-liste #meldungen { left: max(10px, env(safe-area-inset-left)); transfor
   .plPunkt i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; background: #e0208a; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; } .plPunkt span { flex: 1; } .plPunkt small { color: #9fb0bd; }
 #plBeine { font-size: 13.5px; } #plBeine div { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid #26333f; } #plBeine b { font-weight: 600; } #plBeine span { color: #cfe0ec; grid-column: 1 / 3; }
 #plHinweise div { margin-top: 6px; padding: 6px 10px; border-radius: 8px; border-left: 5px solid #ffc43c; background: rgba(14, 19, 24, 0.7); font-size: 14px; } #plHinweise div.schlimm { border-color: #ef5a4c; } #plHinweise div.gut { border-color: #5fd07a; }
+/* Flugplaner Schritt für Schritt: Leiste mit den Schritten, die Frage des Schritts, Vorschläge für die Route, Weiter/Zurück */
+#plSchritte { display: flex; gap: 3px; flex-wrap: wrap; margin: 8px 0 6px; } #plSchritte button { flex: 1 1 0; min-width: 62px; padding: 5px 3px !important; font-size: 12px !important; display: flex; flex-direction: column; align-items: center; gap: 2px; line-height: 1.1; }
+#plSchritte button i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; background: #33475a; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+#plSchritte button.ok i { background: #2a8a4a; } #plSchritte button.warn i { background: #c98a1a; } #plSchritte button.an { background: #2a5a8a; border-color: #7fbfff; color: #fff; }
+#plFrage { margin: 4px 0 8px; padding: 8px 10px; border-left: 5px solid #7fbfff; background: rgba(14, 19, 24, 0.7); border-radius: 8px; font-size: 14px; line-height: 1.35; } #plFrage b { color: #9fe0ff; }
+.plVonNach { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .plVonNach label { display: flex; gap: 6px; align-items: center; font-weight: 600; } .plVonNach select { font-size: 16px; padding: 6px; border-radius: 8px; background: #1d2832; color: #fff; border: 1px solid #44596b; max-width: 46vw; }
+#plRouten { display: flex; flex-direction: column; gap: 6px; } .plRoute { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px !important; border-radius: 10px; border: 1px solid #33475a; background: #1a242d; }
+.plRoute b { font-size: 15px; } .plRoute small { color: #ffdc3c; font-size: 12.5px; } .plRoute span { font-size: 13px; color: #cfe0ec; font-weight: normal; } .plRoute.an { border-color: #5fd07a; background: #1d3a28; }
+.plListe div { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid #26333f; font-size: 13.5px; } .plListe div.rot b, .plListe div.rot span { color: #ff8a7a; }
+#plFertig { margin-top: 12px; } #plFertig summary { cursor: pointer; font-weight: 600; color: #9fb0bd; }
+.plNav { display: flex; gap: 8px; margin: 16px 0 8px; } .plNav #plWeiter { flex: 1; padding: 12px !important; font-size: 18px !important; font-weight: 700; background: #2a5a8a; border-color: #7fbfff; } .plNav #plWeiter:disabled { opacity: 0.45; }
 #plLos { display: block; width: 100%; margin: 16px 0 8px; padding: 14px !important; font-size: 20px !important; font-weight: 700; background: #2a8a4a; border-color: #5fd07a; } #plLos:disabled { opacity: 0.45; }
 #plZurueck { display: block; width: 100%; }
 @media (max-width: 700px) { #planer.an { flex-direction: column; } #plKarte { flex: none; height: 45vh; } #plSeite { width: 100%; flex: 1; } }
 #flugkarte { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 900px); height: min(78vh, 640px); display: none; flex-direction: column; background: #17202a; border: 2px solid #33475a; border-radius: 12px; overflow: hidden; z-index: 8; }
 #flugkarte.an { display: flex; } #fkBild { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
-#fkLeiste { display: flex; gap: 8px; align-items: center; padding: 6px 10px; } #fkText { flex: 1; font-size: 13px; color: #cfe0ec; }
+/* Umschalter mit mehreren Knöpfen in einer Reihe (Karte im Flug, Flugplan in den Unterlagen): der gewählte leuchtet */
+.umschalter { display: flex; gap: 4px; padding: 6px 10px 0; flex-wrap: wrap; } .umschalter button { flex: 1; min-width: 0; } .umschalter button.an { background: #2a5a8a; border-color: #7fbfff; color: #fff; font-weight: 700; }
+#fkLeiste { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; } #fkText { flex: 1; font-size: 13px; color: #cfe0ec; }
 #funk { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); width: min(370px, 29vw);
   display: none; flex-direction: column; gap: 5px; background: rgba(14, 19, 24, 0.88); border-left: 5px solid #e07af0; border-radius: 10px; padding: 8px 10px 10px; z-index: 6; font-size: 14px; }
 #funk.an { display: flex; } #fuKopf { font-weight: 700; color: #f0b8f8; font-size: 13px; }
@@ -139,6 +152,8 @@ body.mit-touch #funk { bottom: auto; left: 50%; transform: translateX(-50%); top
 .leg { white-space: nowrap; margin-left: 8px; } .leg i { display: inline-block; width: 14px; height: 6px; border-radius: 3px; margin: 0 4px 1px 8px; } .leg i.strich { background: none; border-top: 2px dashed #ef5a4c; height: 0; margin-bottom: 3px; }
 #ulProfil { display: block; width: 100%; height: 230px; margin-top: 8px; border-radius: 10px; touch-action: none; cursor: ew-resize; }
 #ulRegler { display: block; width: 100%; margin: 6px 0 0; touch-action: none; accent-color: #ffdc3c; }
+#ulAnsicht { padding: 10px 0 0; max-width: 620px; } #ulTeil { display: none; } #ulTeilKarte { width: 100%; height: min(58vh, 520px); border-radius: 10px; display: block; margin-top: 10px; }
+#ulTeilRahmen { overflow-x: auto; } #ulTeilTab { border-collapse: collapse; font-size: 13.5px; width: 100%; } #ulTeilTab th, #ulTeilTab td { padding: 5px 8px; border-bottom: 1px solid #26333f; text-align: left; vertical-align: top; } #ulTeilTab th { color: #9fb0bd; font-weight: 600; font-size: 12px; }
 #ulMitte { display: flex; gap: 12px; margin-top: 10px; } #ulKarte { flex: 1; min-width: 0; height: 330px; border-radius: 10px; display: block; }
 #ulJetzt { width: min(520px, 50%); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
 #ulJetzt h3 { grid-column: 1 / 3; margin: 0; font-size: 17px; padding: 6px 10px; border-left: 6px solid #7fc4ff; background: #17202a; border-radius: 8px; }
@@ -191,3 +206,30 @@ body.mit-touch #ap { left: 50%; top: 226px; transform: translateX(-50%); z-index
 #plankurz tr.z-punkt td:first-child { color: #ff8ad0; } #plankurz tr.z-anflug td:first-child, #plankurz tr.z-landung td:first-child { color: #9ec8ff; }
 body.mit-touch #plankurz { right: auto; left: max(10px, env(safe-area-inset-left)); width: min(285px, 25vw); }
 @media (max-height: 500px) { #plankurz { font-size: 11px; width: min(250px, 34vw); padding: 5px 7px; } #plankurz .pkTun { font-size: 10.5px; } #plankurz th { font-size: 10px; } body.mit-touch #plankurz { width: min(250px, 30vw); } }
+
+/* Menü in Seiten: Startseite mit Kacheln, je Modul eine Unterseite (seit 07.12.2026) */
+.mSeite { display: none; } .mSeite.an { display: block; }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
+.kachel { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 14px 16px; min-height: 118px; margin: 0; border-radius: 12px; }
+.kachel i { font-style: normal; font-size: 30px; line-height: 1; } .kachel b { font-size: 18px; } .kachel span { font-size: 13px; color: #b7c4cf; } .kachel em { font-style: normal; font-size: 12px; color: #ffc43c; margin-top: auto; }
+.zurueck { margin: 10px 0 0; padding: 8px 14px; font-size: 15px; }
+.karte h2.titel { font-size: 22px; text-transform: none; letter-spacing: 0; color: #e8eef3; margin: 14px 0 8px; }
+
+/* Daten-Tabelle im Flug (js/datentafel.js): ein Band über dem Instrumentenbrett bzw. über dem kleinen Horizont außen */
+#daten { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom)); display: none; gap: 2px; z-index: 4; pointer-events: none;
+  background: rgba(10, 14, 18, 0.7); border-radius: 8px; padding: 3px; width: max-content; max-width: calc(100vw - 20px); flex-wrap: wrap; justify-content: center; font-variant-numeric: tabular-nums; }
+#daten.an { display: flex; } #daten.cockpit { bottom: calc(var(--brett, 40%) + 4px); }
+#daten .dz { display: flex; flex-direction: column; align-items: center; min-width: 58px; padding: 2px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.04); line-height: 1.15; }
+#daten .dz i { font-style: normal; font-size: 10px; color: #8fa1af; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+#daten .dz b { font-size: 17px; color: #fff; white-space: nowrap; } #daten .dz u { text-decoration: none; font-size: 10px; color: #8fa1af; white-space: nowrap; }
+#daten .dz s { text-decoration: none; font-size: 10px; color: #ffd98a; white-space: nowrap; }
+#daten .dz[data-id="kurs"] b { color: #ffd24a; font-size: 20px; } #daten .dz.warn b { color: #ff9a5a; }
+@media (max-width: 700px), (max-height: 500px) { #daten .dz { min-width: 46px; padding: 1px 4px; } #daten .dz b { font-size: 14px; } #daten .dz[data-id="kurs"] b { font-size: 16px; } #daten .dz i, #daten .dz u, #daten .dz s { font-size: 9px; } }
+/* Mit Finger-Steuerung liegen Pedale, Klappen und Trimmung in der Bildmitte – dort sitzt das Band oben unter der Knopfleiste */
+body.mit-touch #daten, body.mit-touch #daten.cockpit { bottom: auto; top: calc(52px + env(safe-area-inset-top)); }
+body.mit-touch #daten:not(.cockpit) { top: calc(96px + env(safe-area-inset-top)); }  /* außen: unter dem Kursband des HUD */
+/* iPhone quer: oben ist kein Platz – dort sitzt das Band gleich unter den Pedal-Knöpfen (die liegen bei 41 % von unten), ohne Einheiten-Zeile */
+@media (max-height: 500px) { body.mit-touch #daten, body.mit-touch #daten.cockpit { top: calc(59% + 4px); } body.mit-touch #daten .dz u { display: none; } }
+/* Meldungen rücken unter das Band; in der Flugschule mit Finger-Steuerung liegt oben Jules Kasten – dort bleibt das Band weg */
+body.mit-daten.mit-touch #meldungen { top: 166px; } body.in-schule.mit-touch #daten { display: none; }
+@media (max-height: 500px) { body.mit-daten.mit-touch #meldungen { top: 78px; } }

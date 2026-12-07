@@ -38,8 +38,12 @@
 <div id="brett"><div id="bKopf"><b>Schalterbrett</b><span id="bTank"></span><button id="bZu" class="klein">✕ zu</button></div><div id="bSchalter"></div></div>
 <div id="stelle"><b id="stName"></b><p id="stText"></p><div id="stTun" class="wahl"></div></div>
 <div id="plankurz"></div>
+<div id="daten"></div>
 <div id="funk"><div id="fuKopf"></div><div id="fuVerlauf"></div><div id="fuTipp"></div><div id="fuFrage"></div><div id="fuAntworten"></div></div>
 <div id="flugkarte">
+  <div id="fkArt" class="umschalter" title="Welche Karte? Automatisch wechselt sie selbst: am Boden und kurz nach dem Start der Abflug, unterwegs die Übersicht, am Ziel der Anflug.">
+    <button data-art="auto" class="klein">Automatisch</button><button data-art="uebersicht" class="klein">Übersicht</button><button data-art="abflug" class="klein">🛫 Abflug</button><button data-art="anflug" class="klein">🛬 Anflug</button>
+  </div>
   <canvas id="fkBild"></canvas>
   <div id="fkLeiste">
     <span id="fkText"></span>
@@ -52,25 +56,58 @@
   <div id="plKarte"><canvas id="plBild"></canvas><div id="plZoom"><button id="plPlus" class="klein">＋</button><button id="plMinus" class="klein">−</button><button id="plAlles" class="klein">Alles zeigen</button></div></div>
   <div id="plSeite">
     <h1>Flugplaner</h1>
-    <p class="hinweis">Tippe auf der Karte Flugplätze, Orte, Seen, Gipfel oder Funkfeuer an. Ein Flugplatz kommt ans Ende des Plans, alles andere wird ein Wegpunkt vor dem Ziel. Karte schieben: ziehen. Näher: Mausrad oder zwei Finger.</p>
-    <h2>Fertige Ausflüge</h2><div class="wahl" id="plAusfluege"></div><p id="plAusflugText" class="hinweis"></p>
-    <h2>Dein Plan</h2><div id="plPunkte"></div>
-    <div class="wahl"><button id="plLeer" class="klein">Plan leeren</button><button id="plUm" class="klein">Umdrehen</button></div>
-    <h2>Reisehöhe und Sprit</h2>
-    <div class="wahl"><button id="plTiefer">− 500 ft</button><b id="plHoehe"></b><button id="plHoeher">＋ 500 ft</button></div>
-    <div class="wahl" style="margin-top:6px"><button id="plWeniger">− 10 Liter</button><b id="plSprit"></b><button id="plMehr">＋ 10 Liter</button></div>
-    <h2>Wetter</h2><div class="wahl" id="plWetter"></div>
-    <h2>Navigation</h2><div class="wahl" id="plNavi"></div><p id="plNaviText" class="hinweis"></p>
-    <h2>Wo geht es los?</h2><div class="wahl" id="plStart"></div><p id="plStartText" class="hinweis"></p>
-    <h2>Unterlagen</h2><div class="wahl"><button id="plProfi">📋 Flugplan wie bei den Profis</button><button id="plKarten">🛬 Flugplatzkarten</button></div>
-    <h2>Die Rechnung</h2><div id="plBeine"></div><p id="plSumme" class="hinweis"></p><div id="plHinweise"></div>
-    <button id="plLos">Losfliegen</button><button id="plZurueck">Zurück zum Menü</button>
+    <div id="plSchritte"></div>
+    <div id="plFrage"></div>
+    <div class="plSchritt" data-schritt="route">
+      <h2>Von und nach</h2>
+      <div class="plVonNach"><label>Von <select id="plVon"></select></label><label>Nach <select id="plNach"></select></label><button id="plUm" class="klein" title="Hin und zurück tauschen">⇄</button></div>
+      <h2>Wie willst du fliegen?</h2><div id="plRouten"></div>
+      <h2>Dein Weg</h2><div id="plPunkte"></div>
+      <p class="hinweis">Eigene Wegpunkte: Tippe auf der Karte einen Ort, See, Gipfel oder ein Funkfeuer an – er kommt vor das Ziel. Ein Flugplatz wird das neue Ziel. Karte schieben: ziehen. Näher: Mausrad oder zwei Finger.</p>
+      <div class="wahl"><button id="plLeer" class="klein">Nur Start behalten</button></div>
+      <details id="plFertig"><summary>Fertige Ausflüge</summary><div class="wahl" id="plAusfluege"></div><p id="plAusflugText" class="hinweis"></p></details>
+    </div>
+    <div class="plSchritt" data-schritt="wetter">
+      <h2>Wetter</h2><div class="wahl" id="plWetter"></div><p id="plWetterText" class="hinweis"></p>
+    </div>
+    <div class="plSchritt" data-schritt="hoehe">
+      <h2>Reisehöhe</h2>
+      <div class="wahl"><button id="plTiefer">− 500 ft</button><b id="plHoehe"></b><button id="plHoeher">＋ 500 ft</button></div>
+      <p id="plHoeheText" class="hinweis"></p><div id="plHoeheBeine" class="plListe"></div>
+    </div>
+    <div class="plSchritt" data-schritt="abflug">
+      <h2>Abflug</h2><p id="plAbflugText" class="hinweis"></p><div id="plAbflugTeile" class="plListe"></div>
+      <div class="wahl"><button id="plAbflugPlan">🛫 Abflugplan groß ansehen</button></div>
+    </div>
+    <div class="plSchritt" data-schritt="anflug">
+      <h2>Anflug</h2><p id="plAnflugText" class="hinweis"></p><div id="plAnflugTeile" class="plListe"></div>
+      <div class="wahl"><button id="plAnflugPlan">🛬 Anflugplan groß ansehen</button><button id="plKarten">🗺 Flugplatzkarten</button></div>
+    </div>
+    <div class="plSchritt" data-schritt="sprit">
+      <h2>Wo geht es los?</h2><div class="wahl" id="plStart"></div><p id="plStartText" class="hinweis"></p>
+      <h2>Sprit</h2>
+      <div class="wahl"><button id="plWeniger">− 10 Liter</button><b id="plSprit"></b><button id="plMehr">＋ 10 Liter</button></div>
+      <p id="plSpritText" class="hinweis"></p>
+    </div>
+    <div class="plSchritt" data-schritt="fertig">
+      <h2>Zeit und Rechnung</h2><div id="plBeine"></div><p id="plSumme" class="hinweis"></p>
+      <h2>Navigation im Flug</h2><div class="wahl" id="plNavi"></div><p id="plNaviText" class="hinweis"></p>
+      <h2>Unterlagen</h2><div class="wahl"><button id="plProfi">📋 Flugplan</button></div>
+      <div id="plHinweise"></div>
+      <button id="plLos">Losfliegen</button>
+    </div>
+    <div class="plNav"><button id="plVor" class="klein">← Zurück</button><button id="plWeiter">Weiter →</button></div>
+    <button id="plZurueck" class="klein">Zurück zum Menü</button>
   </div>
 </div>
 <div id="unterlagen">
   <div id="ulKopf"><div id="ulReiter"></div><button id="ulZu">✕ zu</button></div>
   <div id="ulPlan">
-    <h1>Flugdurchführungsplan</h1><p id="ulPlanKopf" class="hinweis"></p>
+    <h1>Flugplan</h1><p id="ulPlanKopf" class="hinweis"></p>
+    <div id="ulAnsicht" class="umschalter"><button data-ansicht="ueber" class="klein">📋 Ganzer Flug</button><button data-ansicht="abflug" class="klein">🛫 Abflugplan</button><button data-ansicht="anflug" class="klein">🛬 Anflugplan</button></div>
+    <div id="ulTeil"><p id="ulTeilKopf" class="hinweis"></p><canvas id="ulTeilKarte"></canvas>
+      <h2 id="ulTeilTitel"></h2><div id="ulTeilRahmen" class="ulTabRahmen"><table id="ulTeilTab" class="ulTab"></table></div><p id="ulTeilText" class="hinweis klein"></p></div>
+    <div id="ulUeber">
     <p class="hinweis klein">Fahre mit dem Finger oder der Maus über das Höhenprofil (oder zieh am Regler): Für jede Minute des Flugs siehst du Höhe, Kurs, Tempo, den nächsten Punkt und den Sprit.
       <span class="leg"><i style="background:#5fd07a"></i>steigen <i style="background:#7fc4ff"></i>Reiseflug <i style="background:#ffc43c"></i>sinken <i style="background:#ff9a5a"></i>Platzrunde <i style="background:#5d6b44"></i>Gelände <i class="strich"></i>sichere Höhe</span></p>
     <canvas id="ulProfil"></canvas><input id="ulRegler" type="range" min="0" max="1000" value="0">
@@ -80,6 +117,7 @@
     <p id="ulSprit" class="hinweis klein"></p>
     <h2>Funk – wann du dich meldest</h2><ol id="ulFunk"></ol>
     <div id="ulHinweise" class="hinweise"></div>
+    </div>
   </div>
   <div id="ulPlatz"><div id="ulPlatzSeite"></div><div id="ulPlatzRahmen"><canvas id="ulPlatzBild"></canvas><div id="ulAusschnitt"></div></div></div>
 </div>
@@ -87,50 +125,82 @@
 <div id="menue">
   <div class="karte">
     <h1>Flugsimulator</h1>
-    <p class="unter">Fliegen lernen mit der Lerche 172 am Flugplatz Lerchenfeld</p>
+    <p class="unter">Vom Flugschüler zum Kapitän – mit der Lerche 172 durchs Alpenvorland</p>
     <div id="nah"><p><b>iPhone als Steuerknüppel – ohne Internet</b></p><p id="nahStand"></p>
       <p class="hinweis">Das iPad zeigt den Flug, das iPhone ist der Knüppel. Auf dem iPhone diese App öffnen und hier tippen:</p>
       <button id="bNahKnueppel">📱 Dieses Gerät ist der Steuerknüppel</button></div>
-    <h2>Flugschule mit Fluglehrerin Jule</h2>
-    <div class="lektionen" id="wSchule"></div>
-    <p class="hinweis">Acht Lektionen vom Rollen bis zum Alleinflug. Jule sagt dir, was zu tun ist. Die nächste Lektion geht auf, wenn du die davor geschafft hast. <button id="bAlles" class="klein"></button></p>
-    <h2 class="gross">Der ganze Flug</h2>
-    <p class="hinweis">Von Parkposition zu Parkposition: Außencheck zu Fuß, Schalter stellen, Motor anlassen, zur Bahn rollen, eine Runde fliegen, zurückrollen, abstellen und ins Flugbuch schreiben. <span id="ganzStand"></span></p>
-    <div class="wahl" id="wListe" style="margin-top:8px"></div><p id="listeText" class="hinweis"></p>
-    <button id="bGanz">Zum Flugzeug gehen</button>
-    <details><summary id="buchKopf">Flugbuch</summary><div id="buchListe"></div></details>
-    <h2 class="gross">Überlandflug</h2>
-    <p class="hinweis">Von Platz zu Platz durch das Alpenvorland: Auf der Karte eine Strecke planen (Kurs, Zeit, Sprit), Wegpunkte abfliegen, am Flugplatz funken und am Ziel landen –
-      auf Wunsch als ganzer Flug mit Außencheck, Tanken und Checklisten. Sechs Flugplätze zwischen Augsburg, München, dem Inn und den Bergen.</p>
-    <button id="bPlan">Flug planen</button>
-    <button id="bKarten">🛬 Flugplatzkarten ansehen</button>
-    <h2 class="gross">Freier Flug</h2>
-    <h2>Wo geht es los?</h2><div class="wahl" id="wStart"></div><p id="startText" class="hinweis"></p>
-    <h2>Wetter</h2><div class="wahl" id="wWetter"></div>
-    <h2>Tageszeit</h2><div class="wahl" id="wZeit"></div>
-    <h2>Hilfen</h2><div class="wahl" id="wHilfe"></div>
-    <h2>Ansicht</h2><div class="wahl" id="wKamera"></div>
-    <div class="wahl" style="margin-top:8px"><button id="bWeg">Flugweg in der Luft zeigen</button></div>
-    <div class="wahl" style="margin-top:8px"><button id="bVerkehr">Andere Flugzeuge</button></div>
-    <p class="hinweis">Blick drehen: mit dem Finger oder der Maus über das Bild ziehen (Tasten J L I K). Doppel-Tipp oder U = wieder geradeaus.</p>
-    <h2>Steuerung</h2>
-    <div class="wahl"><button id="bHandy">Handy als Steuerknüppel verbinden</button><button id="bNeigen">Dieses Gerät neigen</button><button id="bTon">Ton</button></div>
-    <div id="handy"><div id="handyQr"></div><div><p>Mit der Handy-Kamera den Code scannen oder diese Adresse öffnen:</p><p id="handyAdr"></p><p>Code: <b id="handyCode"></b> <span id="handyStand"></span></p></div></div>
-    <button id="bLos">Frei fliegen</button>
-    <details id="rekKasten"><summary id="rekKopf">Flugrekorder</summary>
-      <p class="hinweis">Der Flugrekorder schreibt bei jedem Flug mit: was du steuerst, was die Hilfe dazugibt, was das Flugzeug macht und wie gut der Funk zum Handy ist.
-        Im Flug setzt ❗ (Taste F2) eine Marke: „Hier war es komisch“. Mit „Teilen“ verschickst du die Aufzeichnung als Datei – daraus lässt sich ablesen, was an Steuerung und Flugverhalten besser werden kann.</p>
-      <div id="rekListe"></div></details>
-    <details><summary>Tasten am Computer</summary><div id="tasten"></div></details>
-    <details><summary>So gelingt die erste Landung</summary>
-      <ol>
-        <li>Im Anflug Klappen ausfahren und das Tempo bei 65 bis 70 kn halten. Die Nase regelt das Tempo, das Gas regelt die Höhe.</li>
-        <li>Auf die vier Lichter links neben der Bahn schauen: zwei weiß und zwei rot ist richtig. Mehr rot = zu tief (Gas geben), mehr weiß = zu hoch (Gas wegnehmen).</li>
-        <li>Über dem Bahnanfang das Gas ganz herausnehmen.</li>
-        <li>Kurz über dem Boden die Nase langsam hochnehmen, bis das Flugzeug nicht mehr sinkt, und es ausschweben lassen. Die Haupträder setzen zuerst auf.</li>
-        <li>Mit dem Seitenruder auf der Mittellinie bleiben und bremsen.</li>
-      </ol>
-    </details>
+    <!-- Startseite: Kacheln für die Module. Jede Kachel öffnet eine Unterseite (data-zu), dort führt „← Zurück“ wieder hierher. -->
+    <div class="mSeite" data-seite="start">
+      <div class="kacheln">
+        <button class="kachel" data-zu="schule"><i>🎓</i><b>Flugschule</b><span>Acht Lektionen mit Fluglehrerin Jule</span><em id="kSchule"></em></button>
+        <button class="kachel" data-zu="frei"><i>🛩️</i><b>Freier Flug</b><span>Einfach losfliegen in Lerchenfeld</span><em id="kFrei"></em></button>
+        <button class="kachel" data-zu="ueberland"><i>🗺️</i><b>Geplanter Flug</b><span>Von Platz zu Platz durchs Alpenvorland</span><em id="kUeberland"></em></button>
+        <button class="kachel" data-zu="ganz"><i>🧰</i><b>Der ganze Flug</b><span>Außencheck, Checklisten, Platzrunde, Flugbuch</span><em id="kGanz"></em></button>
+        <button class="kachel" data-zu="buch"><i>📒</i><b>Flugbuch &amp; Rekorder</b><span>Deine Flüge und Aufzeichnungen</span><em id="kBuch"></em></button>
+        <button class="kachel" data-zu="einst"><i>⚙️</i><b>Einstellungen</b><span>Steuerung, Hilfen, Ansicht, Ton</span><em id="kEinst"></em></button>
+      </div>
+    </div>
+    <div class="mSeite" data-seite="schule">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">🎓 Flugschule mit Fluglehrerin Jule</h2>
+      <div class="lektionen" id="wSchule"></div>
+      <p class="hinweis">Acht Lektionen vom Rollen bis zum Alleinflug. Jule sagt dir, was zu tun ist. Die nächste Lektion geht auf, wenn du die davor geschafft hast. <button id="bAlles" class="klein"></button></p>
+      <details><summary>So gelingt die erste Landung</summary>
+        <ol>
+          <li>Im Anflug Klappen ausfahren und das Tempo bei 65 bis 70 kn halten. Die Nase regelt das Tempo, das Gas regelt die Höhe.</li>
+          <li>Auf die vier Lichter links neben der Bahn schauen: zwei weiß und zwei rot ist richtig. Mehr rot = zu tief (Gas geben), mehr weiß = zu hoch (Gas wegnehmen).</li>
+          <li>Über dem Bahnanfang das Gas ganz herausnehmen.</li>
+          <li>Kurz über dem Boden die Nase langsam hochnehmen, bis das Flugzeug nicht mehr sinkt, und es ausschweben lassen. Die Haupträder setzen zuerst auf.</li>
+          <li>Mit dem Seitenruder auf der Mittellinie bleiben und bremsen.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="mSeite" data-seite="frei">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">🛩️ Freier Flug</h2>
+      <h2>Wo geht es los?</h2><div class="wahl" id="wStart"></div><p id="startText" class="hinweis"></p>
+      <h2>Wetter</h2><div class="wahl" id="wWetter"></div>
+      <h2>Tageszeit</h2><div class="wahl" id="wZeit"></div>
+      <p class="hinweis" id="freiEinst"></p>
+      <button id="bLos">Frei fliegen</button>
+    </div>
+    <div class="mSeite" data-seite="ueberland">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">🗺️ Geplanter Flug (Überland)</h2>
+      <p class="hinweis">Von Platz zu Platz durch das Alpenvorland. Der Planer führt dich Schritt für Schritt: Route, Wetter, Höhe, Abflug, Anflug, Sprit – danach fliegst du nach deinem Flugplan,
+        auf Wunsch als ganzer Flug mit Außencheck, Tanken und Checklisten.</p>
+      <button id="bPlan">✏️ Flug planen</button>
+      <button id="bKarten">🛬 Flugplatzkarten ansehen</button>
+    </div>
+    <div class="mSeite" data-seite="ganz">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">🧰 Der ganze Flug</h2>
+      <p class="hinweis">Von Parkposition zu Parkposition: Außencheck zu Fuß, Schalter stellen, Motor anlassen, zur Bahn rollen, eine Runde fliegen, zurückrollen, abstellen und ins Flugbuch schreiben. <span id="ganzStand"></span></p>
+      <div class="wahl" id="wListe" style="margin-top:8px"></div><p id="listeText" class="hinweis"></p>
+      <button id="bGanz">Zum Flugzeug gehen</button>
+    </div>
+    <div class="mSeite" data-seite="buch">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">📒 Flugbuch &amp; Rekorder</h2>
+      <details open><summary id="buchKopf">Flugbuch</summary><div id="buchListe"></div></details>
+      <details id="rekKasten" open><summary id="rekKopf">Flugrekorder</summary>
+        <p class="hinweis">Der Flugrekorder schreibt bei jedem Flug mit: was du steuerst, was die Hilfe dazugibt, was das Flugzeug macht und wie gut der Funk zum Handy ist.
+          Im Flug setzt ❗ (Taste F2) eine Marke: „Hier war es komisch“. Mit „Teilen“ verschickst du die Aufzeichnung als Datei – daraus lässt sich ablesen, was an Steuerung und Flugverhalten besser werden kann.</p>
+        <div id="rekListe"></div></details>
+    </div>
+    <div class="mSeite" data-seite="einst">
+      <button class="zurueck" data-zu="start">← Zurück</button>
+      <h2 class="titel">⚙️ Einstellungen</h2>
+      <p class="hinweis">Gilt für alle Flüge.</p>
+      <h2>Hilfen</h2><div class="wahl" id="wHilfe"></div>
+      <h2>Ansicht</h2><div class="wahl" id="wKamera"></div>
+      <div class="wahl" style="margin-top:8px"><button id="bWeg">Flugweg in der Luft zeigen</button><button id="bVerkehr">Andere Flugzeuge</button><button id="bDaten">Daten-Tabelle im Flug</button></div>
+      <p class="hinweis">Blick drehen: mit dem Finger oder der Maus über das Bild ziehen (Tasten J L I K). Doppel-Tipp oder U = wieder geradeaus.</p>
+      <h2>Steuerung</h2>
+      <div class="wahl"><button id="bHandy">Handy als Steuerknüppel verbinden</button><button id="bNeigen">Dieses Gerät neigen</button><button id="bTon">Ton</button></div>
+      <div id="handy"><div id="handyQr"></div><div><p>Mit der Handy-Kamera den Code scannen oder diese Adresse öffnen:</p><p id="handyAdr"></p><p>Code: <b id="handyCode"></b> <span id="handyStand"></span></p></div></div>
+      <details><summary>Tasten am Computer</summary><div id="tasten"></div></details>
+    </div>
   </div>
 </div>
 <script src="lib/three.min.js"></script>

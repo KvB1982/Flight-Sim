@@ -8,7 +8,7 @@ const TAU = Math.PI * 2, GRAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const grad3 = k => String(Math.round(((k / GRAD) % 360 + 360) % 360) || 360).padStart(3, '0');
 // Der Kurs, den der Kurskreisel zeigt (falsch, solange er beim ganzen Flug nicht nach dem Kompass gestellt ist)
-const kursZeigt = f => f.kurs + (f.kursFehler || 0);
+export const kursZeigt = f => f.kurs + (f.kursFehler || 0);
 export const BRETT_ANTEIL = 0.4;              // so viel der Bildhöhe nimmt das Instrumentenbrett ein
 
 // ---------------------------------------------------------------- Bausteine
@@ -130,7 +130,7 @@ function balken(g, x, y, w, h, f) {
 // Echte Zeiger sind träge: Das Variometer braucht gut eine Sekunde, bis es zeigt, was das Flugzeug schon tut.
 // Deshalb fliegt man nach dem Horizont und schaut nur zur Kontrolle auf das Variometer.
 const TRAEGE = new WeakMap();
-function steigZeigt(f) {
+export function steigZeigt(f) {
   let z = TRAEGE.get(f);
   if (!z) TRAEGE.set(f, z = { t: f.t, steig: f.steig });
   const dt = f.t - z.t; z.t = f.t;

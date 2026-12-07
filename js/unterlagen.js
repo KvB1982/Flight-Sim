@@ -1,4 +1,5 @@
-// Flugsimulator – die Unterlagen auf dem Bildschirm: der Flugdurchführungsplan („Flugplan wie bei den Profis“)
+// Flugsimulator – die Unterlagen auf dem Bildschirm: der Flugplan (Flugdurchführungsplan) mit drei Ansichten
+// („Ganzer Flug“, „Abflugplan“, „Anflugplan“ – Kristian: „zwischen high-level Flugplan und Abflug- und Anflugplan hin und herschalten“)
 // und die Flugplatzkarten für alle sechs Plätze. Die Zahlen dazu rechnet flugplan.js, hier wird nur gemalt.
 //
 // Aufgemacht wird das Fenster im Flugplaner, im Menü und im Flug (Taste F1 oder Knopf „Unterlagen“ – das Spiel hält so lange an).
@@ -24,7 +25,8 @@ export class Unterlagen {
   // wetter() = der Wind, der gerade eingestellt ist; wennZu() wird gerufen, wenn das Fenster zugeht
   constructor(wetter, wennZu) {
     this.wetter = wetter; this.wennZu = wennZu; this.an = false; this.tab = 'plan'; this.plan = null; this.F = null; this.minute = 0; this.jetzt = null; this.ausschnitt = 'runde';
-    this.karte = new Karte($('ulKarte')); this.platzKarte = new Karte($('ulPlatzBild'));
+    this.karte = new Karte($('ulKarte')); this.platzKarte = new Karte($('ulPlatzBild')); this.teilKarte = new Karte($('ulTeilKarte')); this.ansicht = 'ueber';
+    for (const b of document.querySelectorAll('#ulAnsicht button')) b.onclick = () => { this.ansicht = b.dataset.ansicht; this.malePlan(); };
     $('ulZu').onclick = () => this.zu();
     // Über das Höhenprofil fahren oder ziehen: Der Zeiger wandert durch den Flug
     const zieh = ev => { if (ev.type !== 'pointerdown' && !(ev.buttons & 1) && ev.pointerType === 'mouse') return; const r = $('ulProfil').getBoundingClientRect(); this.setze(this.zeitBei(ev.clientX - r.left)); };
@@ -38,6 +40,7 @@ export class Unterlagen {
     this.jetzt = was.f ? { minute: was.minute || 0, hoehe: fussMeer(was.f.p[1]), x: was.f.p[0], z: was.f.p[2], kurs: was.f.kurs } : null;
     this.minute = this.F ? clamp(was.minute || 0, 0, this.F.zeit) : 0;
     this.tab = was.tab && (was.tab !== 'plan' || this.F) ? was.tab : this.F ? 'plan' : 'lerchenfeld';
+    if (was.ansicht) this.ansicht = was.ansicht;
     this.ausschnitt = 'runde'; this.an = true; $('unterlagen').classList.add('an'); this.male();
   }
   zu() { if (!this.an) return; this.an = false; $('unterlagen').classList.remove('an'); if (this.wennZu) this.wennZu(); }
@@ -60,6 +63,8 @@ export class Unterlagen {
   // ---------------------------------------------------------------- Der Flugdurchführungsplan
   malePlan() {
     const F = this.F, w = F.wind, P = this.plan;
+    for (const b of document.querySelectorAll('#ulAnsicht button')) b.classList.toggle('an', b.dataset.ansicht === this.ansicht);
+    const ueber = this.ansicht === 'ueber'; $('ulUeber').style.display = ueber ? '' : 'none'; $('ulTeil').style.display = ueber ? 'none' : 'block';
     $('ulPlanKopf').textContent = `${F.start.name} (Piste ${F.bahnStart}) → ${F.ziel.name} (Piste ${F.bahnZiel}) · ${F.weit.toFixed(0)} NM · ${uhr(F.zeit)} min in der Luft · Reisehöhe ${rund(F.hoch)} ft · `
       + (w.kn ? `Wind aus ${grad3(w.aus * GRAD)}° mit ${w.kn} kn` : 'windstill') + ` · wahres Tempo in der Reisehöhe ${Math.round(F.tas)} kn`;
     // Die Tabelle: eine Zeile je Stelle im Plan. Rechts daneben steht, wie es von dort an weitergeht.
@@ -90,7 +95,38 @@ export class Unterlagen {
     const h = $('ulHinweise'); h.innerHTML = ''; for (const x of F.hinweise) el('div', x.art, x.text, h);
     // Der Weg des Anflugs für die Karte, dazu die Ecken (für den nahen Ausschnitt)
     this.anflugWeg = F.stuecke.filter(q => IST_ANFLUG(q.art)).flatMap((q, i) => i ? [[q.x1, q.z1]] : [[q.x0, q.z0], [q.x1, q.z1]]); this.kartenNah = null;
-    this.maleJetzt();
+    if (ueber) this.maleJetzt(); else this.maleTeil(this.ansicht);
+  }
+  // Abflugplan oder Anflugplan: große Karte des Platzes mit dem Weg (derselbe Maler wie die Anflugkarte im Flug), darunter Stück für Stück eine Tabelle
+  maleTeil(art) {
+    const F = this.F, ab = art === 'abflug', A = ab ? F.abflug : F.anflug, P = ab ? F.start : F.ziel, K = this.teilKarte;
+    const w = F.wind, wind = w.kn ? `Wind aus ${grad3(w.aus * GRAD)}° mit ${w.kn} kn` : 'windstill';
+    $('ulTeilKopf').textContent = ab
+      ? `Abflug von ${P.name}: Piste ${A.bahn} (gegen den Wind, ${wind}). ${A.links ? 'Der erste Punkt liegt hinter dir: nach dem Steigen geradeaus links abdrehen (Querabflug wie in der Platzrunde), dann auf Kurs.' : 'Geradeaus steigen, bis du über das Bahnende hinaus bist, dann auf den Kurs zum ersten Punkt drehen.'} `
+        + `Nach ${uhr(A.min)} min bist du ${A.nm.toFixed(1)} NM weit und ${rund(A.hRaus, 10)} ft hoch, Kurs ${grad3(A.kursRaus)}°.`
+      : `Anflug auf ${P.name}: Piste ${A.bahn} (gegen den Wind, ${wind}). Platzrunde links herum in ${rund(A.hRunde, 10)} ft, der Platz liegt auf ${rund(P.meer / FT, 10)} ft. Endanflug auf dem 3°-Gleitweg.`;
+    K.masse(); K.passe(A.teile.flatMap(t => [t.a, t.b]).slice(ab ? 0 : 1).map(([x, z]) => ({ x, z })), 500);
+    const info = ab ? [`Abflug ${P.name}, Piste ${A.bahn}`, `Platz ${rund(A.hStart, 10)} ft · danach Kurs ${grad3(A.kursRaus)}°`, `Steigen mit 78 kn und etwa 700 ft/min`] : null;
+    // Im Flug: das Flugzeug, wo es wirklich ist
+    const f = this.jetzt ? { p: [this.jetzt.x, 0, this.jetzt.z], kurs: this.jetzt.kurs } : null;
+    K.male({ anflugPlan: { teile: A.teile, ziel: P, bahn: A.bahn, hRunde: A.hRunde, jetzt: null, abflug: ab, info, bahnAnfang: bahnOrt(P, A.ende, 0, 0), bahnEnde: bahnOrt(P, A.ende, P.lang, 0) }, f });
+    $('ulTeilTitel').textContent = ab ? 'Der Abflug Stück für Stück' : 'Der Anflug Stück für Stück';
+    const T = $('ulTeilTab'); T.innerHTML = ''; const kz = el('tr', '', null, el('thead', '', null, T));
+    for (const k of ['Zeit', 'Stück', 'Beginnt bei', 'Höhe', 'Fahrtmesser', 'Klappen', 'Steuerkurs', 'Strecke', 'Dauer', 'Was tun']) el('th', '', k, kz);
+    const rumpf = el('tbody', '', null, T); let t = 0;
+    for (const q of A.teile) {
+      const tr = el('tr', '', null, rumpf); el('td', 'zeit', uhr(t), tr);
+      const st = el('td', '', null, tr); el('i', 'punkt', null, st).style.background = WAS_FARBE[q.art] || (ab ? '#5fd07a' : '#ff9a5a'); el('b', '', ' ' + q.name, st);
+      el('td', '', q.ecke || '', tr);
+      el('td', '', Math.abs(q.h1 - q.h0) < 5 ? ft(q.h0) : `${ft(q.h0)} → ${ft(q.h1)}`, tr);
+      el('td', '', `${q.ias} kn`, tr); el('td', '', `${q.klappen}°`, tr);
+      el('td', 'fett', grad3(q.steuer) + '°' + (Math.abs(q.vor) > 1.5 * GRAD ? ` (${q.vor > 0 ? '+' : '−'}${Math.round(Math.abs(q.vor) / GRAD)}° Wind)` : ''), tr);
+      el('td', '', q.nm < 0.95 ? `${Math.round(q.nm * NM / 10) * 10} m` : `${q.nm.toFixed(1)} NM`, tr); el('td', '', uhr(q.min), tr);
+      el('td', '', q.tun || '', tr); t += q.min;
+    }
+    $('ulTeilText').textContent = ab
+      ? 'Die Zeiten zählen ab dem Beginn des Startlaufs. Der Abflugplan ist ein Teil des ganzen Flugs: Zeit und Sprit stehen dort beim Steigflug mit drin.'
+      : 'Die Zeiten zählen ab dem Beginn des Anflugs (3 NM vor dem Platz). Die Kurven fliegst du mit etwa 25° Schräglage.';
   }
   // Ränder des Höhenprofils und die Umrechnung Zeit ↔ Bildpunkt
   profilMasse() { const c = $('ulProfil'), r = c.getBoundingClientRect(); return { W: Math.max(50, r.width), H: Math.max(50, r.height), l: 48, r: 12, o: 34, u: 24 }; }

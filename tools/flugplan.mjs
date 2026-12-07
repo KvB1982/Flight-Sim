@@ -121,6 +121,18 @@ for (const P of PLAETZE) {
 // ---------------------------------------------------------------- Wo im Plan ist man gerade? (planStelle, für den kleinen Flugplan im Flug)
 // Ein Flugzeug fliegt den Anflug auf drei Arten ab: genau nach Plan, über den Platz direkt in den Gegenanflug (so meldete das Spiel früher
 // „gelandet“, obwohl man noch im Gegenanflug war) und in einer engen Platzrunde (Gegenanflug nur 900 m neben der Bahn).
+console.log('Abflug: vom Startlauf bis „auf Kurs“, nur steigen, Ende am Abdrehpunkt');
+for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
+  const F = flugplan({ punkte: A.punkte.map(punktVon), hoehe: A.hoehe, sprit: 90 }, W), Ab = F.abflug;
+  if (!Ab) { pruefe(`${A.name}, ${wn}: Abflug da`, false); continue; }
+  const T = Ab.teile, n = `${A.name}, ${wn}`;
+  pruefe(`${n}: fängt mit dem Startlauf an`, T.length >= 2 && T[0].art === 'rollstart', T.map(t => t.art).join(' '));
+  pruefe(`${n}: nur steigen`, T.every(t => t.h1 >= t.h0 - 1), T.map(t => Math.round(t.h0) + '→' + Math.round(t.h1)).join(' '));
+  const e = T[T.length - 1].b;
+  pruefe(`${n}: Ende am Abdrehpunkt`, Math.hypot(e[0] - Ab.raus[0], e[1] - Ab.raus[1]) < 5);
+  pruefe(`${n}: Zeit und Strecke stimmen`, Math.abs(T.reduce((a, t) => a + t.min, 0) - Ab.min) < 0.01 && Ab.min > 0 && Ab.min < 15, Ab.min.toFixed(2) + ' min');
+}
+
 console.log('Wo im Plan: Anflug Stück für Stück, nie zu früh gelandet');
 for (const A of AUSFLUEGE) for (const [wn, W] of Object.entries(WETTER)) {
   const F = flugplan({ punkte: A.punkte.map(punktVon), hoehe: A.hoehe, sprit: 90 }, W), T = F.anflug.teile, n = `${A.name} (${wn})`;

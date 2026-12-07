@@ -90,3 +90,48 @@ export function anflug(Z, A, wind, hRunde) {
 // Kurz: wird ein Stück des Anflugs noch mit Reise-Verbrauch geflogen (Zufahrt) oder schon mit wenig Gas (Platzrunde)?
 export const reiseGas = art => art === 'zufahrt';
 export { fussMeer };
+
+// ---------------------------------------------------------------- Der Abflug am Startplatz (seit 07.12.2026, Kristian: „zwischen Flugplan, Abflug- und Anflugplan hin- und herschalten“)
+// Das Gegenstück zum Anflug: Wie kommt man vom Startplatz auf den Kurs zum ersten Wegpunkt? Immer gegen den Wind starten,
+// geradeaus steigen bis hinter das Bahnende, dann abdrehen. Liegt der erste Punkt hinter einem (mehr als 90° vom Bahnkurs weg),
+// dreht man wie in der Platzrunde links in den Querabflug und fliegt von dort hinaus. Wer die Platzrunde verlassen hat, meldet sich ab.
+// Das ist eine genauere Ansicht für die Unterlagen und die Karte. Zeit und Sprit des ganzen Flugs rechnen weiter rechne() und flugplan().
+export const ABFLUG_TEILE = {
+  rollstart: { name: 'Startlauf', ias: 55, klappen: 0, tun: 'Vollgas, auf der Mittellinie bleiben, bei 55 kn die Nase sanft heben' },
+  abSteig: { name: 'Steigflug geradeaus', ias: 78, klappen: 0, tun: 'Mit 78 kn steigen, Kurs der Bahn halten, nach dem Abheben Klappen einfahren' },
+  abQuer: { name: 'Querabflug (links)', ias: 78, klappen: 0, tun: 'Links abdrehen, weiter steigen, nach anderem Verkehr schauen' },
+  abRaus: { name: 'Platzrunde verlassen', ias: 78, klappen: 0, tun: 'Auf den Kurs zum ersten Punkt drehen, weiter steigen, Abflug melden' }
+};
+export const ABFLUG_ECKE = { rollstart: 'Startpunkt', abSteig: 'Abheben', abQuer: 'Abdrehen links', abRaus: 'Abdrehen auf Kurs' };
+export const IST_ABFLUG = art => art in ABFLUG_TEILE;
+export const ABFLUG_RAUS = 2;        // so viele Meilen vom Platz entfernt hat man die Platzrunde verlassen (bei kurzen Strecken weniger)
+export const ABFLUG_LAUF = 330;      // so viele Meter Startlauf (wie STARTLAUF in flugplan.js, nachgemessen in tools/flugtest.mjs)
+export const ABFLUG_STEIGEN = 700;   // Fuß je Minute im Steigflug (wie REISE.steigen in navigation.js)
+
+// S = Startplatz, N = erster Punkt danach ({ x, z }), wind = { aus, kn }, hoch = Reisehöhe in Fuß über dem Meer.
+// Zurück: { ende, bahn, links (über den Querabflug?), teile, raus: [x, z], hRaus, min, nm } – die Stücke haben dieselbe Form wie beim Anflug.
+export function abflug(S, N, wind, hoch) {
+  const ende = bahnBeiWind(S, wind.aus * GRAD, wind.kn), L = S.lang, hS = S.meer / FT, O = (l, q) => bahnOrt(S, ende, l, q);
+  const bk = bahnKurs(S, ende), zumPunkt = kursVon(S.mx, S.mz, N.x, N.z), weg = Math.hypot(N.x - S.mx, N.z - S.mz);
+  let dreh = zumPunkt - bk; while (dreh > Math.PI) dreh -= 2 * Math.PI; while (dreh < -Math.PI) dreh += 2 * Math.PI;
+  // Liegt der erste Punkt hinten links, fliegt man erst den Querabflug der (Links-)Platzrunde. Sonst dreht man nach dem Steigen
+  // auf dem kürzesten Weg auf Kurs – nach rechts auch, denn dann ist man schon über das Bahnende hinaus und aus der Platzrunde.
+  const links = dreh < -Math.PI / 2;
+  const wege = [['rollstart', O(0, 0), O(ABFLUG_LAUF, 0)], ['abSteig', null, O(L + RUNDE_NACH, 0)]];
+  if (links) wege.push(['abQuer', null, O(L + RUNDE_NACH, -RUNDE_AB)]);
+  // „raus“: von der Stelle, an der man abdreht, 2 NM in Richtung des ersten Punkts (bei kurzen Strecken höchstens halb so weit)
+  const [dx0, dz0] = wege[wege.length - 1][2], bis = Math.hypot(N.x - dx0, N.z - dz0) || 1, r = Math.min(ABFLUG_RAUS * NM, Math.max(500, Math.min(bis, weg) * 0.5));
+  const raus = [dx0 + (N.x - dx0) * r / bis, dz0 + (N.z - dz0) * r / bis];
+  wege.push(['abRaus', null, raus]);
+  const luft = Math.sqrt(RHO0 / dichte(Math.min(hoch, hS + 1500) * FT));
+  const teile = []; let von = wege[0][1], h = hS;
+  for (const [art, a, b] of wege) {
+    const start = a || von, T0 = ABFLUG_TEILE[art], kurs = kursVon(start[0], start[1], b[0], b[1]), nm = Math.hypot(b[0] - start[0], b[1] - start[1]) / NM;
+    // Im Startlauf ist das Flugzeug im Schnitt halb so schnell wie beim Abheben
+    const { vor, grund } = art === 'rollstart' ? { vor: 0, grund: Math.max(10, T0.ias / 2 - wind.kn * Math.cos(wind.aus * GRAD - kurs)) } : windDreieck(kurs, T0.ias * luft, wind);
+    const min = nm / grund * 60, h1 = art === 'rollstart' ? hS : Math.min(hoch, h + min * ABFLUG_STEIGEN);
+    teile.push({ art, name: T0.name, ecke: ABFLUG_ECKE[art], tun: T0.tun, klappen: T0.klappen, ias: T0.ias, a: start, b, h0: h, h1, kurs, steuer: kurs + vor, vor, grund, nm, min });
+    von = b; h = h1;
+  }
+  return { ende, bahn: S.bahnen[ende], links, teile, raus, hRaus: h, hStart: hS, kursRaus: kursVon(raus[0], raus[1], N.x, N.z), min: teile.reduce((s, t) => s + t.min, 0), nm: teile.reduce((s, t) => s + t.nm, 0) };
+}
