@@ -39,3 +39,13 @@ Brett-Maße: y 0 = 0,20 m über dem Lerche-Nullpunkt, Brett-Vorderseite 0,80 = z
 
 `python3 tools/server.py`, dann `http://localhost:8765/tools/cockpit.html` (Pilot, Mitte hinten, rechter Sitz, außen)
 und im Spiel `?start=bahn` mit Kamera Cockpit.
+
+## Lücken (seit 07.12.2026 abends)
+
+Kristian sah Lücken zwischen Blendschutz, Haube und Säulen. Ursachen und Regel:
+
+- Das Außenmodell wird bis z 0,93 weggeschnitten. Alles, was das Cockpit nicht selbst zudeckt, ist dort ein Loch in eine hohle Hülle.
+  Deshalb reicht die Abdeckung über dem Brett bis z 0,95 (über die Schnittkante hinaus) und liegt dort 3 mm über der Haube (`HAUBE`, gemessen mit senkrechten Strahlen auf das Modell bei z 0,95).
+- Die Abdeckung beginnt hinten genau an der Oberkante der schwarzen Wand hinter dem Brett (y 0,495, z 0,70) und geht bis an beide Seitenwände (±0,55).
+- Die Seitenwände reichen vorn bis z 0,96 und unter die Abdeckung, der Fuß der Säule sitzt auf der Abdeckung.
+- **Wer die Schnitt-Ebenen (`KABINE`) oder das Außenmodell ändert, misst die Haube neu und prüft das Cockpit aus mehreren Blicken (geradeaus, nach unten, links, rechts, Mitte hinten).**

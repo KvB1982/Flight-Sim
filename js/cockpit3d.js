@@ -339,7 +339,12 @@ function einpassen(T, dreh, ziel) {
 // Die Frontscheibe selbst baut das Cockpit nicht: Durch sie sieht man das fertige Modell von außen (Motorhaube, Flügel, Streben),
 // das in der Kabine abgeschnitten wird (js/flugzeugbau.js, KABINE). Deshalb passen innen und außen genau zusammen.
 const OBEN = x => BR.oben - 0.02 * (x / 0.40) ** 2;                 // Oberkante des Bretts (Brett-Maße), in der Mitte am höchsten
-const scheibeFuss = x => [K.scheibe - 0.08 * (x / 0.535) ** 2, K.scheibeY - 0.055 * (x / 0.535) ** 2];   // [z, y] am Fuß der Frontscheibe
+// Höhe der Motorhaube des Modells von außen kurz vor seiner Schnittkante (z 0,95), mit Strahlen gemessen (x = 0, 0,1 … 0,5).
+const HAUBE = [0.575, 0.575, 0.570, 0.562, 0.546, 0.519, 0.443];
+const haubeY = x => { const a = Math.min(Math.abs(x), 0.55) / 0.1, i = Math.min(Math.floor(a), 5), f = a - i; const y0 = HAUBE[i], y1 = i + 1 < HAUBE.length ? HAUBE[i + 1] : HAUBE[6] - 0.11; return i >= 6 ? HAUBE[6] - 0.11 * (a - 5) : y0 + (y1 - y0) * f; };
+// Die Abdeckung über dem Brett: hinten (t 0) an der Oberkante der Wand hinter dem Brett, vorn (t 1) 3 mm über der Haube
+const ABDECK = { z0: 0.70, z1: 0.95, y0: 0.495 };
+const abdeckY = (x, t) => ABDECK.y0 + (haubeY(x) + 0.003 - ABDECK.y0) * t + 0.012 * Math.sin(Math.PI * t);
 const himmelY = x => K.himmel - (K.himmel - K.himmelRand) * (x / K.wand) ** 2;                         // Höhe des gewölbten Himmels
 
 // Der Rand des Bretts als Linie: rechte Seite hinauf, runde Ecke, Oberkante, runde Ecke, linke Seite hinunter.
@@ -396,9 +401,9 @@ export function baueCockpit3d(eltern) {
   }
   // ---- Seitenwände mit Fensterlöchern. Unterkante der Fenster 0,34, Oberkante 0,70 – darüber kommt außen gleich der Flügel.
   //      Vorn endet die Wand an der Säule der Frontscheibe, die so schräg steht wie die Scheibe (die ist stark nach hinten geneigt).
-  const SAEULE_U = [0.535, 0.50, 0.78], SAEULE_O = K.saeuleOben;                  // Säule unten und oben (x für die linke Seite)
+  const SAEULE_U = [0.535, abdeckY(0.535, 0.4), 0.80], SAEULE_O = K.saeuleOben;                  // Säule unten und oben (x für die linke Seite)
   const wandVorn = y => 0.80 - (0.80 - 0.42) * (y - 0.50) / (0.77 - 0.50);         // Vorderkante der Wand oben (z bei Höhe y)
-  const wandUmriss = [[K.hinten, K.boden], [0.95, K.boden], [0.95, 0.30], [0.80, 0.50], [0.42, 0.77], [K.hinten, himmelY(K.wand) + 0.01]];
+  const wandUmriss = [[K.hinten, K.boden], [0.96, K.boden], [0.96, 0.47], [0.80, 0.50], [0.42, 0.77], [K.hinten, himmelY(K.wand) + 0.01]];
   const [fu, fo] = K.fenster, eckY = fu + 0.25;
   const TUERFENSTER = [[0.03, fu], [0.62, fu], [0.62, eckY], [wandVorn(fo) - 0.06, fo], [0.03, fo]];
   const FENSTER = [TUERFENSTER, [[-0.06, fo], [-0.80, fo - 0.03], [-0.98, fo - 0.2], [-0.93, fu], [-0.06, fu]]];
@@ -451,7 +456,7 @@ export function baueCockpit3d(eltern) {
   brettTex.wrapS = THREE.RepeatWrapping; brettTex.repeat.x = -1;      // x zeigt nach links, das Bild liest man von links nach rechts
   E.brett.dazu(brett, bl(0, 0, V));
   // Schwarze Wand hinter dem Brett (bis an die Seitenwände): Wo kein Brett ist, sieht man nicht ins Leere
-  E.schwarz.dazu(new THREE.PlaneGeometry(2 * 0.548, OBEN(0.4) + 0.05 - unten), bl(0, (OBEN(0.4) + 0.05 + unten) / 2, V + 0.025));
+  E.schwarz.dazu(new THREE.PlaneGeometry(2 * K.wand, OBEN(0.4) + 0.05 - unten), bl(0, (OBEN(0.4) + 0.05 + unten) / 2, V + 0.025));
   // Uhren: dunkle Röhren hinter den Löchern und Ringe vorn
   for (const [, x, y, r] of UHR_LISTE) {
     E.schwarz.dazu(new THREE.CylinderGeometry(r * 1.02, r * 1.02, 0.03, 32, 1, true).rotateX(Math.PI / 2), bl(x, y, V + 0.025));
@@ -478,18 +483,20 @@ export function baueCockpit3d(eltern) {
   //      bis fast an die Wände (wie im Vorbild). Querschnitt: [nach vorn, nach außen], vorn negativ = zum Piloten hin.
   const WULST = [[0.02, -0.012], [-0.025, -0.012], [-0.05, -0.004], [-0.062, 0.012], [-0.058, 0.03], [-0.04, 0.043], [-0.01, 0.05], [0.06, 0.052]];
   E.blende.dazu(gitter(rand.map(([x, y, nx, ny, t]) => WULST.map(([dz, dn]) => { const k = (0.25 + 0.75 * t) * 0.85; return [x + nx * dn * k + BX, y + ny * dn * k + BY, V + dz * (0.3 + 0.7 * t) + BZ]; }))));
-  // Abdeckung oben vom Wulst bis an den Fuß der Frontscheibe: leicht gewölbt, dunkel wie der Blendschutz
+  // Abdeckung oben vom Wulst bis nach vorn über die Motorhaube des Modells von außen. Sie fängt hinten genau an der Oberkante
+  //      der schwarzen Wand hinter dem Brett an (sonst bleibt ein Schlitz) und endet ein Stück VOR der Schnittkante des Modells
+  //      (KABINE in flugzeugbau.js schneidet bis z 0,93) knapp über der Haube – so sieht man nie in die hohle, abgeschnittene Haube.
   {
-    const R = [], N = 20;
+    const R = [], N = 24;
     for (let i = 0; i <= N; i++) {
-      const x = -0.535 + i / N * 1.07, xb = Math.min(Math.abs(x), 0.40), y0 = OBEN(xb) + 0.052 + BY, z0 = V + 0.06 + BZ, [zs, ys] = scheibeFuss(x);
-      const reihe = []; for (let k = 0; k <= 5; k++) { const t = k / 5; reihe.push([x, y0 + (ys - y0) * t + 0.012 * Math.sin(Math.PI * t), z0 + (zs - z0) * t]); }
+      const x = -K.wand + i / N * 2 * K.wand;
+      const reihe = []; for (let k = 0; k <= 8; k++) { const t = k / 8; reihe.push([x, abdeckY(x, t), ABDECK.z0 + (ABDECK.z1 - ABDECK.z0) * t]); }
       R.push(reihe);
     }
     E.blende.dazu(gitter(R));
-    // Gummi am Fuß der Frontscheibe
-    const fuss = []; for (let i = 0; i <= 12; i++) { const x = -0.535 + i / 12 * 1.07, [zs, ys] = scheibeFuss(x); fuss.push(new THREE.Vector3(x, ys + 0.003, zs - 0.004)); }
-    E.gummi.dazu(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fuss), 24, 0.006, 6, false));
+    // Gummi dort, wo die Abdeckung auf der Haube aufliegt
+    const fuss = []; for (let i = 0; i <= 16; i++) { const x = -K.wand + i / 16 * 2 * K.wand; fuss.push(new THREE.Vector3(x, abdeckY(x, 1) + 0.002, ABDECK.z1 - 0.004)); }
+    E.gummi.dazu(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fuss), 32, 0.006, 6, false));
   }
   // Kompass oben auf dem Blendschutz (in der Mitte, eine Strebe gibt es nicht)
   const KOMPASS = [0, 0.545, 0.765];
