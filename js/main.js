@@ -4,7 +4,9 @@ import { FT, GRAD } from './flugzeuge.js';
 import { mitHilfe, STUFEN, STUFEN_TEXT } from './hilfen.js';
 import { neueLuft, WETTER } from './atmosphaere.js';
 import { PLATZ, bodenHoehe, platzrunde, anflugweg } from './platz.js';
-import { NN, naechsterPlatz } from './region.js';
+import { NN, naechsterPlatz, bahnBeiWind } from './region.js';
+import { Ils, ilsVon, maleIls } from './ils.js';
+import { ZEITEN, wolkenDecke, bahnInSicht, wetterAnsage } from './wetter.js';
 import { grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js';
 import { Reise, RAFFER, LITER } from './ueberland.js';
 import { ReiseAnsicht } from './reiseansicht.js';
@@ -41,7 +43,7 @@ const $ = id => document.getElementById(id);
 
 const KAMERAS = ['cockpit', 'hinten', 'turm'];
 
-const E = Object.assign({ liste: 'gefuehrt', navi: 'leicht', reiseStart: 'park', start: 'bahn', wetter: 'ruhig', hilfe: 'leicht', kamera: 'cockpit', ton: true, weg: true }, (() => { try { return JSON.parse(localStorage.getItem(SPEICHER)) || {}; } catch (e) { return {}; } })());
+const E = Object.assign({ liste: 'gefuehrt', navi: 'leicht', reiseStart: 'park', start: 'bahn', wetter: 'ruhig', zeit: 'tag', hilfe: 'leicht', kamera: 'cockpit', ton: true, weg: true }, (() => { try { return JSON.parse(localStorage.getItem(SPEICHER)) || {}; } catch (e) { return {}; } })());
 const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(E)); } catch (e) { /* egal */ } };
 
 const welt = new Welt($('gl'));
@@ -60,10 +62,17 @@ let ablauf = null, geher = null, brettAuf = false, listeAuf = true, panelStand =
 const rek = new Rekorder(); let nachHilfe = null, pingZeit = 0, rekWas = '';
 // Der Autopilot (js/autopilot.js): hält auf Wunsch Höhe, Kurs und Tempo, jedes einzeln. apAuf = ist sein Kasten aufgeklappt?
 const ap = new Autopilot(); let apStand = '', apAuf = false;
+// Stufe 5: das ILS im Flugzeug (js/ils.js) und das Wetter dieses Flugs: Wolkendecke (Spiel-Meter) und Tageszeit
+const ils = ap.ils = new Ils(); let wetterJetzt = WETTER.ruhig, deckeJetzt = null, zeitJetzt = 'tag';
+// Die Wetteransage (Kurzform) für einen Platz: Wind, Sicht, Wolken, Bahn in Betrieb, ob Sichtflug erlaubt ist
+function ansageFuer(P) {
+  const w = wetterJetzt, ende = bahnBeiWind(P, w.aus * GRAD, w.kn), I = ilsVon(P.id, ende);
+  return wetterAnsage(P, w, zeitJetzt, { basis: deckeJetzt ? deckeJetzt.unten - w.decke * FT : 0, ils: I, bahn: P.bahnen[ende] });
+}
 // Welche Hilfe gilt gerade? Manche Lektion braucht mindestens „mittel“ (beim Abriss muss der Schutz aus sein).
 const hilfeJetzt = () => unterricht && unterricht.l.hilfeMin && STUFEN.indexOf(E.hilfe) < STUFEN.indexOf(unterricht.l.hilfeMin) ? unterricht.l.hilfeMin : E.hilfe;
 // Welcher Flugweg in der Luft gehört zu diesem Flug? In der Lektion sagt es die Lektion, sonst der Startort.
-const wegJetzt = () => geher || reise ? null : unterricht ? unterricht.l.weg : E.start === 'anflug' ? 'anflug' : 'runde';
+const wegJetzt = () => geher || reise || (!unterricht && E.start === 'ils') ? null : unterricht ? unterricht.l.weg : E.start === 'anflug' ? 'anflug' : 'runde';      // beim ILS-Anflug fliegt man nach Instrumenten, ohne Tunnel
 // Überlandflug (Stufe 4): die Reise mit Navi und Funk. Was man davon sieht, malt die ReiseAnsicht (js/reiseansicht.js).
 let reise = null;
 // Der andere Verkehr (nicht in der Flugschule). spieler() sagt ihm, wo du bist.
@@ -88,15 +97,21 @@ function los(lektion) {
   const park = !!plan && E.reiseStart !== 'bahn', ganz = lektion === 'ganz' || park;
   // In der Flugschule ist immer ruhiges Wetter. Eine Lektion beginnt an einem der Startorte oder schon in der Luft.
   const s = l ? { lage: l.lage || STARTS[l.start].lage } : plan ? { lage: {} } : ganz ? STARTS.vorfeld : STARTS[E.start];
-  ap.neu(); apAuf = false;
+  ap.neu(); apAuf = false; ils.neu();
   unterricht = l ? new Unterricht(l) : null; spur = []; spurZeit = 0; marken = []; endeZeit = 0; lehrerZeit = 0; ergebnisAuf = false;
   const zustand = ganz ? ladeZustand(localStorage) : null;
+  const wName = l ? 'ruhig' : !plan && !ganz && s.wetter ? s.wetter : E.wetter;      // der ILS-Start bringt sein eigenes Wetter mit
   reise = plan ? new Reise(plan, WETTER[E.wetter], { navi: E.navi, ganz: park }) : null;
-  f = neuesFlugzeug('lerche', ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : {}); luft = neueLuft(WETTER[l ? 'ruhig' : E.wetter]); flug = new Flug();
+  f = neuesFlugzeug('lerche', ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : {}); luft = neueLuft(WETTER[wName]); flug = new Flug();
   setze(f, plan ? reise.startLage() : { ...s.lage, boden: 0 });
   // Die anderen Flugzeuge: Die Welt läuft schon zehn Minuten, dann wird rund um dich Platz gemacht
-  vbild.neu(); verkehr = !l && E.verkehr !== false ? new Verkehr(WETTER[E.wetter], { saat: 1 + Math.floor(Math.random() * 1e6) }) : null;
+  vbild.neu(); verkehr = !l && E.verkehr !== false ? new Verkehr(WETTER[wName], { saat: 1 + Math.floor(Math.random() * 1e6) }) : null;
   if (verkehr) { verkehr.vorlauf(600); verkehr.raeume(spieler()); }
+  // Stufe 5: Wolken, Sicht und Tageszeit. Die Wolkendecke liegt über dem Startplatz fest (in der Flugschule immer Tag und klar).
+  const heimat = naechsterPlatz(f.p[0], f.p[2]).platz;
+  wetterJetzt = WETTER[wName]; zeitJetzt = l ? 'tag' : ZEITEN[E.zeit] ? E.zeit : 'tag'; deckeJetzt = wolkenDecke(wetterJetzt, heimat.hoehe);
+  welt.setzeWetter(wetterJetzt, heimat.hoehe, zeitJetzt);
+  if (!plan && !ganz && !l && s.ils) { ils.waehle(ilsVon(...s.ils)); ils.meldungen.length = 0; }
   // Beim Überlandflug zählt die Höhe über dem Meer: für den Höhenmesser und für die Luft (oben ist sie dünner)
   if (plan) { f.nn = NN; f.trimm = -0.35; }
   if (s.lage.tempo) { const w = luft.wind(f.p, 0); f.v[0] += w[0]; f.v[2] += w[2]; }      // in der Luft: Der Wind trägt das Flugzeug von Anfang an mit
@@ -128,7 +143,10 @@ function los(lektion) {
   } else if (ganz) {
     melde('Dein Flugzeug steht geparkt auf dem Vorfeld. Zuerst der Außencheck: Geh zu den gelben Kreisen und sieh nach dem Rechten.', 'info', 12);
     melde(luft.text + ' · ' + MODI[E.liste].split(':')[0], 'info', 8);
-  } else { melde(s.text, 'info', 9); melde(luft.text + ' · Hilfen: ' + E.hilfe, 'info', 7); }
+  } else if (s.ils) { melde(s.text, 'info', 16); melde(ansageFuer(ils.I.P), 'info', 14); }
+  else { melde(s.text, 'info', 9); melde(luft.text + ' · Hilfen: ' + E.hilfe, 'info', 7); }
+  // schlechtes Wetter oder Dunkelheit: die Wetteransage gleich dazu (F5 = nochmal)
+  if (!l && !s.ils && (deckeJetzt || wetterJetzt.sicht || zeitJetzt !== 'tag')) melde(ansageFuer(heimat), 'info', 12);
   malePanels();
   klang.stumm = !E.ton; klang.start();
   klang.ladeVor('ansage/'); if (l) klang.ladeVor(`jule/${l.id}_`); if (plan) { klang.ladeVor('info/'); klang.ladeVor('pilot/'); }      // Aufnahmen der Stimmen schon holen
@@ -226,13 +244,17 @@ eingabe.wenn = {
   neu() { menue(); },
   karte() { ansicht.karteUm(); },
   // F3: der kleine Flugplan im Überlandflug ein und aus (gemerkt für den nächsten Flug)
-  daten() { if (imMenue) return; E.daten = E.daten === false; merke(); melde(E.daten ? 'Daten-Tabelle eingeblendet (F4 = wieder weg).' : 'Daten-Tabelle ausgeblendet.', 'info', 2); },
+  daten() { if (imMenue) return; E.daten = E.daten === false; merke(); melde(E.daten ? 'Daten-Tabelle eingeblendet (Tab = wieder weg).' : 'Daten-Tabelle ausgeblendet.', 'info', 2); },
   plankurz() { if (!reise || ergebnisAuf) return; E.plankurz = !E.plankurz; merke(); ansicht.planUm(E.plankurz); melde(E.plankurz ? 'Flugplan eingeblendet (F3 = wieder weg).' : 'Flugplan ausgeblendet.', 'info', 2); },
   raffer() { if (!reise || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
   // Autopilot: ein Teil an oder aus, Ziel verstellen (für den Teil, den man zuletzt angefasst hat), alles aus
   apHoehe() { apSchalte('hoehe'); }, apKurs() { apSchalte('kurs'); }, apTempo() { apSchalte('tempo'); },
   apMinus() { apStelle(ap.gewaehlt, -1); }, apPlus() { apStelle(ap.gewaehlt, 1); },
   apKasten() { apAuf = !apAuf; },
+  apAnflug() { apSchalte('anflug'); },
+  // F4: ILS einstellen (das nächste, nochmal = das übernächste, am Ende aus). F5: Wetteransage am nächsten Platz.
+  ils() { if (imMenue || ergebnisAuf || geher) return; ils.naechste(f.p); },
+  wetter() { if (imMenue || ergebnisAuf) return; melde(ansageFuer(naechsterPlatz(f.p[0], f.p[2]).platz), 'info', 14); },
   apAus() { if (ap.aktiv) ap.alleAus('Autopilot aus: Du fliegst wieder selbst.', 'info'); },
   hilfe() { E.hilfe = STUFEN[(STUFEN.indexOf(E.hilfe) + 1) % STUFEN.length]; merke(); melde(STUFEN_TEXT[E.hilfe], 'info', 4); }
 };
@@ -274,19 +296,25 @@ function apStelle(was, r) { if (!apGeht() || unterricht) return; ap.stelle(was, 
       knopf.addEventListener('pointerdown', ev => { ev.preventDefault(); stopp(); apStelle(k, r); warte = setTimeout(() => { lauf = setInterval(() => apStelle(k, r), 60); }, 400); });
       for (const was of ['pointerup', 'pointercancel', 'pointerleave']) knopf.addEventListener(was, stopp);
     }
+    if (k === 'anflug') m.style.visibility = p.style.visibility = 'hidden';      // beim Anflug gibt es kein Ziel zu verstellen: Das sagt das ILS
     z.append(b, m, p); zeilen.appendChild(z);
   }
+  // darunter: ILS einstellen (wie F4), damit es auch mit dem Finger geht
+  const zi = document.createElement('div'), bi = document.createElement('button'); zi.className = 'apZeile'; bi.id = 'apIls'; bi.className = 'apTeil'; bi.style.width = '100%';
+  bi.onclick = () => { bi.blur(); eingabe.druecke('ils'); apAuf = true; }; zi.appendChild(bi); zeilen.appendChild(zi);
   $('apKopf').onclick = () => { $('apKopf').blur(); eingabe.druecke('apKasten'); };
   $('apAus').onclick = () => eingabe.druecke('apAus');
 }
 function maleAp() {
   const zeigen = !imMenue && !geher && !ergebnisAuf && !unterricht, s = ap.stand();
-  const stand = JSON.stringify([zeigen, apAuf, s, ap.gewaehlt]);
+  const stand = JSON.stringify([zeigen, apAuf, s, ap.gewaehlt, ils.I && ils.I.id, !!ils.I]);
   if (stand === apStand) return; apStand = stand;
   $('ap').classList.toggle('an', zeigen); $('ap').classList.toggle('auf', apAuf); $('ap').classList.toggle('aktiv', ap.aktiv);
   $('apKopf').textContent = (apAuf ? '▾ ' : '▸ ') + 'Autopilot' + (touch && apAuf ? '  ✕' : '') + (ap.aktiv && !apAuf ? ': ' + s.filter(x => x.an).map(x => x.name + ' ' + x.text).join(' · ') : '');
   for (const x of s) { const b = $('ap_' + x.id); b.textContent = `${x.name} ${x.an ? x.text : 'aus'}`; b.classList.toggle('an', x.an); b.parentNode.classList.toggle('wahl', ap.gewaehlt === x.id); }
   $('apAus').style.display = ap.aktiv ? '' : 'none';
+  $('apIls').textContent = ils.I ? `ILS: ${ils.I.name} (tippen = nächstes)` : 'ILS einstellen (F4)';
+  document.body.classList.toggle('mit-ils', zeigen && !!ils.I);
 }
 
 // ---------------------------------------------------------------- Der ganze Flug: Checkliste am Rand, Schalterbrett, Rundgang, Flugbuch
@@ -417,6 +445,8 @@ function maleAnzeigen() {
   if (geher) { maleSchilder(W, H); return; }
   if (E.kamera === 'cockpit' && !blick.brettWeg) maleBrett(hg, W, H, f); else maleHud(hg, W, H, f);
   maleWind(hg, W, H, f, umwelt.wind(f.p, f.t));
+  // ILS-Kasten links unter dem Wind (der Autopilot-Kasten rückt dann nach unten, siehe .mit-ils in stil.css)
+  if (ils.I && !unterricht) { const s = Math.min(W, H) / 700, b = Math.max(150, Math.min(210, 178 * s)); maleIls(hg, 14 * s, 14 * s + 62 * s + 8, b, ils.I, ils.m); document.documentElement.style.setProperty('--ils-unten', Math.round(14 * s + 62 * s + 8 + b / 170 * 154 + 8) + 'px'); }
   // Die Kästen des Überlandflugs sitzen oben rechts – beim ganzen Flug links neben der Checkliste
   if (reise) { const r = ablauf ? $('liste').getBoundingClientRect() : null; ansicht.male(hg, W, H, touch ? 56 : 14, r && r.width ? W - r.left + 8 : 14, !touch); }
 }
@@ -464,6 +494,13 @@ function bild(sek, ohneBild) {
     }
     ap.fertig(e);                                           // der Gashebel steht jetzt dort, wo der Autopilot ihn hingeschoben hat
     for (const m of ap.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'warn' ? 7 : 5); rek.ereignis(f, 'autopilot', { text: m.text, was: m.art }); if (m.art === 'warn') klang.piep(); }
+    // ILS: Nadeln messen, beim Minimum rufen, den Anflug bewerten. Ob man die Bahn sieht, hängt an Wolken und Sicht (js/wetter.js).
+    if (!geher) {
+      const erg = ils.schritt(f, weit => bahnInSicht(f.p[1], weit, wetterJetzt, deckeJetzt), !!ap.an.anflug);
+      for (const m of ils.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'warn' ? 9 : 6); rek.ereignis(f, 'meldung', { text: m.text, was: m.art }); }
+      if (ils.ruf) { klang.sprich(ils.ruf, 'ansage'); ils.ruf = null; }
+      if (erg) { melde(erg.text, erg.sterne >= 2 ? 'gut' : 'warn', 16); rek.ereignis(f, 'ils', { wie: erg.wie, sterne: erg.sterne }); window.__flugsim.ilsErgebnis = erg; }
+    }
     if (verkehr) {                                          // der andere Verkehr fliegt und rollt weiter; ein Zusammenstoß ist ein Bruch
       verkehr.schritt(sek * mal, f.bruch ? null : spieler());
       for (const m of verkehr.meldungen.splice(0)) { melde(m.text, m.art, 8); rek.ereignis(f, 'meldung', { text: m.text, was: m.art }); }
@@ -538,6 +575,7 @@ function maleMenue() {
   $('ganzStand').textContent = `Im Tank sind ${Math.round(z.sprit / 0.72)} Liter.`;
   wahl('wStart', STARTS, 'start', w => w.name);
   wahl('wWetter', WETTER, 'wetter', w => w.name);
+  wahl('wZeit', ZEITEN, 'zeit', w => w.name);
   wahl('wHilfe', Object.fromEntries(STUFEN.map(s => [s, s])), 'hilfe', s => STUFEN_TEXT[s]);
   wahl('wKamera', { cockpit: 'Cockpit mit Instrumenten', hinten: 'Hinter dem Flugzeug', turm: 'Vom Turm aus' }, 'kamera', w => w);
   $('startText').textContent = STARTS[E.start].text;
@@ -545,7 +583,7 @@ function maleMenue() {
   $('bNeigen').classList.toggle('an', neigung.an);
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
-  $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (F4)'; $('bDaten').classList.toggle('an', E.daten !== false);
+  $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (Tab)'; $('bDaten').classList.toggle('an', E.daten !== false);
   // Was auf den Kacheln der Startseite unten steht: der Stand je Modul
   const geschafft = LEKTIONEN.filter(l => stand[l.id]).length;
   $('kSchule').textContent = geschafft ? `${geschafft} von ${LEKTIONEN.length} Lektionen geschafft` : 'Fang mit „Rollen“ an';
@@ -645,7 +683,7 @@ const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('kart
 document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
-window.__flugsim = { tempo, kam, f, E, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
+window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
   }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 maleMenue();

@@ -7,6 +7,7 @@ import { baueWahrzeichen } from './stadt.js';
 import { Landschaft } from './landschaft.js';
 import { baueFlugplatz, modelleNachbauen } from './flugplatzbau.js';
 import { flaechen } from './flugplaetze.js';
+import { WetterBild } from './wetterbild.js';
 
 const THREE = window.THREE;
 const WOLKEN = 75, WOLKEN_FELD = 70000;      // so viele Haufenwolken auf einem Feld von 70 × 70 km
@@ -65,6 +66,7 @@ export class Welt {
     this.baueHimmel(); this.baueLicht(); this.baueGelaende(); this.bauePlatz(); this.baueSchatten();
     // Flugwege in der Luft: die Platzrunde (Tore alle 600 m) und der Anflug-Tunnel (Tore alle 250 m). main.js schaltet sie an und aus.
     this.wege = { runde: this.baueWeg(platzrunde(), 600, 34, 22), anflug: this.baueWeg(anflugweg(), 250, 26, 17) }; this.weg = this.wege.runde;
+    this.wetterBild = new WetterBild(this);      // Wolkendecke, Sicht, Nacht und Lichter (Stufe 5, js/wetterbild.js)
     this.groesse();
     window.addEventListener('resize', () => this.groesse());
   }
@@ -145,8 +147,9 @@ export class Welt {
     this.wolken.instanceMatrix.needsUpdate = true; this.wolkenDaten.needsUpdate = true;
   }
   baueLicht() {
-    this.szene.add(new THREE.HemisphereLight(0xdfeeff, 0x6d6c5e, 0.95));
+    const hell = new THREE.HemisphereLight(0xdfeeff, 0x6d6c5e, 0.95); this.szene.add(hell);
     const s = new THREE.DirectionalLight(0xfff3dc, 1.0); s.position.set(-0.5, 0.8, -0.4); this.szene.add(s);
+    this.licht = { himmel: hell, sonne: s };      // unter einer Wolkendecke macht wetterbild.js beides trüber
   }
   baueGelaende() {
     // Das Alpenvorland: Gelände, das mit dem Flugzeug mitwandert, dazu Seen, Flüsse, Autobahnen und Städte (js/gelaende3d.js)
@@ -203,7 +206,7 @@ export class Welt {
       const nord = richtung === 36, z = nord ? PLATZ.zielpunkt : L - PLATZ.zielpunkt, lampen = [];
       for (let i = 0; i < 4; i++) {
         const x = (nord ? 1 : -1) * (Br / 2 + 8 + i * 4);                 // links vom Anflug: beim Flug nach Norden ist links +x
-        const l = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })); l.position.set(x, 1.0, z); S.add(l);
+        const l = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true })); l.position.set(x, 1.0, z); l.renderOrder = 61; S.add(l);      // nach dem Nacht-Schleier gemalt: leuchtet auch nachts
         lampen.push(l);
       }
       // die äußerste Lampe gehört zum kleinsten Winkel
@@ -264,7 +267,9 @@ export class Welt {
       // Aus der Ferne wären die Lampen kleiner als ein Bildpunkt. Deshalb wachsen sie mit dem Abstand und rücken auseinander
       // (mit Absicht größer als echt, damit man den Gleitweg schon weit vor der Bahn sieht).
       const l0 = p.lampen[0], gross = Math.max(1, Math.hypot(f.p[0] - l0.position.x, f.p[2] - l0.position.z) / 350), seite = Math.sign(l0.position.x);
-      p.lampen.forEach((l, i) => { l.material.color.set(w > PAPI_WINKEL[i] ? 0xffffff : 0xff2a1a); l.scale.setScalar(gross); l.position.x = seite * (PLATZ.breit / 2 + 8 + i * 4 * gross); l.position.y = gross; });
+      // In der Wolke, über der Wolke und weiter weg als die Sicht leuchten die PAPI-Lampen nicht durch (sie kennen keinen Nebel)
+      const wb = this.wetterBild, zu = wb && (wb.lage === 'drin' || wb.lage === 'ueber' || (this.szene.fog && gross * 350 > this.szene.fog.far));
+      p.lampen.forEach((l, i) => { l.visible = !zu; l.material.color.set(w > PAPI_WINKEL[i] ? 0xffffff : 0xff2a1a); l.scale.setScalar(gross); l.position.x = seite * (PLATZ.breit / 2 + 8 + i * 4 * gross); l.position.y = gross; });
     }
     // Flugplätze nur in der Nähe mit allen Häusern zeigen; Modelle aus dem Reitturnier kommen dazu, sobald sie geladen sind
     const kx = this.kamera.position.x, kz = this.kamera.position.z;
@@ -279,6 +284,9 @@ export class Welt {
     this.himmel.position.copy(this.kamera.position);
     wasserZeit(performance.now() / 1000, this.kamera.position);                 // Wellen und Strömung bewegen sich
     this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.landschaft.schritt(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z); this.stelleWolken(this.kamera.position.x, this.kamera.position.z, this.kamera.position.y);
+    this.wetterBild.schritt();
   }
+  // Wetter und Tageszeit für einen Flug (Stufe 5): w = Wetter aus atmosphaere.js, basis = Höhe des Startplatzes, zeit = tag | abend | nacht
+  setzeWetter(w, basis, zeit) { this.wetterBild.setze(w, basis, zeit); }
   male() { this.renderer.render(this.szene, this.kamera); }
 }
