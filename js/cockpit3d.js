@@ -8,7 +8,7 @@
 // Trimmrad, Sitze, Türverkleidung mit Armlehne, Fensterrahmen, Himmel mit Sonnenblenden und Kompass.
 // Was sich bewegt: Steuerhörner (ziehen, drücken, drehen), Pedale, Gas, Gemisch, Vergaservorwärmung, Klappenhebel, Trimmrad,
 // Schalter, Zündschlüssel, Parkbremse, Tankwahlschalter. Die Uhren und Funkgeräte laufen (eine gemeinsame Malfläche, 30-mal pro Sekunde).
-// Maße wie die Lerche: x = links, y = oben, z = vorn (Meter). Der Kopf des Piloten ist bei f.T.auge = [0,25 | 0,42 | 0,05].
+// Maße wie die Lerche: x = links, y = oben, z = vorn (Meter). Der Kopf des Piloten sitzt im 3D-Cockpit bei K.auge = [0,25 | 0,70 | −0,16] (das gemalte Brett behält f.T.auge).
 import { UHREN, kursZeigt } from './instrumente.js';
 import { FREQUENZ } from './flugplan.js';
 import { naechsterPlatz } from './region.js';
@@ -18,27 +18,40 @@ const TAU = Math.PI * 2, GRAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAKT = 1 / 30;                  // so oft werden Uhren und Funkgeräte neu gemalt (Sekunden)
 
-// ---------------------------------------------------------------- Maße der Kabine
+// ---------------------------------------------------------------- Bauplan: Maße der Kabine
+// Seit 07.12.2026 abends nach Kristians Vorbild-Fotos neu vermessen (Bauplan: docs/cockpit_bauplan.md). Die Kabine passt jetzt genau
+// in das fertige Modell von außen (modelle/lerche_meshy.glb): Außen liegt der Fuß der Frontscheibe bei y 0,58, das Dach bei 0,95,
+// der Flügel ab 0,73, der Bauch bei −0,48, die Seitenwand bei ±0,57. Vorher saß das Cockpit 25–30 cm zu tief und war zu schmal.
 const K = {
-  wand: 0.54,            // Innenseite der Seitenwand (der Rumpf ist außen 0,57 breit)
-  boden: -0.48,          // Kabinenboden
-  himmel: 0.655,         // Dach innen (Mitte)
+  wand: 0.55,            // Innenseite der Seitenwand (außen ist der Rumpf 0,57–0,60 breit)
+  boden: -0.40,          // Kabinenboden (Bauch außen −0,48)
+  himmel: 0.86,          // Dach innen in der Mitte; an der Wand (himmelRand) tiefer, weil es gewölbt ist
+  himmelRand: 0.76,
   hinten: -1.15,         // Rückwand hinter der Rückbank
-  brett: 0.80,           // Vorderseite des Instrumentenbretts
-  brettOben: 0.265,      // Oberkante des Bretts in der Mitte
-  brettUnten: -0.17,
-  brettBreit: 0.53,
-  scheibe: 1.06,         // Fuß der Frontscheibe in der Mitte (z)
-  scheibeY: 0.30         // und seine Höhe (y), an den Seiten etwas tiefer
+  brett: 0.68,           // Vorderseite des Instrumentenbretts (z)
+  scheibe: 0.86,         // Fuß der Frontscheibe in der Mitte (z) …
+  scheibeY: 0.555,       // … und seine Höhe (y); an den Seiten liegt er weiter hinten und tiefer (scheibeUnten)
+  saeuleOben: [0.47, 0.79, 0.40],     // oberes Ende der Säule am Rand der Frontscheibe [x, y, z]
+  scheibeOben: 0.85,     // Oberkante der Frontscheibe in der Mitte (y), bei z 0,36
+  fenster: [0.33, 0.72], // Unterkante und Oberkante der Seitenfenster (y); darüber kommt außen gleich der Flügel
+  auge: [0.25, 0.70, -0.16]          // der Kopf des Piloten im 3D-Cockpit (das gemalte Brett behält f.T.auge)
 };
-// Die Uhren: [Name, x, y, Halbmesser]; Name = welche Zeichnung (UHREN aus instrumente.js oder kleine Uhren unten)
+// Das Instrumentenbrett ist in eigenen „Brett-Maßen“ gebaut: Oberkante in der Mitte bei y 0,265, Vorderseite bei z 0,80.
+// Als Ganzes wird es dann an seinen Platz in der Kabine geschoben (BRETT_LAGE). So bleiben alle Zahlen der Uhren übersichtlich.
+const BR = { oben: 0.265, unten: -0.18, breit: 0.54, ecke: 0.12, vorn: 0.80 };
+const BRETT_LAGE = [0, 0.465 - BR.oben, K.brett - BR.vorn];       // Oberkante in der Kabine bei y 0,465
+// Die Uhren: [Name, x, y, Halbmesser] in Brett-Maßen; Name = welche Zeichnung (UHREN aus instrumente.js oder kleine Uhren unten).
+// Sechserblock vor dem Piloten (Abstand 0,096 wie bei echten 3⅛-Zoll-Uhren), links eine Spalte kleiner Uhren,
+// unten Drehzahl und Tank links und rechts der Säule des Steuerhorns (die kommt bei y 0 aus dem Brett).
 const UHR_LISTE = [
-  ['fahrt', 0.348, 0.185, 0.040], ['horizont', 0.25, 0.185, 0.040], ['hoehe', 0.152, 0.185, 0.040],
-  ['wende', 0.348, 0.093, 0.040], ['kurs', 0.25, 0.093, 0.040], ['vario', 0.152, 0.093, 0.040],
-  ['drehzahl', 0.348, 0.008, 0.034], ['tank', 0.25, 0.008, 0.029], ['oel', 0.152, 0.008, 0.029],
+  ['fahrt', 0.348, 0.185, 0.040], ['horizont', 0.252, 0.185, 0.040], ['hoehe', 0.156, 0.185, 0.040],
+  ['wende', 0.348, 0.091, 0.040], ['kurs', 0.252, 0.091, 0.040], ['vario', 0.156, 0.091, 0.040],
+  ['drehzahl', 0.352, -0.008, 0.034], ['tank', 0.152, -0.008, 0.029],
   ['ils', 0.058, 0.15, 0.036], ['strom', 0.058, 0.062, 0.026],
-  ['uhr', 0.455, 0.19, 0.027], ['unterdruck', 0.455, 0.11, 0.027]
+  ['uhr', 0.437, 0.168, 0.025], ['unterdruck', 0.437, 0.104, 0.025], ['oel', 0.437, 0.040, 0.025]
 ];
+const SAEULE = { y: -0.065, x: 0.25 };
+const SCHALTER_X = 0.445, ZUENDUNG = [0.468, -0.058];   // Wippschalter (ganz links, dann je 3,4 cm nach rechts) und Zündschloss (Brett-Maße)   // wo die Säulen der Steuerhörner aus dem Brett kommen (Brett-Maße, je links und rechts)
 // Funkgeräte in der Mitte: [Name, Unterkante, Oberkante]; alle von x = −0,02 bis −0,20
 const FUNK_X = [-0.02, -0.20];
 const FUNK = [['audio', 0.208, 0.243], ['com1', 0.149, 0.202], ['com2', 0.092, 0.143], ['xpdr', 0.049, 0.086], ['ap', 0.006, 0.043]];
@@ -132,13 +145,13 @@ function polster(z1, y1, z2, y2, breit, rund) {
 }
 
 // ---------------------------------------------------------------- Das Instrumentenbrett (Bild mit Schrift, Schrauben, Schildern)
-const BW = 2048, BH = Math.round(BW * (K.brettOben + 0.005 - K.brettUnten) / (2 * K.brettBreit));
-const bx = x => (K.brettBreit - x) / (2 * K.brettBreit) * BW, by = y => (K.brettOben + 0.005 - y) / (K.brettOben + 0.005 - K.brettUnten) * BH, bm = m => m / (2 * K.brettBreit) * BW;
+const BW = 2048, BH = Math.round(BW * (BR.oben + 0.02 - BR.unten) / (2 * BR.breit));
+const bx = x => (BR.breit - x) / (2 * BR.breit) * BW, by = y => (BR.oben + 0.02 - y) / (BR.oben + 0.02 - BR.unten) * BH, bm = m => m / (2 * BR.breit) * BW;
 function brettBild() {
   return leinwand(BW, BH, (g, w, h) => {
-    rauschen(g, w, h, '#34373c', 0.16, 60000);
+    rauschen(g, w, h, '#62666b', 0.12, 60000);
     // Feld hinter den Uhren des Piloten etwas dunkler abgesetzt, mit Fuge
-    g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.roundRect(bx(0.51), by(0.245), bm(0.50), bm(0.29), 14); g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); g.roundRect(bx(0.485), by(0.235), bm(0.475), bm(0.29), 14); g.fill();
     g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 3; g.stroke();
     // Schrauben an jeder Uhr (vier Stück, schräg)
     for (const [, x, y, r] of UHR_LISTE) for (const a of [45, 135, 225, 315]) {
@@ -149,8 +162,8 @@ function brettBild() {
     const schrift = (t, x, y, gr = 22, farbe = '#d9dde2', art = '') => { g.fillStyle = farbe; g.font = `${art} ${gr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx(x), by(y)); };
     // Schalterreihe links unten
     const SCH = ['HAUPT', 'WARN', 'LANDE', 'NAV', 'BLITZ', 'STAU-HZG'];
-    SCH.forEach((t, i) => schrift(t, 0.475 - i * 0.034, -0.095, 15));
-    schrift('ZÜNDUNG', 0.495, -0.02, 15); schrift('AUS  R  L  BEIDE  START', 0.495, -0.105 + 0.06, 11, '#aeb4bb');
+    SCH.forEach((t, i) => schrift(t, SCHALTER_X - i * 0.034, -0.095, 14));
+    schrift('ZÜNDUNG', ZUENDUNG[0], ZUENDUNG[1] + 0.03, 13); schrift('AUS R L BEIDE START', ZUENDUNG[0], ZUENDUNG[1] - 0.025, 9, '#d0d4d9');
     schrift('VERGASER-', 0.08, -0.058, 13); schrift('VORWÄRMUNG', 0.08, -0.068, 13);
     schrift('GAS', 0.03, -0.058, 16, '#ffffff', 'bold'); schrift('GEMISCH', -0.03, -0.058, 14, '#ff6a5a', 'bold');
     schrift('PARKBREMSE', 0.405, -0.143, 12);
@@ -159,19 +172,19 @@ function brettBild() {
     schrift('KLAPPEN', -0.262, -0.02, 14);
     [0, 10, 20, 30].forEach((k, i) => { const y = -0.04 - i * 0.03; schrift(String(k) + '°', -0.285, y, 16); g.fillStyle = '#d9dde2'; g.fillRect(bx(-0.271), by(y) - 1.5, bm(0.008), 3); });
     // Sicherungen unten rechts: eine Reihe kleiner schwarzer Knöpfe mit Zahlen
-    for (let i = 0; i < 10; i++) { const x = -0.33 - i * 0.019, y = -0.155; g.fillStyle = '#121315'; g.beginPath(); g.arc(bx(x), by(y), 9, 0, TAU); g.fill(); g.fillStyle = '#4b4f56'; g.beginPath(); g.arc(bx(x) - 2, by(y) - 2, 4, 0, TAU); g.fill(); schrift(String([5, 5, 10, 15, 5, 10, 2, 5, 15, 20][i]), x, y + 0.017, 11, '#aeb4bb'); }
+    for (let i = 0; i < 10; i++) { const x = -0.31 - i * 0.018, y = -0.155; g.fillStyle = '#121315'; g.beginPath(); g.arc(bx(x), by(y), 9, 0, TAU); g.fill(); g.fillStyle = '#4b4f56'; g.beginPath(); g.arc(bx(x) - 2, by(y) - 2, 4, 0, TAU); g.fill(); schrift(String([5, 5, 10, 15, 5, 10, 2, 5, 15, 20][i]), x, y - 0.015, 10, '#d0d4d9'); }
     // Schilder (ausgedacht)
-    g.fillStyle = '#c9ccd0'; g.fillRect(bx(-0.30), by(0.245), bm(0.21), bm(0.05));
-    schrift('LERCHE 172', -0.405, 0.231, 26, '#24303e', 'bold italic'); schrift('Lerchenwerke · Schulflugzeug', -0.405, 0.207, 13, '#24303e');
-    schrift('MANÖVRIERGESCHWINDIGKEIT 99 KN', -0.405, 0.165, 13, '#e6e8ea');
-    schrift('KEIN KUNSTFLUG – KEIN ABSICHTLICHES TRUDELN', -0.405, 0.145, 12, '#e6e8ea');
-    schrift('SICHT- UND NACHTFLUG ERLAUBT', -0.405, 0.125, 12, '#e6e8ea');
+    g.fillStyle = '#c9ccd0'; g.fillRect(bx(-0.30), by(0.215), bm(0.18), bm(0.045));
+    schrift('LERCHE 172', -0.39, 0.200, 24, '#24303e', 'bold italic'); schrift('Lerchenwerke · Schulflugzeug', -0.39, 0.180, 12, '#24303e');
+    schrift('MANÖVRIERGESCHWINDIGKEIT 99 KN', -0.39, 0.145, 12, '#f0f1f2');
+    schrift('KEIN KUNSTFLUG – KEIN TRUDELN', -0.39, 0.127, 12, '#f0f1f2');
+    schrift('SICHT- UND NACHTFLUG ERLAUBT', -0.39, 0.109, 12, '#f0f1f2');
     // Betriebsstundenzähler
     g.fillStyle = '#0d0e10'; g.fillRect(bx(-0.355), by(0.085), bm(0.10), bm(0.03)); g.fillStyle = '#e8e2d2'; g.font = 'bold 30px monospace'; g.textAlign = 'center'; g.fillText('0 4 1 7 3', bx(-0.405), by(0.07));
     schrift('BETRIEBSSTUNDEN', -0.405, 0.042, 12);
     // Notsender-Schalter und Steckdose
     g.fillStyle = '#c33'; g.fillRect(bx(-0.47), by(0.03), bm(0.025), bm(0.02)); schrift('ELT', -0.457, -0.002, 12);
-    schrift('HANDSCHUHFACH', -0.405, -0.035, 12, '#8d939a');
+    schrift('HANDSCHUHFACH', -0.41, -0.04, 11, '#c0c5ca');
   });
 }
 
@@ -276,11 +289,11 @@ function maleAtlas(g, f, mehr) {
 
 // ---------------------------------------------------------------- Fertige Teile aus Meshy
 // Wo die Teile sitzen sollen (in Metern, Achsen wie im Cockpit: x links, y oben, z vorn)
-const SITZ = { breit: 0.49, hinten: -0.52 };                                      // Sitz so breit, Lehne hinten bei z
-const TUER = { kasten: [[K.wand - 0.05, K.wand - 0.003], [-0.40, 0.635], [0.07, 0.74]] };  // Türverkleidung: von–bis in x, y, z
+const SITZ = { breit: 0.49, hinten: -0.44 };                                      // Sitz so breit, Lehne hinten bei z
+const TUER = { kasten: [[K.wand - 0.05, K.wand - 0.003], [-0.33, 0.75], [-0.06, 0.62]] };  // Türverkleidung: von–bis in x, y, z
 const HORN = { breit: 0.27, hinten: 0.21 };                                       // Horn so breit, Gummimanschette endet bei z (an der Säule gemessen)
-const KONSOLE = { dreh: Math.PI, kasten: [[-0.075, 0.075], [K.boden, K.brettUnten + 0.01], [K.brett - 0.25, K.brett + 0.01]] };   // Konsole zwischen den Füßen
-const PEDAL = { dreh: Math.PI / 2, hoch: 0.2, unten: -0.04, hinten: -0.08 };               // Pedal so hoch; Gelenk unten (an der Gruppe des Pedals gemessen)
+const KONSOLE = { dreh: Math.PI, kasten: [[-0.075, 0.075], [K.boden, BRETT_LAGE[1] + BR.unten + 0.01], [K.brett - 0.23, K.brett + 0.02]] };   // Konsole zwischen den Füßen
+const PEDAL = { dreh: Math.PI / 2, hoch: 0.2, unten: -0.04, hinten: -0.08, y: K.boden + 0.01, z: 0.74 };               // Pedal so hoch; Gelenk unten (an der Gruppe des Pedals gemessen)
 const TEILE = { sitz: 'cockpit_sitz_meshy.glb', tuer: 'cockpit_tuer_meshy.glb', horn: 'cockpit_horn_meshy.glb', konsole: 'cockpit_konsole_meshy.glb', pedal: 'cockpit_pedal_meshy.glb' };
 const GELADEN = {};
 // Lädt ein Teil einmal und macht daraus EINE Form (alle Teile des Modells zusammen, Drehungen schon eingerechnet)
@@ -321,149 +334,186 @@ function einpassen(T, dreh, ziel) {
 }
 
 // ---------------------------------------------------------------- Das Cockpit bauen
+// Wie im Bauplan (docs/cockpit_bauplan.md): erst die Hülle der Kabine (Boden, Wände mit Fenstern, Himmel, Säulen der Frontscheibe),
+// dann das Instrumentenbrett mit dem gepolsterten Blendschutz, dann Sitze, Pedale, Steuerhörner und was sich bewegt.
+// Die Frontscheibe selbst baut das Cockpit nicht: Durch sie sieht man das fertige Modell von außen (Motorhaube, Flügel, Streben),
+// das in der Kabine abgeschnitten wird (js/flugzeugbau.js, KABINE). Deshalb passen innen und außen genau zusammen.
+const OBEN = x => BR.oben - 0.02 * (x / 0.40) ** 2;                 // Oberkante des Bretts (Brett-Maße), in der Mitte am höchsten
+const scheibeFuss = x => [K.scheibe - 0.08 * (x / 0.535) ** 2, K.scheibeY - 0.055 * (x / 0.535) ** 2];   // [z, y] am Fuß der Frontscheibe
+const himmelY = x => K.himmel - (K.himmel - K.himmelRand) * (x / K.wand) ** 2;                         // Höhe des gewölbten Himmels
+
+// Der Rand des Bretts als Linie: rechte Seite hinauf, runde Ecke, Oberkante, runde Ecke, linke Seite hinunter.
+// Jeder Punkt: [x, y, nx, ny, t] – Lage, Richtung nach außen, t = 1 oben, nach unten an den Seiten kleiner (dort wird der Blendschutz schmaler).
+function brettRand(n = 18) {
+  const P = [], E = BR.ecke, X = BR.breit - E, YE = OBEN(X) - E, unten = -0.02;
+  const seite = (s, auf) => { for (let i = 0; i <= 6; i++) { const k = auf ? i / 6 : 1 - i / 6, y = unten + k * (YE - unten); P.push([s * BR.breit, y, s, 0, 0.35 + 0.65 * k]); } };
+  const ecke = (s, auf) => { for (let i = 1; i < 8; i++) { const a = (auf ? i / 8 : 1 - i / 8) * Math.PI / 2; P.push([s * (X + Math.cos(a) * E), YE + Math.sin(a) * E, s * Math.cos(a), Math.sin(a), 1]); } };
+  seite(-1, true); ecke(-1, true);
+  for (let i = 0; i <= n; i++) { const x = -X + i / n * 2 * X, d = 2 * 0.02 * x / 0.16, l = Math.hypot(d, 1); P.push([x, OBEN(x), d / l, 1 / l, 1]); }
+  ecke(1, false); seite(1, false);
+  return P;
+}
+
 export function baueCockpit3d(eltern) {
   const B = bilder(), gruppe = new THREE.Group(); gruppe.visible = false; eltern.add(gruppe);
   const lam = (o) => new THREE.MeshLambertMaterial(o);
   const STOFF = {
-    lack: lam({ map: B.lack }), brett: null, blende: lam({ map: B.blende, side: THREE.DoubleSide }), haube: lam({ color: 0xeeece6, side: THREE.DoubleSide }), verkleidung: lam({ map: B.verkleidung, side: THREE.DoubleSide }), himmel: lam({ color: 0xcfcabd, side: THREE.DoubleSide }),
-    stoff: lam({ map: B.stoff }), leder: lam({ map: B.leder }), teppich: lam({ map: B.teppich, side: THREE.DoubleSide }), schwarz: lam({ color: 0x1b1c1f }), gummi: lam({ color: 0x232427 }),
+    lack: lam({ map: B.lack }), brett: null, blende: lam({ map: B.blende, side: THREE.DoubleSide }), verkleidung: lam({ map: B.verkleidung, side: THREE.DoubleSide }), himmel: lam({ color: 0xd4d1ca, emissive: 0x5a5852, side: THREE.DoubleSide }),
+    stoff: lam({ map: B.stoff }), leder: lam({ map: B.leder }), teppich: lam({ map: B.teppich, side: THREE.DoubleSide }), schwarz: lam({ color: 0x1b1c1f, side: THREE.DoubleSide }), gummi: lam({ color: 0x232427 }),
     metall: lam({ color: 0xa9afb6 }), chrom: lam({ color: 0xd3d7dc }), rot: lam({ color: 0xb3241c }), weiss: lam({ color: 0xe9e7e2 }), funk: lam({ color: 0x1e1f22 })
   };
   const brettTex = new THREE.CanvasTexture(brettBild()); brettTex.anisotropy = 8;
   STOFF.brett = lam({ map: brettTex });
   const E = {}; for (const k in STOFF) E[k] = new Eimer();
-  // Sitze und Türverkleidungen kommen in eigene Eimer: Sobald die fertigen Modelle (Meshy) geladen sind, werden sie ausgeblendet
+  // Sitze, Türverkleidungen und Konsole kommen in eigene Eimer: Sobald die fertigen Modelle (Meshy) geladen sind, werden sie ausgeblendet
   const ES = {}, ET = {}, EK = {}; for (const k in STOFF) { ES[k] = new Eimer(); ET[k] = new Eimer(); EK[k] = new Eimer(); }
+  // Lage in Brett-Maßen (alles am Brett) → Lage in der Kabine
+  const [BX, BY, BZ] = BRETT_LAGE;
+  const bl = (x, y, z, rx, ry, rz) => lage(x + BX, y + BY, z + BZ, rx, ry, rz);
+  const V = BR.vorn;
 
-  // ---- Instrumentenbrett mit Löchern für Uhren und Funkgeräte
-  const oben = x => K.brettOben - 0.03 * (x / K.brettBreit) ** 2;      // Oberkante leicht gewölbt
-  const umriss = [[K.brettBreit, K.brettUnten], [-K.brettBreit, K.brettUnten]];
-  for (let i = 0; i <= 16; i++) { const x = -K.brettBreit + i / 16 * 2 * K.brettBreit; umriss.push([x, oben(x)]); }
-  const loecher = UHR_LISTE.map(([, x, y, r]) => kreisLoch(x, y, r * 1.02));
-  loecher.push([[FUNK_X[0], FUNK[4][1] - 0.004], [FUNK_X[0], FUNK[0][2] + 0.004], [FUNK_X[1], FUNK[0][2] + 0.004], [FUNK_X[1], FUNK[4][1] - 0.004]].reverse());
-  const brett = platte(umriss, loecher, 0.02);
-  // Bild-Stellen aus der Lage rechnen (vorn ist das ganze Bild zu sehen)
-  { const p = brett.attributes.position, uv = brett.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, 1 - bx(p.getX(i)) / BW, 1 - by(p.getY(i)) / BH); }
-  // Bild wird von links nach rechts gelesen, x zeigt aber nach links: u spiegeln
-  brettTex.wrapS = THREE.RepeatWrapping; brettTex.repeat.x = -1;
-  E.brett.dazu(brett, lage(0, 0, K.brett));
-  // Hinter den Löchern: dunkle Röhren (Gehäuse der Uhren) und Ringe vorn
-  for (const [, x, y, r] of UHR_LISTE) {
-    E.schwarz.dazu(new THREE.CylinderGeometry(r * 1.02, r * 1.02, 0.03, 32, 1, true).rotateX(Math.PI / 2), lage(x, y, K.brett + 0.025));
-    E.schwarz.dazu(new THREE.TorusGeometry(r * 1.06, r * 0.075, 8, 40), lage(x, y, K.brett - 0.001));
-  }
-  // Funkgeräte: Kästen mit Knöpfen
-  for (const [name, u, o] of FUNK) {
-    const w = FUNK_X[0] - FUNK_X[1], xm = (FUNK_X[0] + FUNK_X[1]) / 2, ym = (u + o) / 2;
-    E.funk.dazu(kiste(w, o - u - 0.003, 0.08), lage(xm, ym, K.brett + 0.035));
-    if (name !== 'audio') for (const s of [1, -1]) {
-      E.schwarz.dazu(rolle(0.008, 0.009, 0.012, 14).rotateX(Math.PI / 2), lage(xm + s * (w / 2 - 0.012), ym, K.brett - 0.011));
-      E.metall.dazu(rolle(0.0045, 0.0045, 0.006, 10).rotateX(Math.PI / 2), lage(xm + s * (w / 2 - 0.012), ym, K.brett - 0.019));
-    }
-  }
-  // Rückseite: Brett und Blendschutz schließen nach vorn ab (sonst sähe man beim Blick nach unten ins Leere)
-  E.schwarz.dazu(kiste(2 * K.brettBreit, 0.01, 0.17), lage(0, K.brettUnten + 0.005, K.brett + 0.085));
-  // ---- Blendschutz über dem Brett: gewölbt wie ein Bogen (in der Mitte höher), vorn eine runde Lippe,
-  //      hinten bis an den unteren Rand der Frontscheibe (die ist gebogen: in der Mitte weiter vorn als an den Seiten)
-  const bogen = x => 0.022 * (1 - (x / K.brettBreit) ** 2);                 // so viel höher als an den Seiten
-  const scheibeUnten = x => [K.scheibe - 0.1 * (x / K.wand) ** 2, K.scheibeY + bogen(x) - 0.012 * (x / K.wand) ** 2];   // [z, y] am Fuß der Scheibe
+  // ================================================================ 1. Hülle der Kabine
+  // ---- Boden mit Teppich, Spritzwand (schräg, wo die Füße stehen), Abdeckung unter dem Brett
+  E.teppich.dazu(new THREE.PlaneGeometry(2 * K.wand, 0.82 - K.hinten).rotateX(-Math.PI / 2), lage(0, K.boden, (0.82 + K.hinten) / 2));
+  E.teppich.dazu(gitter([[-K.wand, K.wand].map(x => [x, K.boden, 0.82]), [-K.wand, K.wand].map(x => [x, BY - 0.18 - 0.01, 0.86])]));
+  E.schwarz.dazu(gitter([[-K.wand, K.wand].map(x => [x, BY - 0.18 - 0.005, K.brett + 0.015]), [-K.wand, K.wand].map(x => [x, BY - 0.18 - 0.01, 0.86])]));
+  // ---- Rückwand hinter der Bank
+  E.verkleidung.dazu(gitter([-K.wand, -0.3, 0, 0.3, K.wand].map(x => [[x, K.boden, K.hinten], [x, himmelY(x), K.hinten]])));
+  // ---- Himmel: gewölbt (in der Mitte 10 cm höher als an den Wänden), von der Oberkante der Frontscheibe bis zur Rückwand
   {
     const R = [];
-    for (let i = 0; i <= 24; i++) {
-      const x = K.brettBreit - 0.005 - i / 24 * 2 * (K.brettBreit - 0.005), y0 = oben(x) + bogen(x), [zs, ys] = scheibeUnten(x);
-      // Querschnitt von unten hinter der Lippe über die runde Lippe bis an die Scheibe
-      R.push([[K.brett + 0.02, y0 - 0.018], [K.brett - 0.03, y0 - 0.013], [K.brett - 0.042, y0], [K.brett - 0.038, y0 + 0.017], [K.brett - 0.018, y0 + 0.028],
-        [K.brett + 0.05, y0 + 0.033], [(K.brett + 0.05 + zs) / 2, (y0 + 0.033 + ys) / 2 + 0.004], [zs, ys]].map(([z, y]) => [x, y, z]));
+    for (let i = 0; i <= 8; i++) { const z = 0.42 - i / 8 * (0.42 - K.hinten); const reihe = []; for (let j = 0; j <= 16; j++) { const x = -K.wand + j / 16 * 2 * K.wand; reihe.push([x, himmelY(x), z]); } R.push(reihe); }
+    E.himmel.dazu(gitter(R));
+    // Innenlicht in der Mitte, Lüftungsdüsen oben in den Ecken der Frontscheibe (rund, mit Kugel zum Drehen)
+    E.weiss.dazu(rolle(0.04, 0.04, 0.008, 24), lage(0, K.himmel - 0.003, -0.25));
+    E.schwarz.dazu(rolle(0.046, 0.046, 0.004, 24), lage(0, K.himmel - 0.001, -0.25));
+    for (const s of [1, -1]) {
+      const x = s * 0.40, y = himmelY(x);
+      E.schwarz.dazu(rolle(0.034, 0.042, 0.03, 20), lage(x, y - 0.012, 0.47, 0, 0, s * 0.25));
+      E.metall.dazu(new THREE.SphereGeometry(0.022, 14, 10), lage(x - s * 0.005, y - 0.03, 0.47));
+      E.schwarz.dazu(rolle(0.008, 0.008, 0.02, 10).rotateX(Math.PI / 2), lage(x - s * 0.005, y - 0.04, 0.455));
     }
-    E.blende.dazu(gitter(R));
   }
-  // ---- Motorhaube vorn (von innen sieht man nur ihren Rücken): weiß wie das Flugzeug, vorn dunkle Lufteinlässe.
-  //      Außen gibt es sie schon (js/flugzeugbau.js), aber vom Sitz aus läge sie hinter dem Scheibenrand verborgen –
-  //      deshalb hier ein klein wenig höher, damit man wie im echten Flugzeug die Haube vor sich sieht.
-  {
-    const HAUBE = [[K.scheibe - 0.02, 0.555, 0], [1.3, 0.55, 0.022], [1.6, 0.53, 0.034], [1.82, 0.5, 0.028], [1.96, 0.46, 0.005], [2.05, 0.41, -0.05], [2.1, 0.34, -0.13]];   // [z, halbe Breite, Höhe über dem Scheibenfuß]
-    const R = [];
-    for (const [z, w, dy] of HAUBE) {
-      const reihe = [], y0 = K.scheibeY + bogen(0) + dy;
-      for (let j = 0; j <= 20; j++) { const t = -1 + j / 10, x = t * w, y = y0 - 0.11 * t * t - (Math.abs(t) > 0.85 ? (Math.abs(t) - 0.85) * 1.6 : 0); reihe.push([x, y, z]); }
-      reihe.unshift([-w, y0 - 0.45, z]); reihe.push([w, y0 - 0.45, z]);     // Seiten hinunter
-      R.push(reihe);
-    }
-    E.haube.dazu(gitter(R));
-    // Fugen und Verschlüsse auf der Haube (Öl-Klappe in der Mitte)
-    E.schwarz.dazu(kiste(0.16, 0.004, 0.11), lage(0, K.scheibeY + bogen(0) + 0.032, 1.5));
-    for (const s of [1, -1]) E.metall.dazu(rolle(0.008, 0.008, 0.004, 10), lage(s * 0.3, K.scheibeY + bogen(0) + 0.006, 1.6));
-    // Vorn: dunkle Lufteinlässe rechts und links vom Propeller
-    const y0 = K.scheibeY + bogen(0) - 0.15;
-    for (const s of [1, -1]) E.schwarz.dazu(kiste(0.2, 0.1, 0.02), lage(s * 0.17, y0 - 0.04, 2.075));
-  }
-  // ---- Unter dem Brett: Gas, Vorwärmung, Gemisch kommen als Stangen heraus (bewegen sich, siehe unten), Mittelkonsole, Spritzwand
-  EK.lack.dazu(kiste(0.15, K.brettUnten - K.boden, 0.26), lage(0, (K.brettUnten + K.boden) / 2, K.brett - 0.11));      // Konsole zwischen den Füßen
-  EK.lack.dazu(kiste(0.15, 0.02, 0.2), lage(0, K.boden + 0.2, K.brett - 0.25).multiply(lage(0, 0, 0, -0.9)));          // schräge Kante der Konsole
-  E.teppich.dazu(new THREE.PlaneGeometry(2 * K.wand, 0.42).rotateX(Math.PI / 2 - 0.85), lage(0, (K.boden + K.brettUnten) / 2 - 0.02, 0.83));     // Spritzwand schräg
-  E.schwarz.dazu(new THREE.PlaneGeometry(2 * K.wand, 0.2).rotateX(Math.PI / 2), lage(0, K.brettUnten - 0.002, K.brett + 0.1));
-  // Handschuhfach rechts
-  E.lack.dazu(kiste(0.2, 0.095, 0.012), lage(-0.405, -0.1, K.brett - 0.006));
-  E.chrom.dazu(kiste(0.05, 0.008, 0.012), lage(-0.405, -0.065, K.brett - 0.016));
-  // Gaststange: nur das Rohr; Knöpfe bewegen sich
-  // ---- Boden, Rückwand, Himmel
-  E.teppich.dazu(new THREE.PlaneGeometry(2 * K.wand, 0.72 - K.hinten).rotateX(-Math.PI / 2), lage(0, K.boden, (0.72 + K.hinten) / 2));
-  E.verkleidung.dazu(new THREE.PlaneGeometry(2 * K.wand, K.himmel - K.boden), lage(0, (K.himmel + K.boden) / 2, K.hinten));
-  {
-    const h = new THREE.PlaneGeometry(2 * K.wand + 0.02, 0.775 - K.hinten, 12, 1).rotateX(Math.PI / 2), p = h.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, -0.035 * (p.getX(i) / K.wand) ** 2);
-    h.computeVertexNormals(); E.himmel.dazu(h, lage(0, K.himmel, (0.775 + K.hinten) / 2));
-  }
-  // ---- Seitenwände mit Fensterlöchern (Maße der Fenster wie außen an der Lerche, js/flugzeugbau.js)
-  // Vorn endet die Wand an der Säule der Frontscheibe (kein Extra-Fenster davor, wie im echten Flugzeug)
-  const wandUmriss = [[K.hinten, K.boden], [0.98, K.boden], [0.98, 0.0], [K.scheibe - 0.1, 0.26], [0.775, 0.69], [K.hinten, 0.66]];
-  const TUERFENSTER = rundRechteck(0.08, 0.145, 0.72, 0.61, 0.04);
-  const FENSTER = [TUERFENSTER, [[-0.04, 0.60], [-0.84, 0.565], [-1.0, 0.39], [-0.93, 0.145], [-0.04, 0.145]]];
+  // ---- Seitenwände mit Fensterlöchern. Unterkante der Fenster 0,34, Oberkante 0,70 – darüber kommt außen gleich der Flügel.
+  //      Vorn endet die Wand an der Säule der Frontscheibe, die so schräg steht wie die Scheibe (die ist stark nach hinten geneigt).
+  const SAEULE_U = [0.535, 0.50, 0.78], SAEULE_O = K.saeuleOben;                  // Säule unten und oben (x für die linke Seite)
+  const wandVorn = y => 0.80 - (0.80 - 0.42) * (y - 0.50) / (0.77 - 0.50);         // Vorderkante der Wand oben (z bei Höhe y)
+  const wandUmriss = [[K.hinten, K.boden], [0.95, K.boden], [0.95, 0.30], [0.80, 0.50], [0.42, 0.77], [K.hinten, himmelY(K.wand) + 0.01]];
+  const [fu, fo] = K.fenster, eckY = fu + 0.25;
+  const TUERFENSTER = [[0.03, fu], [0.62, fu], [0.62, eckY], [wandVorn(fo) - 0.06, fo], [0.03, fo]];
+  const FENSTER = [TUERFENSTER, [[-0.06, fo], [-0.80, fo - 0.03], [-0.98, fo - 0.2], [-0.93, fu], [-0.06, fu]]];
   for (const s of [1, -1]) {
     const w = platte(wandUmriss, FENSTER, 0.02); w.rotateY(-Math.PI / 2);
     E.verkleidung.dazu(w, lage(s > 0 ? K.wand + 0.02 : -K.wand, 0, 0));
     // Gummi um jedes Fenster
     for (const F of FENSTER) {
       const kurve = new THREE.CatmullRomCurve3(F.map(([z, y]) => new THREE.Vector3(s * (K.wand - 0.004), y, z)), true, 'centripetal', 0.2);
-      (F === TUERFENSTER ? ET : E).gummi.dazu(new THREE.TubeGeometry(kurve, 64, 0.004, 6, true));   // das Fenster in der Tür hat die Tür selbst
+      (F === TUERFENSTER ? ET : E).gummi.dazu(new THREE.TubeGeometry(kurve, 64, 0.005, 6, true));
     }
-    // Türverkleidung aus Stoff, Armlehne, Türgriff, Fensterkurbel
-    ET.stoff.dazu(kiste(0.02, 0.5, 0.62), lage(s * (K.wand - 0.008), -0.14, 0.4));
-    ET.verkleidung.dazu(polster(0.14, -0.02, 0.6, 0.035, 0.07, 0.012), lage(s * (K.wand - 0.04), 0, 0));
-    ET.chrom.dazu(kiste(0.02, 0.018, 0.09), lage(s * (K.wand - 0.025), 0.07, 0.64));
-    ET.schwarz.dazu(rolle(0.022, 0.022, 0.01, 18).rotateZ(Math.PI / 2), lage(s * (K.wand - 0.012), -0.12, 0.2));
-    ET.schwarz.dazu(kiste(0.012, 0.015, 0.04), lage(s * (K.wand - 0.022), -0.12, 0.225));
-    // Säule am Rand der Frontscheibe (A-Säule): vom Blendschutz hinauf bis ans Dach, eng an der Wand, mit Gummi zur Scheibe
-    const [zf, yf] = scheibeUnten(s * K.wand), a = stabLage([s * (K.wand - 0.03), yf, zf], [s * (K.wand - 0.03), 0.66, 0.79]);
-    E.verkleidung.dazu(kiste(0.07, a.l + 0.04, 0.05), a.m);
-    E.gummi.dazu(kiste(0.012, a.l, 0.012), a.m.clone().premultiply(lage(-s * 0.035, 0, 0)));
-    E.verkleidung.dazu(kiste(0.04, 0.03, 0.9), lage(s * (K.wand - 0.015), 0.635, 0.33));
-    // Sonnenblende und Belüftungsdüse oben
-    E.verkleidung.dazu(polster(0.0, -0.008, 0.13, 0.008, 0.24, 0.004), lage(s * 0.25, 0.638, 0.66).multiply(lage(0, 0, 0, 0.06)));
-    E.schwarz.dazu(rolle(0.018, 0.024, 0.02, 16), lage(s * 0.44, K.himmel - 0.03, 0.66));
-    E.metall.dazu(new THREE.SphereGeometry(0.012, 10, 8), lage(s * 0.44, K.himmel - 0.045, 0.66));
+    // Türverkleidung aus Stoff unter dem Fenster, Armlehne, Türgriff, Fensterkurbel (werden vom fertigen Modell ersetzt)
+    ET.stoff.dazu(kiste(0.02, fu - 0.02 - K.boden, 0.64), lage(s * (K.wand - 0.008), (fu - 0.02 + K.boden) / 2, 0.32));
+    ET.verkleidung.dazu(polster(0.10, 0.10, 0.56, 0.165, 0.07, 0.012), lage(s * (K.wand - 0.04), 0, 0));
+    ET.chrom.dazu(kiste(0.02, 0.018, 0.09), lage(s * (K.wand - 0.025), 0.25, 0.56));
+    ET.schwarz.dazu(rolle(0.022, 0.022, 0.01, 18).rotateZ(Math.PI / 2), lage(s * (K.wand - 0.012), -0.02, 0.18));
+    // Säule der Frontscheibe (A-Säule): eine Blende von der Säule bis an die Wand, am Rand zur Scheibe ein Gummi
+    const sx = ([x, y, z]) => [s * x, y, z];
+    const R = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8, P = SAEULE_U.map((u, k) => u + t * (SAEULE_O[k] - u)), yW = 0.50 + t * 0.27;
+      R.push([sx(P), sx([P[0] + 0.012, P[1] - 0.006, P[2] - 0.03]), sx([K.wand - 0.002, yW, wandVorn(yW) - 0.005])]);
+    }
+    E.verkleidung.dazu(gitter(R));
+    E.gummi.dazu(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...sx(SAEULE_U)), new THREE.Vector3(...sx(SAEULE_O))), 4, 0.007, 6, false));
+    // Sonnenblende (an den Himmel geklappt, etwas schräg) mit Halter
+    E.verkleidung.dazu(polster(0.0, -0.007, 0.15, 0.007, 0.27, 0.004), lage(s * 0.22, himmelY(0.22) - 0.03, 0.40, -0.25, 0, 0));
+    E.schwarz.dazu(rolle(0.006, 0.006, 0.05, 8), lage(s * 0.08, himmelY(0.08) - 0.025, 0.47));
   }
-  // Rahmen oben an der Scheibe, Kompass (hängt oben am Rahmen, eine Strebe in der Mitte gibt es nicht), Innenlicht
-  E.verkleidung.dazu(kiste(2 * K.wand, 0.035, 0.05), lage(0, 0.655, 0.78));
-  E.schwarz.dazu(kiste(0.075, 0.05, 0.05), lage(0, 0.605, 0.79));
-  E.schwarz.dazu(kiste(0.02, 0.03, 0.02), lage(0, 0.635, 0.79));
-  E.weiss.dazu(rolle(0.03, 0.03, 0.006, 20), lage(0, K.himmel - 0.002, 0.05));
-  // ---- Sitze: zwei vorn (verstellbar auf Schienen), eine Bank hinten
+  // ---- Oberer Rahmen der Frontscheibe: ein gebogenes Band zwischen den beiden Säulen, in der Mitte am höchsten
+  {
+    const R = [[], [], []];
+    for (let j = 0; j <= 16; j++) {
+      const x = -SAEULE_O[0] + j / 16 * 2 * SAEULE_O[0], k = (x / SAEULE_O[0]) ** 2, y = K.scheibeOben - (K.scheibeOben - SAEULE_O[1]) * k, z = 0.36 + (SAEULE_O[2] - 0.36) * k;
+      R[0].push([x, y, z]); R[1].push([x, y - 0.012, z + 0.035]); R[2].push([x, himmelY(x), z + 0.07]);
+    }
+    E.verkleidung.dazu(gitter(R));
+    E.gummi.dazu(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(R[0].map(p => new THREE.Vector3(...p))), 24, 0.006, 6, false));
+  }
+
+  // ================================================================ 2. Instrumentenbrett und Blendschutz
+  // ---- Das Brett: Umriss mit runden oberen Ecken, Löcher für Uhren und Funkgeräte (Brett-Maße)
+  const rand = brettRand(), unten = BR.unten;
+  const umriss = [[BR.breit - 0.02, unten], [-BR.breit + 0.02, unten], ...rand.map(([x, y]) => [x, y]).filter(([, y]) => y > unten + 0.03)];
+  umriss.splice(2, 0, [-BR.breit, unten + 0.02]); umriss.push([BR.breit, unten + 0.02]);
+  const loecher = UHR_LISTE.map(([, x, y, r]) => kreisLoch(x, y, r * 1.02));
+  loecher.push([[FUNK_X[0], FUNK[4][1] - 0.004], [FUNK_X[0], FUNK[0][2] + 0.004], [FUNK_X[1], FUNK[0][2] + 0.004], [FUNK_X[1], FUNK[4][1] - 0.004]].reverse());
+  const brett = platte(umriss, loecher, 0.02);
+  { const p = brett.attributes.position, uv = brett.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, 1 - bx(p.getX(i)) / BW, 1 - by(p.getY(i)) / BH); }
+  brettTex.wrapS = THREE.RepeatWrapping; brettTex.repeat.x = -1;      // x zeigt nach links, das Bild liest man von links nach rechts
+  E.brett.dazu(brett, bl(0, 0, V));
+  // Schwarze Wand hinter dem Brett (bis an die Seitenwände): Wo kein Brett ist, sieht man nicht ins Leere
+  E.schwarz.dazu(new THREE.PlaneGeometry(2 * 0.548, OBEN(0.4) + 0.05 - unten), bl(0, (OBEN(0.4) + 0.05 + unten) / 2, V + 0.025));
+  // Uhren: dunkle Röhren hinter den Löchern und Ringe vorn
+  for (const [, x, y, r] of UHR_LISTE) {
+    E.schwarz.dazu(new THREE.CylinderGeometry(r * 1.02, r * 1.02, 0.03, 32, 1, true).rotateX(Math.PI / 2), bl(x, y, V + 0.025));
+    E.schwarz.dazu(new THREE.TorusGeometry(r * 1.06, r * 0.075, 8, 40), bl(x, y, V - 0.001));
+  }
+  // Funkgeräte: Kästen mit Drehknöpfen
+  for (const [name, u, o] of FUNK) {
+    const w = FUNK_X[0] - FUNK_X[1], xm = (FUNK_X[0] + FUNK_X[1]) / 2, ym = (u + o) / 2;
+    E.funk.dazu(kiste(w, o - u - 0.003, 0.08), bl(xm, ym, V + 0.035));
+    if (name !== 'audio') for (const s of [1, -1]) {
+      E.schwarz.dazu(rolle(0.008, 0.009, 0.012, 14).rotateX(Math.PI / 2), bl(xm + s * (w / 2 - 0.012), ym, V - 0.011));
+      E.metall.dazu(rolle(0.0045, 0.0045, 0.006, 10).rotateX(Math.PI / 2), bl(xm + s * (w / 2 - 0.012), ym, V - 0.019));
+    }
+  }
+  // Manschetten, wo die Säulen der Steuerhörner aus dem Brett kommen
+  for (const s of [1, -1]) {
+    E.schwarz.dazu(new THREE.TorusGeometry(0.024, 0.007, 8, 28), bl(s * SAEULE.x, SAEULE.y, V - 0.004));
+    E.schwarz.dazu(new THREE.CircleGeometry(0.024, 24).rotateY(Math.PI), bl(s * SAEULE.x, SAEULE.y, V - 0.001));
+  }
+  // Handschuhfach rechts
+  E.lack.dazu(kiste(0.17, 0.085, 0.012), bl(-0.41, -0.095, V - 0.006));
+  E.chrom.dazu(kiste(0.05, 0.008, 0.012), bl(-0.41, -0.062, V - 0.016));
+  // ---- Blendschutz: ein gepolsterter Wulst, der dem Rand des Bretts folgt – oben quer, an den Ecken rund und an den Seiten hinunter
+  //      bis fast an die Wände (wie im Vorbild). Querschnitt: [nach vorn, nach außen], vorn negativ = zum Piloten hin.
+  const WULST = [[0.02, -0.012], [-0.025, -0.012], [-0.05, -0.004], [-0.062, 0.012], [-0.058, 0.03], [-0.04, 0.043], [-0.01, 0.05], [0.06, 0.052]];
+  E.blende.dazu(gitter(rand.map(([x, y, nx, ny, t]) => WULST.map(([dz, dn]) => { const k = (0.25 + 0.75 * t) * 0.85; return [x + nx * dn * k + BX, y + ny * dn * k + BY, V + dz * (0.3 + 0.7 * t) + BZ]; }))));
+  // Abdeckung oben vom Wulst bis an den Fuß der Frontscheibe: leicht gewölbt, dunkel wie der Blendschutz
+  {
+    const R = [], N = 20;
+    for (let i = 0; i <= N; i++) {
+      const x = -0.535 + i / N * 1.07, xb = Math.min(Math.abs(x), 0.40), y0 = OBEN(xb) + 0.052 + BY, z0 = V + 0.06 + BZ, [zs, ys] = scheibeFuss(x);
+      const reihe = []; for (let k = 0; k <= 5; k++) { const t = k / 5; reihe.push([x, y0 + (ys - y0) * t + 0.012 * Math.sin(Math.PI * t), z0 + (zs - z0) * t]); }
+      R.push(reihe);
+    }
+    E.blende.dazu(gitter(R));
+    // Gummi am Fuß der Frontscheibe
+    const fuss = []; for (let i = 0; i <= 12; i++) { const x = -0.535 + i / 12 * 1.07, [zs, ys] = scheibeFuss(x); fuss.push(new THREE.Vector3(x, ys + 0.003, zs - 0.004)); }
+    E.gummi.dazu(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fuss), 24, 0.006, 6, false));
+  }
+  // Kompass oben auf dem Blendschutz (in der Mitte, eine Strebe gibt es nicht)
+  const KOMPASS = [0, 0.545, 0.765];
+  E.schwarz.dazu(polster(-0.03, -0.025, 0.03, 0.025, 0.075, 0.008), lage(KOMPASS[0], KOMPASS[1], KOMPASS[2]));
+  E.schwarz.dazu(kiste(0.03, 0.02, 0.03), lage(0, KOMPASS[1] - 0.03, KOMPASS[2] + 0.01));
+
+  // ---- Unter dem Brett: Mittelkonsole zwischen den Füßen mit Trimmrad
+  EK.lack.dazu(kiste(0.15, BY + unten - K.boden, 0.25), lage(0, (BY + unten + K.boden) / 2, K.brett - 0.11));
+  EK.schwarz.dazu(kiste(0.03, 0.16, 0.11), lage(0.072, -0.22, 0.55));
+  // Tankwahlschalter auf dem Boden zwischen den Sitzen (Sockel)
+  E.schwarz.dazu(rolle(0.045, 0.05, 0.02, 20), lage(0, K.boden + 0.01, 0.30));
+
+  // ================================================================ 3. Sitze
   for (const s of [1, -1]) {
     const x = s * 0.25;
-    ES.leder.dazu(polster(-0.40, -0.40, 0.10, -0.28, 0.44, 0.03), lage(x, 0, 0));                                      // Sitzkissen
-    ES.leder.dazu(polster(-0.07, -0.12, 0.05, 0.62, 0.44, 0.03), lage(x, -0.32, -0.42).multiply(lage(0, 0, 0, -0.2)));    // Lehne (leicht nach hinten)
-    ES.leder.dazu(polster(-0.06, 0.6, 0.05, 0.8, 0.26, 0.03), lage(x, -0.32, -0.42).multiply(lage(0, 0, 0, -0.2)));      // Kopfstütze
-    ES.schwarz.dazu(kiste(0.4, 0.06, 0.4), lage(x, -0.43, -0.16));                                                   // Sitzgestell
+    ES.leder.dazu(polster(-0.38, -0.24, 0.12, -0.11, 0.44, 0.03), lage(x, 0, 0.0));                                      // Sitzkissen
+    ES.leder.dazu(polster(-0.07, -0.05, 0.05, 0.62, 0.44, 0.03), lage(x, -0.17, -0.36).multiply(lage(0, 0, 0, -0.2)));    // Lehne
+    ES.leder.dazu(polster(-0.06, 0.63, 0.05, 0.82, 0.26, 0.03), lage(x, -0.17, -0.36).multiply(lage(0, 0, 0, -0.2)));     // Kopfstütze
+    ES.schwarz.dazu(kiste(0.4, K.boden - -0.24 + 0.0, 0.4).translate(0, 0, 0), lage(x, (K.boden - 0.24) / 2, -0.12));       // Gestell
     for (const d of [-0.12, 0.12]) ES.metall.dazu(kiste(0.025, 0.015, 0.9), lage(x + d, K.boden + 0.008, -0.05));          // Schienen
   }
-  E.leder.dazu(polster(-1.02, -0.40, -0.64, -0.29, 0.98, 0.03), lage(0, 0, 0));
-  E.leder.dazu(polster(-0.06, -0.12, 0.05, 0.6, 0.98, 0.03), lage(0, -0.31, -1.06).multiply(lage(0, 0, 0, -0.15)));
-  E.schwarz.dazu(kiste(0.9, 0.1, 0.36), lage(0, -0.44, -0.83));
-  // Tankwahlschalter auf dem Boden zwischen den Sitzen (Sockel)
-  E.schwarz.dazu(rolle(0.045, 0.05, 0.02, 20), lage(0, K.boden + 0.01, 0.48));
-  // Trimmrad-Gehäuse auf der Konsole
-  EK.schwarz.dazu(kiste(0.03, 0.15, 0.1), lage(0.075, -0.33, 0.63));
+  E.leder.dazu(polster(-1.04, -0.24, -0.62, -0.12, 1.0, 0.03), lage(0, 0, 0));
+  E.leder.dazu(polster(-0.06, -0.05, 0.05, 0.62, 1.0, 0.03), lage(0, -0.15, -1.07).multiply(lage(0, 0, 0, -0.15)));
+  E.schwarz.dazu(kiste(0.92, K.boden - -0.24, 0.38), lage(0, (K.boden - 0.24) / 2, -0.83));
 
   for (const k in E) if (E[k].teile.length) gruppe.add(new THREE.Mesh(E[k].form(), STOFF[k]));
   const sitzeSelbst = new THREE.Group(), tuerenSelbst = new THREE.Group(), konsoleSelbst = new THREE.Group(); gruppe.add(sitzeSelbst, tuerenSelbst, konsoleSelbst);
@@ -471,81 +521,82 @@ export function baueCockpit3d(eltern) {
   for (const k in ES) if (ES[k].teile.length) sitzeSelbst.add(new THREE.Mesh(ES[k].form(), STOFF[k]));
   for (const k in ET) if (ET[k].teile.length) tuerenSelbst.add(new THREE.Mesh(ET[k].form(), STOFF[k]));
 
-  // ---- Uhren und Funkgeräte: alles auf EINER Malfläche
+  // ================================================================ 4. Uhren und Funkgeräte: alles auf EINER Malfläche
   const atlas = document.createElement('canvas'); atlas.width = AW; atlas.height = AH;
   const ag = atlas.getContext('2d'), atex = new THREE.CanvasTexture(atlas); atex.anisotropy = 8;
   // Die Uhren leuchten (MeshBasic) und werden nach dem Nacht-Schleier gemalt (js/wetterbild.js, renderOrder 50)
   const anzeigen = new Eimer(), glas = new Eimer();
   for (const [name, x, y, r] of UHR_LISTE) {
     const c = zelleUV(new THREE.CircleGeometry(r * 1.02, 40), [ZELLE[name][0] + ZELLE[name][2] * 0.005, ZELLE[name][1] + ZELLE[name][2] * 0.005, ZELLE[name][2] * 0.99]);
-    anzeigen.dazu(c.rotateY(Math.PI), lage(x, y, K.brett + 0.012));
-    glas.dazu(new THREE.CircleGeometry(r * 1.02, 32).rotateY(Math.PI), lage(x, y, K.brett + 0.004));
+    anzeigen.dazu(c.rotateY(Math.PI), bl(x, y, V + 0.012));
+    glas.dazu(new THREE.CircleGeometry(r * 1.02, 32).rotateY(Math.PI), bl(x, y, V + 0.004));
   }
   for (const [name, u, o] of FUNK) {
     const w = FUNK_X[0] - FUNK_X[1] - 0.05;
-    anzeigen.dazu(zelleUV(new THREE.PlaneGeometry(w, (o - u) * 0.82), ZELLE[name]).rotateY(Math.PI), lage((FUNK_X[0] + FUNK_X[1]) / 2, (u + o) / 2, K.brett - 0.0055));
+    anzeigen.dazu(zelleUV(new THREE.PlaneGeometry(w, (o - u) * 0.82), ZELLE[name]).rotateY(Math.PI), bl((FUNK_X[0] + FUNK_X[1]) / 2, (u + o) / 2, V - 0.0055));
   }
-  anzeigen.dazu(zelleUV(new THREE.PlaneGeometry(0.052, 0.02), ZELLE.kompass).rotateY(Math.PI), lage(0, 0.607, 0.764));
+  anzeigen.dazu(zelleUV(new THREE.PlaneGeometry(0.05, 0.019), ZELLE.kompass).rotateY(Math.PI), lage(KOMPASS[0], KOMPASS[1] + 0.002, KOMPASS[2] - 0.031));
   const anz = new THREE.Mesh(anzeigen.form(), new THREE.MeshBasicMaterial({ map: atex, color: 0xdedede, transparent: true }));
   anz.renderOrder = 55; gruppe.add(anz);
   const gl = new THREE.Mesh(glas.form(), new THREE.MeshBasicMaterial({ map: B.glanz, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
   gl.renderOrder = 56; gruppe.add(gl);
 
-  // ---- Was sich bewegt
+  // ================================================================ 5. Was sich bewegt
+  const brettG = new THREE.Group(); brettG.position.set(BX, BY, BZ); gruppe.add(brettG);
   const teil = (geo, stoff, eltern = gruppe) => { const m = new THREE.Mesh(geo, STOFF[stoff]); eltern.add(m); return m; };
-  // Steuerhörner: Rohr kommt aus dem Brett, vorn ein Horn wie bei einem Widder
-  const hoerner = [0.25, -0.25].map(x => {
-    const saeule = new THREE.Group(); saeule.position.set(x, -0.075, 0.62); gruppe.add(saeule);
+  // Steuerhörner: Rohr kommt aus dem Brett, vorn ein Horn wie bei einem Widder (Brett-Maße)
+  const hoerner = [SAEULE.x, -SAEULE.x].map(x => {
+    const saeule = new THREE.Group(); saeule.position.set(x, SAEULE.y, V - 0.20); brettG.add(saeule);
     teil(rolle(0.011, 0.011, 0.3, 14).rotateX(Math.PI / 2).translate(0, 0, 0.15), 'chrom', saeule);
     teil(rolle(0.02, 0.02, 0.02, 16).rotateX(Math.PI / 2).translate(0, 0, 0.18), 'schwarz', saeule);
     const rad = new THREE.Group(); saeule.add(rad);
-    teil(polster(-0.02, -0.03, 0.02, 0.025, 0.09, 0.008), 'schwarz', rad);                                          // Nabe
-    teil(kiste(0.05, 0.028, 0.004).translate(0, 0, -0.021), 'metall', rad);                                     // Schild auf der Nabe
+    teil(polster(-0.02, -0.03, 0.02, 0.025, 0.09, 0.008), 'schwarz', rad);
+    teil(kiste(0.05, 0.028, 0.004).translate(0, 0, -0.021), 'metall', rad);
     for (const s of [1, -1]) {
       const kurve = new THREE.CatmullRomCurve3([[0.035, 0, 0], [0.09, -0.01, 0], [0.125, 0.02, 0], [0.13, 0.065, -0.005], [0.12, 0.095, -0.01]].map(([a, b, c]) => new THREE.Vector3(s * a, b, c)));
       teil(new THREE.TubeGeometry(kurve, 20, 0.014, 10, false), 'schwarz', rad);
       teil(new THREE.SphereGeometry(0.014, 10, 8).translate(s * 0.12, 0.095, -0.01), 'schwarz', rad);
     }
-    teil(rolle(0.005, 0.005, 0.008, 8).translate(0.11, 0.08, -0.012).rotateX(0), 'rot', rad);                  // Sprechtaste
-    const selbst = [...saeule.children, ...rad.children].filter(o => o !== rad);   // die selbst gebauten Formen (werden später getauscht)
+    teil(rolle(0.005, 0.005, 0.008, 8).translate(0.11, 0.08, -0.012), 'rot', rad);
+    const selbst = [...saeule.children, ...rad.children].filter(o => o !== rad);
     return { saeule, rad, selbst };
   });
-  // Pedale: je Sitz zwei, sie kippen mit dem Seitenruder vor und zurück
+  // Pedale: je Sitz zwei, sie kippen mit dem Seitenruder vor und zurück (Kabinen-Maße)
   const pedale = [];
   for (const x of [0.25, -0.25]) for (const s of [1, -1]) {
-    const p = new THREE.Group(); p.position.set(x + s * 0.085, -0.44, 0.7); gruppe.add(p);
-    teil(kiste(0.016, 0.16, 0.016).translate(0, 0.08, 0.02).rotateX(0.35), 'schwarz', p);              // Arm nach oben zum Gelenk
-    teil(kiste(0.075, 0.13, 0.01).translate(0, 0.075, -0.012).rotateX(-0.5), 'metall', p);               // Trittplatte
-    for (const h of [0.04, 0.075, 0.11]) teil(kiste(0.07, 0.008, 0.006).translate(0, h, -0.02).rotateX(-0.5), 'gummi', p);   // Rillen
-    teil(rolle(0.01, 0.01, 0.12, 10).rotateX(Math.PI / 2 - 0.6).translate(0, 0.13, 0.06), 'metall', p);  // Bremszylinder
+    const p = new THREE.Group(); p.position.set(x + s * 0.085, PEDAL.y, PEDAL.z); gruppe.add(p);
+    teil(kiste(0.016, 0.16, 0.016).translate(0, 0.08, 0.02).rotateX(0.35), 'schwarz', p);
+    teil(kiste(0.075, 0.13, 0.01).translate(0, 0.075, -0.012).rotateX(-0.5), 'metall', p);
+    for (const h of [0.04, 0.075, 0.11]) teil(kiste(0.07, 0.008, 0.006).translate(0, h, -0.02).rotateX(-0.5), 'gummi', p);
+    teil(rolle(0.01, 0.01, 0.12, 10).rotateX(Math.PI / 2 - 0.6).translate(0, 0.13, 0.06), 'metall', p);
     pedale.push({ p, seite: s, selbst: [...p.children] });     // seite +1 = linkes Pedal
   }
-  // Knöpfe unter dem Brett: Stange + Knopf; raus = Abstand vom Brett
+  // Knöpfe am Brett: Stange + Knopf; raus = Abstand vom Brett (Brett-Maße)
   const zug = (x, y, stoff, knopf) => {
-    const g = new THREE.Group(); g.position.set(x, y, K.brett); gruppe.add(g);
+    const g = new THREE.Group(); g.position.set(x, y, V); brettG.add(g);
     teil(rolle(0.004, 0.004, 0.12, 8).rotateX(Math.PI / 2).translate(0, 0, 0.06), 'chrom', g);
     teil(knopf, stoff, g); return g;
   };
   const gas = zug(0.03, -0.09, 'schwarz', rolle(0.018, 0.018, 0.022, 18).rotateX(Math.PI / 2));
   const vorwaerm = zug(0.08, -0.09, 'schwarz', kiste(0.028, 0.02, 0.012));
   const gemisch = zug(-0.03, -0.09, 'rot', new THREE.SphereGeometry(0.014, 14, 10).scale(1, 1, 0.8));
-  const primer = zug(0.44, -0.06, 'schwarz', rolle(0.009, 0.009, 0.014, 12).rotateX(Math.PI / 2));
+  const primer = zug(0.06, -0.025, 'schwarz', rolle(0.009, 0.009, 0.014, 12).rotateX(Math.PI / 2));
   const park = zug(0.405, -0.155, 'schwarz', kiste(0.05, 0.012, 0.012));
   // Klappenhebel: kleiner weißer Griff im Schlitz
-  const klappe = teil(kiste(0.022, 0.012, 0.03), 'weiss'); klappe.position.set(-0.262, -0.04, K.brett - 0.015);
-  // Trimmrad (dreht sich), Zeiger daneben
-  const trimm = teil(rolle(0.06, 0.06, 0.014, 28).rotateZ(Math.PI / 2), 'schwarz'); trimm.position.set(0.093, -0.32, 0.63);
-  const trimmZ = teil(kiste(0.006, 0.006, 0.02), 'weiss'); trimmZ.position.set(0.091, -0.32, 0.565);
+  const klappe = teil(kiste(0.022, 0.012, 0.03), 'weiss', brettG); klappe.position.set(-0.262, -0.04, V - 0.015);
+  // Trimmrad an der Konsole (dreht sich), Zeiger daneben
+  const trimm = teil(rolle(0.06, 0.06, 0.014, 28).rotateZ(Math.PI / 2), 'schwarz'); trimm.position.set(0.09, -0.22, 0.55);
+  const trimmZ = teil(kiste(0.006, 0.006, 0.02), 'weiss'); trimmZ.position.set(0.088, -0.22, 0.485);
   // Tankwahlschalter
-  const hahn = teil(kiste(0.016, 0.02, 0.09), 'rot'); hahn.position.set(0, K.boden + 0.03, 0.48);
+  const hahn = teil(kiste(0.016, 0.02, 0.09), 'rot'); hahn.position.set(0, K.boden + 0.03, 0.30);
   // Schalter (Wippen) und Zündschlüssel
   const SCH = ['haupt', 'warn', 'lande', 'nav', 'blitz', 'stau'];
-  const wippen = SCH.map((id, i) => { const w = teil(kiste(0.014, 0.024, 0.012), id === 'haupt' ? 'rot' : 'schwarz'); w.position.set(0.475 - i * 0.034, -0.125, K.brett - 0.006); return { id, w }; });
-  const schluessel = new THREE.Group(); schluessel.position.set(0.495, -0.065, K.brett - 0.004); gruppe.add(schluessel);
+  const wippen = SCH.map((id, i) => { const w = teil(kiste(0.014, 0.024, 0.012), id === 'haupt' ? 'rot' : 'schwarz', brettG); w.position.set(SCHALTER_X - i * 0.034, -0.125, V - 0.006); return { id, w }; });
+  const schluessel = new THREE.Group(); schluessel.position.set(ZUENDUNG[0], ZUENDUNG[1], V - 0.004); brettG.add(schluessel);
   teil(rolle(0.016, 0.016, 0.008, 18).rotateX(Math.PI / 2), 'chrom', schluessel);
   teil(kiste(0.012, 0.03, 0.003).translate(0, 0, -0.01), 'metall', schluessel);
 
-  // ---- Fertige 3D-Modelle (Meshy) für Sitze, Türen und Steuerhörner: Sie werden nachgeladen und ersetzen dann die selbst gebauten Formen
+  // ================================================================ 6. Fertige 3D-Modelle (Meshy): ersetzen die selbst gebauten Formen, sobald sie geladen sind
   ladeTeil('sitz').then(m => {
     if (!m) return;
     for (const x of [0.25, -0.25]) gruppe.add(einpassen(m, 0, { breit: SITZ.breit, x, unten: K.boden, hinten: SITZ.hinten }));
@@ -560,7 +611,6 @@ export function baueCockpit3d(eltern) {
     if (!m) return;
     for (const h of hoerner) { h.rad.add(einpassen(m, Math.PI / 2, { breit: HORN.breit, achse: true, hinten: HORN.hinten })); for (const o of h.selbst) o.visible = false; }
   });
-
   ladeTeil('konsole').then(m => {
     if (!m) return;
     gruppe.add(einpassen(m, KONSOLE.dreh, { kasten: KONSOLE.kasten })); konsoleSelbst.visible = false;
@@ -570,21 +620,21 @@ export function baueCockpit3d(eltern) {
     for (const P of pedale) { P.p.add(einpassen(m, PEDAL.dreh, { hoch: PEDAL.hoch, x: 0, unten: PEDAL.unten, hinten: PEDAL.hinten })); for (const o of P.selbst) o.visible = false; }
   });
 
-  const C = { gruppe, da: true, zeit: 0 };
+  const C = { gruppe, da: true, zeit: 0, auge: K.auge };
   C.zeige = an => { gruppe.visible = an; };
   // jedes Bild: Teile bewegen, Uhren und Funk neu malen. mehr = { ils, ap } aus main.js
   C.male = (f, dt, mehr) => {
     if (!gruppe.visible) return;
     const R = f.ruder || { hoehe: 0, quer: 0, seite: 0 }, sys = f.sys;
-    for (const h of hoerner) { h.saeule.position.z = 0.6 - 0.075 * clamp(R.hoehe, -1, 1); h.rad.rotation.z = clamp(R.quer, -1, 1) * 0.75; }
+    for (const h of hoerner) { h.saeule.position.z = V - 0.20 - 0.075 * clamp(R.hoehe, -1, 1); h.rad.rotation.z = clamp(R.quer, -1, 1) * 0.75; }
     for (const { p, seite } of pedale) { p.rotation.x = -seite * clamp(R.seite, -1, 1) * 0.28 + (f.bremse || 0) * 0.18; }
-    gas.position.z = K.brett - 0.012 - 0.075 * (1 - clamp(f.gas, 0, 1));
-    gemisch.position.z = K.brett - 0.012 - (sys && !sys.gemisch ? 0.07 : 0);
-    vorwaerm.position.z = K.brett - 0.008 - (sys && sys.vorwaerm ? 0.06 : 0);
-    park.position.z = K.brett - 0.006 - (sys && sys.park ? 0.05 : 0);
-    primer.position.z = K.brett - 0.008;
+    gas.position.z = V - 0.012 - 0.075 * (1 - clamp(f.gas, 0, 1));
+    gemisch.position.z = V - 0.012 - (sys && !sys.gemisch ? 0.07 : 0);
+    vorwaerm.position.z = V - 0.008 - (sys && sys.vorwaerm ? 0.06 : 0);
+    park.position.z = V - 0.006 - (sys && sys.park ? 0.05 : 0);
+    primer.position.z = V - 0.008;
     klappe.position.y = -0.04 - clamp(f.klappen || 0, 0, 1) * 0.09;
-    trimm.rotation.x = (f.trimm || 0) * 6; trimmZ.position.y = -0.32 + (f.trimm || 0) * 0.05;
+    trimm.rotation.x = (f.trimm || 0) * 6; trimmZ.position.y = -0.22 + (f.trimm || 0) * 0.05;
     hahn.rotation.y = sys && !sys.hahn ? Math.PI / 2 : 0;
     const strom = sys ? !!sys.haupt : f.drehzahl > 300;
     const an = { haupt: strom, warn: sys ? !!sys.warn : strom, lande: sys ? !!sys.lande : strom && f.klappen > 0.2, nav: strom, blitz: sys ? !!sys.warn : strom, stau: false };

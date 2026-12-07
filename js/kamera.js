@@ -99,14 +99,15 @@ export class Kamera {
     blick.d3 = E.kamera === 'cockpit' && E.cockpit3d !== false && !!(C && C.da);
     if (C) C.zeige(blick.d3);
     lerche.gruppe.visible = E.kamera !== 'cockpit' || blick.brettWeg || blick.d3;
-    lerche.sicht(E.modell !== false, E.kamera === 'cockpit');       // im Cockpit immer die selbst gebaute Lerche (mit Sitzen und Brett)
+    // Im gemalten Cockpit die selbst gebaute Lerche; im 3D-Cockpit das fertige Modell, in der Kabine abgeschnitten (man sieht Haube, Flügel, Streben)
+    lerche.sicht(E.modell !== false, E.kamera === 'cockpit', blick.d3 && E.modell !== false);
     if (E.kamera === 'cockpit') {
       // Der Kopf des Piloten. Das Instrumentenbrett verdeckt unten das Bild, deshalb liegt der Horizont weiter oben.
       Q.set(f.q[0], f.q[1], f.q[2], f.q[3]);
-      V.set(...f.T.auge).applyQuaternion(Q); k.position.set(f.p[0] + V.x, f.p[1] + V.y, f.p[2] + V.z);
+      V.set(...(blick.d3 ? C.auge : f.T.auge)).applyQuaternion(Q); k.position.set(f.p[0] + V.x, f.p[1] + V.y, f.p[2] + V.z);
       k.quaternion.copy(Q).multiply(UM).multiply(Q2.setFromAxisAngle(HOCH, -blick.jetztAz)).multiply(Q3.setFromAxisAngle(QUER, blick.jetztEl));
-      k.fov = 70;
-      if (blick.d3) { const mehr = 1.24; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }      // 3D-Cockpit: Horizont etwas höher, damit man das Brett sieht
+      k.fov = blick.d3 ? 76 : 70;
+      if (blick.d3) { const mehr = 1.4; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }      // 3D-Cockpit: weiter Blick, Horizont höher – man sieht Brett und Steuerhörner wie aus dem Pilotensitz
       else if (blick.brettWeg) k.clearViewOffset(); else { const mehr = 1 + BRETT_ANTEIL * 0.75; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }
     } else {
       k.clearViewOffset();

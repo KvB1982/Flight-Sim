@@ -59,6 +59,7 @@ function bahnBild(B) {
 export class Welt {
   constructor(canvas) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    r.localClippingEnabled = true;      // das 3D-Cockpit schneidet das Flugzeug innen weg (js/flugzeugbau.js, KABINE)
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.szene = new THREE.Scene();
     this.kamera = new THREE.PerspectiveCamera(62, 1, 0.3, 140000);
