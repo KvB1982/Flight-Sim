@@ -1,6 +1,6 @@
 // Flugsimulator – das Spiel: Menü, Schleife, Kameras, Anzeigen. Stufe 1: fliegen mit der Lerche 172. Stufe 2: die Flugschule.
 import { neuesFlugzeug, setze, schritt, TAKT, KN } from './physik.js';
-import { FT, GRAD } from './flugzeuge.js';
+import { FT, GRAD, FLUGZEUGE } from './flugzeuge.js';
 import { mitHilfe, STUFEN, STUFEN_TEXT } from './hilfen.js';
 import { neueLuft, WETTER } from './atmosphaere.js';
 import { PLATZ, bodenHoehe, platzrunde, anflugweg } from './platz.js';
@@ -27,6 +27,7 @@ import { KnueppelEmpfang, handyAdresse } from './verbindung.js';
 import { inApp, bibliothek, merkeRolle } from './native.js';
 import { Welt } from './welt.js';
 import { baueLerche } from './flugzeugbau.js';
+import { baueCockpit3d } from './cockpit3d.js';
 import { Verkehr } from './verkehr.js';
 import { VerkehrBild } from './verkehrbild.js';
 import { maleBrett, maleHud, maleWind } from './instrumente.js';
@@ -50,6 +51,7 @@ const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(E)); }
 
 const welt = new Welt($('gl'));
 const lerche = baueLerche(); welt.szene.add(lerche.gruppe);
+lerche.cockpit = baueCockpit3d(lerche.gruppe, FLUGZEUGE.lerche.auge);   // das 3D-Cockpit aus Meshy (Einstellung E.cockpit3d)
 const pilot = new Pilot(welt.szene);        // die Figur, die man beim Außencheck um das Flugzeug steuert
 const tempo = new TempoWaechter(welt.renderer);
 const eingabe = new Eingabe(), neigung = eingabe.neigung = new Neigung(), klang = new Klang();
@@ -557,7 +559,8 @@ function maleAnzeigen() {
   hg.setTransform(dpr, 0, 0, dpr, 0, 0); hg.clearRect(0, 0, W, H);
   if (imMenue) return;
   if (geher) { maleSchilder(W, H); return; }
-  if (E.kamera === 'cockpit' && !blick.brettWeg) maleBrett(hg, W, H, f); else maleHud(hg, W, H, f);
+  // 2D-Brett unten, oder im 3D-Cockpit gar nichts (die Uhren sind im Bild); wer zur Seite schaut, bekommt das kleine HUD
+  if (E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3) maleBrett(hg, W, H, f); else if (!(blick.d3 && !blick.brettWeg)) maleHud(hg, W, H, f);
   maleWind(hg, W, H, f, umwelt.wind(f.p, f.t));
   // ILS-Kasten links unter dem Wind (der Autopilot-Kasten rückt dann nach unten, siehe .mit-ils in stil.css)
   if (pruefung && pruefung.riss && E.kamera === 'cockpit') maleRiss(hg, W, H);
@@ -638,10 +641,10 @@ function bild(sek, ohneBild) {
   }
   const z = pause || geher ? f : zeigeVon(f, rest / TAKT);
   lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
+    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek); welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
   maleAp();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
-  daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg, reise ? () => ansicht.planInfo(f) : null);
+  daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht ? null : ap.aktiv);
   empfang.pruefen();
   // Einmal pro Sekunde ein „Ping“ ans Handy: Es schickt ihn sofort zurück, daran sieht der Flugrekorder die Verspätung des Funks.
@@ -715,6 +718,7 @@ function maleMenue() {
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
   $('bModell').textContent = 'Lerche: ' + (E.modell !== false ? 'fertiges 3D-Modell' : 'selbst gebaut'); $('bModell').classList.toggle('an', E.modell !== false);
+  $('bCockpit').textContent = 'Cockpit: ' + (E.cockpit3d !== false ? '3D (Meshy)' : 'gemaltes Brett'); $('bCockpit').classList.toggle('an', E.cockpit3d !== false);
   $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (Tab)'; $('bDaten').classList.toggle('an', E.daten !== false);
   // Was auf den Kacheln der Startseite unten steht: der Stand je Modul
   const geschafft = LEKTIONEN.filter(l => stand[l.id]).length;
@@ -770,6 +774,7 @@ $('bAlles').onclick = () => { E.allesOffen = !E.allesOffen; merke(); maleMenue()
 $('eMenue').onclick = menue;
 $('bWeg').onclick = () => { E.weg = !E.weg; merke(); maleMenue(); };
 $('bModell').onclick = () => { E.modell = E.modell === false; merke(); maleMenue(); };
+$('bCockpit').onclick = () => { E.cockpit3d = E.cockpit3d === false; merke(); maleMenue(); };
 $('bDaten').onclick = () => { E.daten = E.daten === false; merke(); maleMenue(); };
 $('bVerkehr').onclick = () => { E.verkehr = E.verkehr === false; merke(); maleMenue(); };
 $('bTon').onclick = () => { E.ton = !E.ton; merke(); maleMenue(); };

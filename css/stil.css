@@ -232,6 +232,8 @@ body.mit-touch #daten:not(.cockpit) { top: calc(96px + env(safe-area-inset-top))
 @media (max-height: 500px) { body.mit-touch #daten, body.mit-touch #daten.cockpit { top: calc(59% + 4px); } body.mit-touch #daten .dz u { display: none; } }
 /* Meldungen rücken unter das Band; in der Flugschule mit Finger-Steuerung liegt oben Jules Kasten – dort bleibt das Band weg */
 body.mit-daten.mit-touch #meldungen { top: 166px; } body.in-schule.mit-touch #daten { display: none; }
+/* 3D-Cockpit (js/cockpit3d.js): das Band ganz oben, damit es die Uhren im Bild nicht verdeckt; in der Flugschule liegt dort Jules Kasten */
+#daten.oben { bottom: auto; top: calc(6px + env(safe-area-inset-top)); } body.in-schule #daten.oben { display: none; }
 @media (max-height: 500px) { body.mit-daten.mit-touch #meldungen { top: 78px; } }
 
 /* Herausforderungen (Stufe 6) */

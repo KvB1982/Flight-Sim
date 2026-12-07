@@ -37,10 +37,11 @@ export function datenZeilen(f, soll) {
 export class DatenTafel {
   constructor(el) { this.el = el; this.zeit = 0; this.text = ''; this.an = false; }
   // zeigen = ob es gerade zu sehen sein soll; cockpit = ob das Instrumentenbrett unten liegt (dann sitzt das Band darüber)
-  male(f, sek, zeigen, cockpit, sollVon) {
+  // oben = im 3D-Cockpit: das Band liegt oben, damit es die Uhren im Bild nicht verdeckt
+  male(f, sek, zeigen, cockpit, sollVon, oben = false) {
     if (zeigen !== this.an) { this.an = zeigen; this.el.classList.toggle('an', zeigen); document.body.classList.toggle('mit-daten', zeigen); this.zeit = 0; }
     if (!zeigen) return;
-    this.el.classList.toggle('cockpit', cockpit);
+    this.el.classList.toggle('cockpit', cockpit); this.el.classList.toggle('oben', oben);
     this.el.style.setProperty('--brett', (BRETT_ANTEIL * 100) + '%');
     this.zeit -= sek; if (this.zeit > 0) return; this.zeit = DATEN_TAKT;
     const Z = datenZeilen(f, sollVon ? sollVon() : null);
