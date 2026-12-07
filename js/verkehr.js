@@ -29,9 +29,12 @@ export const LEISTUNG = {
   albatros: { name: 'Albatros', spann: 62, lang: 65, roll: 10, acc: 1.9, vr: 80, steig: 11, sink: 9, reise: 236, tief: 128, anflug: 74, brems: 1.7, hoch: 10400, kehr: 38 }
 };
 // Lackierungen je Muster – dieselben Namen wie LACKE_VON in js/verkehrbau.js (die Datei braucht three.js, deshalb stehen sie hier noch einmal)
+// Die erste Lackierung trägt auch das fertige 3D-Modell aus Meshy (js/verkehrmodelle.js) – sie steht doppelt drin, damit etwa
+// jedes zweite Flugzeug in der Nähe das fertige Modell zeigt
 export const LACKE = {
-  sperber: ['rot', 'blau', 'orange'], milan: ['segelweiss', 'segelblau'], falke: ['weiss', 'schwarz'],
-  reiher: ['seeadler', 'alpenflug', 'isarjet'], kranich: ['alpenflug', 'sonnenwind', 'nordstern', 'isarjet'], albatros: ['nordstern', 'sonnenwind', 'bergfracht']
+  sperber: ['rot', 'rot', 'blau', 'orange'], milan: ['segelweiss', 'segelweiss', 'segelblau'], falke: ['weiss', 'weiss', 'schwarz'],
+  reiher: ['seeadler', 'seeadler', 'seeadler', 'alpenflug', 'isarjet'], kranich: ['alpenflug', 'alpenflug', 'alpenflug', 'sonnenwind', 'nordstern', 'isarjet'],
+  albatros: ['nordstern', 'nordstern', 'sonnenwind', 'bergfracht']
 };
 const LINIE = { seeadler: 'Seeadler', alpenflug: 'Alpenflug', isarjet: 'Isarjet', sonnenwind: 'Sonnenwind', nordstern: 'Nordstern', bergfracht: 'Bergfracht' };
 // Welches Muster an welchen Standplatz passt (A = groß, K = mittel, R = klein mit Treppe, G = Vorfeld der Kleinen)
