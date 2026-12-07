@@ -22,7 +22,7 @@ export const TASTEN_HILFE = [
   ['Kasten „Autopilot“', 'Anflug (ILS): fängt erst den Landekurs, dann den Gleitweg und fliegt bis 200 ft hinunter. Vorher F4 = ILS einstellen'],
   ['F9 / F10, Rücktaste', 'Autopilot: Ziel kleiner / größer (für das, was zuletzt geschaltet wurde) · Autopilot ganz aus. Knüppel kräftig bewegen oder Gas geben schaltet ihn auch aus'],
   ['F2', 'Flugrekorder: Marke setzen („Hier war es komisch“)'],
-  ['X / Y / Enter', 'Der ganze Flug: Schalterbrett / Checkliste auf und zu / nächsten Handgriff erledigen. Zu Fuß: Pfeiltasten gehen und drehen'],
+  ['X / Y / Enter', 'Der ganze Flug: Schalterbrett / Checkliste auf und zu / nächsten Handgriff erledigen. Zu Fuß: Pfeiltasten gehen und drehen, mit Umschalttaste laufen, C = hinter der Figur oder mit ihren Augen'],
 ];
 
 const PAD_TOT = 0.08;      // so viel Spiel hat ein Gamepad-Knüppel um die Mitte

@@ -18,6 +18,7 @@ import { maleNachflug } from './nachflug.js';
 import { SCHALTER, neueSysteme, schalte, anlassen, sysSchritt, sysRuder, liter } from './systeme.js';
 import { Ablauf, MODI, ladeBuch, ladeZustand, schreibeBuch, schreibeEintrag, minuten } from './checklisten.js';
 import { STELLEN, Geher, weltOrt } from './rundgang.js';
+import { Pilot } from './pilot.js';
 import { Flug } from './flug.js';
 import { STARTS } from './starts.js';
 import { Eingabe, TASTEN_HILFE } from './eingabe.js';
@@ -49,6 +50,7 @@ const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(E)); }
 
 const welt = new Welt($('gl'));
 const lerche = baueLerche(); welt.szene.add(lerche.gruppe);
+const pilot = new Pilot(welt.szene);        // die Figur, die man beim Außencheck um das Flugzeug steuert
 const tempo = new TempoWaechter(welt.renderer);
 const eingabe = new Eingabe(), neigung = eingabe.neigung = new Neigung(), klang = new Klang();
 const empfang = new KnueppelEmpfang(frage.has('lokal'));
@@ -331,7 +333,10 @@ eingabe.wenn = {
   marke() { if (rek.an && !pause) { const n = rek.marke(f); melde(`❗ Marke ${n} gesetzt – diese Stelle wird in der Aufzeichnung angesehen.`, 'gut', 3); } },
   klappenAus() { if (klemmt()) return; if (f.klappenStufe < 3) { f.klappenStufe++; melde(`Klappen ${f.T.klappen[f.klappenStufe]}°`, 'info', 2); } },
   klappenEin() { if (klemmt()) return; if (f.klappenStufe > 0) { f.klappenStufe--; melde(`Klappen ${f.T.klappen[f.klappenStufe]}°`, 'info', 2); } },
-  kamera() { E.kamera = KAMERAS[(KAMERAS.indexOf(E.kamera) + 1) % KAMERAS.length]; kam.alt = null; kam.mitte(); merke(); },
+  kamera() {
+    // Zu Fuß: zwischen „hinter der Figur“ und „mit ihren Augen“ wechseln
+    if (geher) { E.fuss = E.fuss === 'augen' ? 'figur' : 'augen'; merke(); melde(E.fuss === 'augen' ? 'Blick: mit den Augen der Pilotin' : 'Blick: hinter der Pilotin', 'info', 2); return; }
+    E.kamera = KAMERAS[(KAMERAS.indexOf(E.kamera) + 1) % KAMERAS.length]; kam.alt = null; kam.mitte(); merke(); },
   blickMitte() { kam.mitte(); },
   weg() { E.weg = !E.weg; merke(); melde(E.weg ? 'Flugweg in der Luft: an' : 'Flugweg in der Luft: aus', 'info', 3); },
   brett() { if (ablauf && !geher && !ergebnisAuf) { brettAuf = !brettAuf; malePanels(); } },
@@ -584,7 +589,8 @@ function bild(sek, ohneBild) {
   if (geher && !pause) {
     const vor = (eingabe.unten('ArrowUp', 'KeyW') ? 1 : 0) - (eingabe.unten('ArrowDown', 'KeyS') ? 1 : 0) + (eingabe.stick.an ? eingabe.stick.y : 0) - (eingabe.pad ? eingabe.pad.hoehe : 0);
     const dreh = (eingabe.unten('ArrowRight', 'KeyD', 'KeyE') ? 1 : 0) - (eingabe.unten('ArrowLeft', 'KeyA', 'KeyQ') ? 1 : 0) + (eingabe.stick.an ? eingabe.stick.x : 0) + eingabe.pedal + (eingabe.pad ? eingabe.pad.quer + eingabe.pad.seite : 0);
-    geher.schritt(f, Math.max(-1, Math.min(1, vor)), Math.max(-1, Math.min(1, dreh)), sek);
+    const schnell = eingabe.unten('ShiftLeft', 'ShiftRight') || (eingabe.stick.an && eingabe.stick.y > 0.85);      // Umschalttaste oder Knüppel ganz nach vorn = laufen
+    geher.schritt(f, Math.max(-1, Math.min(1, vor)), Math.max(-1, Math.min(1, dreh)), sek, schnell);
     eingabe.e.gas = 0; e = { hoehe: 0, quer: 0, seite: 0, gas: 0, bremse: 1 };
   }
   if (window.__flugsim.pilot && !pause) e = window.__flugsim.pilot(f, sek, unterricht) || e;      // nur zum Testen: ein künstlicher Pilot fliegt
@@ -632,7 +638,7 @@ function bild(sek, ohneBild) {
   }
   const z = pause || geher ? f : zeigeVon(f, rest / TAKT);
   lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } kam.stelle(sek, z, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
+    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
   maleAp();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
   daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg, reise ? () => ansicht.planInfo(f) : null);
@@ -801,7 +807,8 @@ $('tasten').innerHTML = TASTEN_HILFE.map(([t, was]) => `<div><b>${t}</b><span>${
     zieh = null;
   };
   gl.addEventListener('pointerup', los); gl.addEventListener('pointercancel', los);
-  gl.addEventListener('wheel', ev => { if (!imMenue && E.kamera === 'hinten') { blick.weit = Math.max(6, Math.min(120, blick.weit * Math.exp(ev.deltaY * 0.0012))); ev.preventDefault(); } }, { passive: false });
+  gl.addEventListener('wheel', ev => { if (!imMenue && geher) { blick.fuss = Math.max(2, Math.min(12, (blick.fuss || 4.2) * Math.exp(ev.deltaY * 0.0012))); ev.preventDefault(); return; }
+    if (!imMenue && E.kamera === 'hinten') { blick.weit = Math.max(6, Math.min(120, blick.weit * Math.exp(ev.deltaY * 0.0012))); ev.preventDefault(); } }, { passive: false });
 }
 
 const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('karte'), unterlagen: () => eingabe.druecke('unterlagen'), raffer: () => eingabe.druecke('raffer'), brett: () => eingabe.druecke('brett'), liste: () => eingabe.druecke('liste'),
@@ -810,7 +817,7 @@ document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
 window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
-  }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
+  }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 maleMenue();
 if (frage.has('herausforderung')) { const H = herausforderungVon(frage.get('herausforderung')); if (H) { menueSeite = 'herausforderungen'; los(H, frage.has('sofort')); } }
