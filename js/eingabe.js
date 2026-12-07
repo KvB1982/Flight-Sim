@@ -15,7 +15,10 @@ export const TASTEN_HILFE = [
   ['4 / 5 6 / 7', 'Überlandflug: nächstes Funkfeuer einstellen / Kurs am Funkfeuer 5° zurück und vor / Kurs direkt zum Funkfeuer. Im Überlandflug stellen die Ziffern nicht das Gas (dafür W und S)'],
   ['F1', 'Unterlagen: Flugplan und Flugplatzkarten (das Spiel hält so lange an)'],
   ['F3', 'Überlandflug: kleiner Flugplan ein und aus (was der Plan jetzt verlangt, die nächsten Stellen mit Zeit, Entfernung, Höhe und Kurs)'],
+  ['F4', 'ILS: Frequenz des nächsten ILS einstellen (nochmal drücken = das nächste, am Ende aus). Der Kasten links zeigt Landekurs und Gleitweg'],
+  ['F5', 'Wetteransage am nächsten Flugplatz: Wind, Sicht, Wolken, ob man nach Sicht fliegen darf'],
   ['F6 / F7 / F8', 'Autopilot: Höhe / Kurs / Tempo halten, an und aus (geht auch mit der Maus im Kasten „Autopilot“ links)'],
+  ['Kasten „Autopilot“', 'Anflug (ILS): fängt erst den Landekurs, dann den Gleitweg und fliegt bis 200 ft hinunter. Vorher F4 = ILS einstellen'],
   ['F9 / F10, Rücktaste', 'Autopilot: Ziel kleiner / größer (für das, was zuletzt geschaltet wurde) · Autopilot ganz aus. Knüppel kräftig bewegen oder Gas geben schaltet ihn auch aus'],
   ['F2', 'Flugrekorder: Marke setzen („Hier war es komisch“)'],
   ['X / Y / Enter', 'Der ganze Flug: Schalterbrett / Checkliste auf und zu / nächsten Handgriff erledigen. Zu Fuß: Pfeiltasten gehen und drehen'],
@@ -37,13 +40,13 @@ export class Eingabe {
     this.wenn = {};                                                                   // Knöpfe: klappenAus, klappenEin, kamera, pause, neu, hilfe
     this.womit = 'Tastatur';
     window.addEventListener('keydown', ev => {
-      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'PageUp', 'PageDown', 'Enter', 'F1', 'F3'].includes(ev.code)) ev.preventDefault();
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'PageUp', 'PageDown', 'Enter', 'F1', 'F3', 'F4', 'F5'].includes(ev.code)) ev.preventDefault();
       // Autopilot: F6 Höhe, F7 Kurs, F8 Tempo an und aus, F9 / F10 Ziel kleiner und größer (gehalten zählt es weiter), Rücktaste = alles aus
       const apTaste = { F6: 'apHoehe', F7: 'apKurs', F8: 'apTempo', F9: 'apMinus', F10: 'apPlus', Backspace: 'apAus' }[ev.code];
       if (apTaste) { ev.preventDefault(); if (!ev.repeat || ev.code === 'F9' || ev.code === 'F10') this.druecke(apTaste); return; }
       if (ev.repeat) return;
       this.taste[ev.code] = true;
-      const k = { KeyF: 'klappenAus', KeyV: 'klappenEin', KeyC: 'kamera', KeyP: 'pause', KeyN: 'neu', KeyH: 'hilfe', KeyU: 'blickMitte', KeyR: 'weg', Escape: 'pause', KeyX: 'brett', KeyY: 'liste', KeyZ: 'liste', Enter: 'tun', KeyM: 'karte', KeyO: 'raffer', F2: 'marke', F1: 'unterlagen', F3: 'plankurz' }[ev.code];
+      const k = { KeyF: 'klappenAus', KeyV: 'klappenEin', KeyC: 'kamera', KeyP: 'pause', KeyN: 'neu', KeyH: 'hilfe', KeyU: 'blickMitte', KeyR: 'weg', Escape: 'pause', KeyX: 'brett', KeyY: 'liste', KeyZ: 'liste', Enter: 'tun', KeyM: 'karte', KeyO: 'raffer', F2: 'marke', F1: 'unterlagen', F3: 'plankurz', F4: 'ils', F5: 'wetter' }[ev.code];
       if (k) this.druecke(k);
       if (/^Digit\d$/.test(ev.code) && this.ziffer && this.ziffer(+ev.code.slice(5))) return;      // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer
       if (/^Digit\d$/.test(ev.code)) this.e.gas = ev.code === 'Digit0' ? 1 : +ev.code.slice(5) / 10;
