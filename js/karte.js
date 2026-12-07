@@ -137,6 +137,7 @@ export class Karte {
   // Der Anflugplan im Detail (im Flug, sobald der Anflug beginnt): Bahn in echter Größe mit Nummer, der Weg in die Platzrunde mit
   // runden Kurven (so eng, wie man sie mit 25° Schräglage fliegt), an jeder Ecke Name, Höhe, Tempo, Klappen und Kurs danach.
   // A = { teile (aus anflug.js), ziel (Flugplatz), bahn (Nummer), ende, jetzt (Art des Stücks, in dem man ist) }
+  // Derselbe Maler zeichnet auch den Abflugplan (abflug() in anflug.js): dann ist `abflug` gesetzt und `info` ersetzt den Kasten oben links.
   maleAnflugPlan(A) {
     const g = this.g, Z = A.ziel, T = A.teile, px = m => m / this.mpp;
     // Die Bahn: ein graues Band in echter Breite (mindestens 4 Bildpunkte), die Landerichtung mit Nummer am Anfang
@@ -186,9 +187,10 @@ export class Karte {
       g.fillStyle = dran ? '#ffd23c' : '#fff'; g.strokeStyle = '#1f6fe0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); g.stroke();
     });
     // Aufsetzpunkt
-    const [ax, ay] = P[P.length - 1]; g.fillStyle = '#e0208a'; g.beginPath(); g.arc(ax, ay, 4, 0, 7); g.fill();
+    // (beim Abflugplan ist das Ende kein Aufsetzpunkt, sondern die Stelle, an der man auf den Kurs zum ersten Punkt geht: grüner Punkt)
+    const [ax, ay] = P[P.length - 1]; g.fillStyle = A.abflug ? '#1f9a3a' : '#e0208a'; g.beginPath(); g.arc(ax, ay, A.abflug ? 5 : 4, 0, 7); g.fill();
     // Kasten oben links: Kurven und Höhen der Platzrunde
-    const r = Math.round(kurvenRadius(85) / 10) * 10, info = [`Anflug ${Z.name}, Piste ${A.bahn}, Platzrunde links`, `Platzrunde ${rund(A.hRunde)} ft · Platz ${rund(Z.meer / FT)} ft`,
+    const r = Math.round(kurvenRadius(85) / 10) * 10, info = A.info || [`Anflug ${Z.name}, Piste ${A.bahn}, Platzrunde links`, `Platzrunde ${rund(A.hRunde)} ft · Platz ${rund(Z.meer / FT)} ft`,
       `Kurven: ${SCHRAEG}° Schräglage, etwa ${r} m Halbmesser`];
     g.font = '11px sans-serif'; const iw = Math.max(...info.map(z => g.measureText(z).width)) + 12; g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(8, 8, iw, info.length * 14 + 6);
     g.textAlign = 'left'; info.forEach((z, k) => { g.font = `${k ? '' : '700 '}11px sans-serif`; g.fillStyle = '#1b232b'; g.fillText(z, 14, 16 + k * 14); }); g.textAlign = 'center';

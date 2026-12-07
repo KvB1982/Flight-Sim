@@ -10,7 +10,7 @@
 import { FT, GRAD } from './flugzeuge.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, platzVon, platzWelt, bahnBeiWind, bahnKurs, bodenHoehe, NN, NM } from './region.js';
 import { rechne, kursVon, wickel, grad3, FEUER, REISE } from './navigation.js';
-import { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, reiseGas, IST_ANFLUG } from './anflug.js';
+import { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, reiseGas, IST_ANFLUG, abflug } from './anflug.js';
 export { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, IST_ANFLUG };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -172,7 +172,7 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
   const hinweise = [...R.hinweise];
   if (gekuerzt) hinweise.push({ art: 'warn', text: `Die Strecke ist zu kurz für ${plan.hoehe} ft: Mehr als ${Math.floor(hoch / 100) * 100} ft schaffst du nicht, bevor du wieder sinken musst. Plane tiefer.` });
   zeilen.sort((a, b) => a.zeit - b.zeit);
-  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
+  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, abflug: abflug(S, B[0].nach, wind, hoch), hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
     tas: R.tas, tank, reserve: REISE.reserve / 60 * REISE.verbrauch, noetig: R.noetig, hinweise, wind };
 }
 

@@ -59,6 +59,7 @@ export function baueTouch(eingabe, tu) {
   const schalterKnopf = knopf(oben, 'Schalter', 'klein blau', () => tu.brett()), listeKnopf = knopf(oben, 'Checkliste', 'klein blau', () => tu.liste());
   const kartenKnopf = knopf(oben, 'Karte', 'klein blau', () => tu.karte()), rafferKnopf = knopf(oben, 'Zeitraffer', 'klein blau', () => tu.raffer());
   const planKnopf = knopf(oben, 'Unterlagen', 'klein blau', () => tu.unterlagen()), kurzKnopf = knopf(oben, 'Plan', 'klein blau', () => eingabe.druecke('plankurz'));
+  knopf(oben, 'Daten', 'klein', () => eingabe.druecke('daten'));
   knopf(oben, 'Ansicht', 'klein', () => tu.kamera());
   const neig = knopf(oben, 'Neigen: aus', 'klein', () => tu.neigen());
   knopf(oben, 'Mitte', 'klein', () => tu.mitte());

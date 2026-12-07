@@ -27,6 +27,9 @@ export class ReiseAnsicht {
     $('fkMinus').onclick = () => { this.karte.zoome(1.4); this.maleKarte(); };
     $('fkMitte').onclick = () => { this.folgt = true; this.maleKarte(); };
     $('fkZu').onclick = () => d.druecke('karte');
+    // Welche Karte: automatisch, Übersicht (ganzer Flug), Abflugplan, Anflugplan (Kristian: „während des Flugs auf der Flugkarte umstellen“)
+    this.kartenArt = 'auto';
+    for (const b of document.querySelectorAll('#fkArt button')) b.onclick = () => { this.kartenArt = b.dataset.art; this.folgt = true; this.gezeigt = null; this.maleKarte(); };
     $('fkFeuer').onclick = () => this.ziffer(4); $('fkKursM').onclick = () => this.ziffer(5); $('fkKursP').onclick = () => this.ziffer(6);
     this.neu(null, null);
   }
@@ -37,7 +40,7 @@ export class ReiseAnsicht {
     this.funkStand = ''; this.verlauf = []; this.funkZahl = 0; this.funkZeit = 0; this.funkTipp = '';
     // der kleine Flugplan zum Einblenden (Taste F3): der Plan für dieses Wetter und wie weit wir darin sind
     this.F = reise ? flugplan(reise.plan, reise.wetter) : null; if (this.F && !this.F.stuecke.length) this.F = null;
-    this.planNr = 0; this.planZeit = 0; this.planText = ''; this.stelleZeit = 0; this.anflugAn = false;
+    this.planNr = 0; this.planZeit = 0; this.planText = ''; this.stelleZeit = 0; this.gezeigt = null;
     this.zu();
     if (reise) { let d = Infinity; for (const F of FEUER) { const e = Math.hypot(F.x - f.p[0], F.z - f.p[2]); if (e < d) { d = e; this.feuer = F; } } this.feuerKurs = 0; }
   }
@@ -128,11 +131,26 @@ export class ReiseAnsicht {
     const art = this.selbst ? planBei(F, (R.t - R.abhebZeit) / 60).art : F.stuecke[this.planNr].art;
     return IST_ANFLUG(art) ? art : null;
   }
+  // Ist man noch im Abflug? Am Boden vor dem Start, und nach dem Abheben so lange, wie der Abflugplan dauert (plus eine Minute).
+  imAbflug() {
+    const R = this.reise, F = this.F; if (!R || !F || !F.abflug) return null;
+    if (R.abhebZeit === null) return this.f.amBoden === false ? null : 'rollstart';
+    const min = (R.t - R.abhebZeit) / 60; if (min > F.abflug.min + 1) return null;
+    let t = 0; for (const q of F.abflug.teile) { if (q.art === 'rollstart') continue; t += q.min; if (min <= t) return q.art; }
+    return 'abRaus';
+  }
+  // Welche Karte gerade zu sehen ist: die gewählte, oder bei „automatisch“ die, die zum Stand des Flugs passt
+  kartenWahl() {
+    for (const b of document.querySelectorAll('#fkArt button')) b.classList.toggle('an', b.dataset.art === this.kartenArt);
+    if (this.kartenArt !== 'auto') return this.kartenArt;
+    return this.imAnflug() ? 'anflug' : this.imAbflug() ? 'abflug' : 'uebersicht';
+  }
   maleKarte() {
     const R = this.reise, f = this.f; if (!R) return;
-    const jetzt = this.imAnflug();
-    if (jetzt) return this.maleAnflugKarte(jetzt);
-    if (this.anflugAn) { this.anflugAn = false; this.folgt = true; this.karte.mpp = 140; }
+    const art = this.kartenWahl();
+    if (art === 'anflug' && this.F?.anflug) return this.maleAnflugKarte(this.imAnflug(), 'anflug');
+    if (art === 'abflug' && this.F?.abflug) return this.maleAnflugKarte(this.imAbflug(), 'abflug');
+    if (this.gezeigt !== 'uebersicht') { this.gezeigt = 'uebersicht'; if (!this.selbst) { this.folgt = true; this.karte.mpp = 140; } }
     if (this.folgt && !this.selbst) { this.karte.mx = f.p[0]; this.karte.mz = f.p[2]; }
     const L = R.navi.lage(f), b = R.rechnung.beine[R.navi.nr - 1], sender = `Funkfeuer ${this.feuer.id}, Kurs ${grad3(this.feuerKurs)}°`;
     if (this.selbst) {
@@ -145,18 +163,26 @@ export class ReiseAnsicht {
     $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;
   }
 
-  // Die Karte im Anflug: der Zielplatz groß, Platzrunde mit allen Ecken, Höhen, Tempo, Klappen und Kursen, das Flugzeug darin
-  maleAnflugKarte(jetzt) {
-    const R = this.reise, f = this.f, F = this.F, AN = F.anflug, Z = F.ziel, K = this.karte;
-    // Beim ersten Mal (und mit dem Knopf ◎) so einstellen, dass die ganze Platzrunde zu sehen ist
-    if (!this.anflugAn || this.folgt) { this.anflugAn = true; this.folgt = false; K.masse();
-      K.passe(AN.teile.flatMap(t => [t.a, t.b]).slice(1).map(([x, z]) => ({ x, z })), 500); }
-    const plan = { teile: AN.teile, ziel: Z, bahn: AN.bahn, hRunde: AN.hRunde, jetzt: this.selbst ? null : jetzt, bahnAnfang: bahnOrt(Z, AN.ende, 0, 0), bahnEnde: bahnOrt(Z, AN.ende, Z.lang, 0) };
+  // Die Karte im Anflug (oder im Abflug): der Platz groß, der Weg mit allen Ecken, Höhen, Tempo, Klappen und Kursen, das Flugzeug darin.
+  // `jetzt` = Art des Stücks, in dem man gerade ist (oder null, wenn man noch nicht oder nicht mehr darin ist).
+  maleAnflugKarte(jetzt, art = 'anflug') {
+    const R = this.reise, f = this.f, F = this.F, ab = art === 'abflug', AN = ab ? F.abflug : F.anflug, Z = ab ? F.start : F.ziel, K = this.karte;
+    // Beim ersten Mal (und mit dem Knopf „Zum Flugzeug“) so einstellen, dass der ganze Weg zu sehen ist
+    if (this.gezeigt !== art || this.folgt) { this.gezeigt = art; this.folgt = false; K.masse();
+      K.passe(AN.teile.flatMap(t => [t.a, t.b]).slice(ab ? 0 : 1).map(([x, z]) => ({ x, z })), 500); }
+    const r10 = v => Math.round(v / 10) * 10;
+    const info = ab ? [`Abflug ${Z.name}, Piste ${AN.bahn}`, `Platz ${r10(AN.hStart)} ft · ${AN.links ? 'erst links abdrehen (Querabflug)' : 'geradeaus steigen, dann auf Kurs'}`,
+      `Danach Kurs ${grad3(AN.kursRaus)}° zum ersten Punkt · ${r10(AN.hRaus)} ft`] : null;
+    const plan = { teile: AN.teile, ziel: Z, bahn: AN.bahn, hRunde: AN.hRunde, jetzt: this.selbst ? null : jetzt, abflug: ab, info,
+      bahnAnfang: bahnOrt(Z, AN.ende, 0, 0), bahnEnde: bahnOrt(Z, AN.ende, Z.lang, 0) };
     if (this.selbst) K.male({ anflugPlan: plan });
     else K.male({ anflugPlan: plan, f, spur: this.spur });
-    const q = AN.teile.find(t => t.art === jetzt), n = AN.teile[AN.teile.indexOf(q) + 1];
-    $('fkText').textContent = `Anflug ${Z.name}, Piste ${AN.bahn}` + (this.selbst ? ` · Platzrunde ${Math.round(AN.hRunde / 10) * 10} ft, links herum`
-      : ` · Jetzt: ${q.name} – ${Math.round(q.h1 / 10) * 10} ft am Ende, ${q.ias} kn, Klappen ${q.klappen}°, Kurs ${grad3(q.steuer)}° · Du: ${Math.round(fussMeer(f.p[1]) / 10) * 10} ft, ${grad3(f.kurs)}°`
+    const q = AN.teile.find(t => t.art === jetzt), n = q && AN.teile[AN.teile.indexOf(q) + 1];
+    const du = ` · Du: ${r10(fussMeer(f.p[1]))} ft, ${grad3(f.kurs)}°`;
+    if (ab) $('fkText').textContent = `Abflug ${Z.name}, Piste ${AN.bahn}` + (this.selbst || !q ? ` · ${AN.teile.map(t => t.name).join(' → ')}`
+      : ` · Jetzt: ${q.name} – ${q.ias} kn, Klappen ${q.klappen}°, Kurs ${grad3(q.steuer)}°` + du + (n ? ` · Danach: ${n.ecke || n.name}` : ''));
+    else $('fkText').textContent = `Anflug ${Z.name}, Piste ${AN.bahn}` + (this.selbst || !q ? ` · Platzrunde ${r10(AN.hRunde)} ft, links herum`
+      : ` · Jetzt: ${q.name} – ${r10(q.h1)} ft am Ende, ${q.ias} kn, Klappen ${q.klappen}°, Kurs ${grad3(q.steuer)}°` + du
       + (n ? ` · Danach: ${n.ecke || n.name}` : ''));
     $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;
   }

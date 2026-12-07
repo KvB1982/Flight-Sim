@@ -5,7 +5,7 @@ import { mitHilfe, STUFEN, STUFEN_TEXT } from './hilfen.js';
 import { neueLuft, WETTER } from './atmosphaere.js';
 import { PLATZ, bodenHoehe, platzrunde, anflugweg } from './platz.js';
 import { NN, naechsterPlatz } from './region.js';
-import { grad3, AUSFLUEGE, NAVI_STUFEN } from './navigation.js';
+import { grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js';
 import { Reise, RAFFER, LITER } from './ueberland.js';
 import { ReiseAnsicht } from './reiseansicht.js';
 import { Planer } from './planer.js';
@@ -26,6 +26,7 @@ import { baueLerche } from './flugzeugbau.js';
 import { Verkehr } from './verkehr.js';
 import { VerkehrBild } from './verkehrbild.js';
 import { maleBrett, maleHud, maleWind } from './instrumente.js';
+import { DatenTafel } from './datentafel.js';
 import { baueTouch } from './touch.js';
 import { Klang } from './klang.js';
 import { Kamera } from './kamera.js';
@@ -79,6 +80,7 @@ function melde(text, art = 'info', sek = 6) {
 }
 
 // ---------------------------------------------------------------- Flug beginnen
+let menueSeite = 'start'; // welche Seite des Menüs offen ist (siehe zeigeSeite)
 function los(lektion) {
   rekEnde('neu');
   const l = lektion && lektion.schritte ? lektion : null, plan = lektion && lektion.punkte ? lektion : null;
@@ -224,6 +226,7 @@ eingabe.wenn = {
   neu() { menue(); },
   karte() { ansicht.karteUm(); },
   // F3: der kleine Flugplan im Überlandflug ein und aus (gemerkt für den nächsten Flug)
+  daten() { if (imMenue) return; E.daten = E.daten === false; merke(); melde(E.daten ? 'Daten-Tabelle eingeblendet (F4 = wieder weg).' : 'Daten-Tabelle ausgeblendet.', 'info', 2); },
   plankurz() { if (!reise || ergebnisAuf) return; E.plankurz = !E.plankurz; merke(); ansicht.planUm(E.plankurz); melde(E.plankurz ? 'Flugplan eingeblendet (F3 = wieder weg).' : 'Flugplan ausgeblendet.', 'info', 2); },
   raffer() { if (!reise || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
   // Autopilot: ein Teil an oder aus, Ziel verstellen (für den Teil, den man zuletzt angefasst hat), alles aus
@@ -401,6 +404,7 @@ function zeigeReise() {
 
 // ---------------------------------------------------------------- Kameras (js/kamera.js)
 const kam = new Kamera(welt, lerche, eingabe, E), blick = kam.blick;
+const daten = new DatenTafel($('daten'));
 const V = new THREE.Vector3();          // Hilfs-Punkt für die Schilder beim Außencheck
 
 // ---------------------------------------------------------------- Malfläche für Instrumente
@@ -481,6 +485,8 @@ function bild(sek, ohneBild) {
   lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
     for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } kam.stelle(sek, z, geher); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
   maleAp();
+  // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
+  daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg, reise ? () => ansicht.planInfo(f) : null);
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht ? null : ap.aktiv);
   empfang.pruefen();
   // Einmal pro Sekunde ein „Ping“ ans Handy: Es schickt ihn sofort zurück, daran sieht der Flugrekorder die Verspätung des Funks.
@@ -503,7 +509,16 @@ function wahl(id, liste, schluessel, text) {
     b.onclick = () => { E[schluessel] = key; merke(); maleMenue(); }; k.appendChild(b);
   }
 }
+// Das Menü hat Seiten: 'start' (Kacheln) und je Modul eine Unterseite. menueSeite merkt sich, wo man war –
+// nach einem Flug kommt man wieder auf die Seite des Moduls, mit dem man geflogen ist.
+function zeigeSeite(name) {
+  menueSeite = name;
+  for (const d of document.querySelectorAll('#menue .mSeite')) d.classList.toggle('an', d.dataset.seite === name);
+  $('menue').scrollTop = 0;
+}
+for (const b of document.querySelectorAll('#menue [data-zu]')) b.onclick = () => zeigeSeite(b.dataset.zu);
 function maleMenue() {
+  zeigeSeite(menueSeite);
   // Flugschule: acht Lektionen, die nächste geht auf, wenn die davor geschafft ist
   const stand = ladeStand(localStorage), sch = $('wSchule'); sch.innerHTML = '';
   LEKTIONEN.forEach((l, nr) => {
@@ -530,6 +545,18 @@ function maleMenue() {
   $('bNeigen').classList.toggle('an', neigung.an);
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
+  $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (F4)'; $('bDaten').classList.toggle('an', E.daten !== false);
+  // Was auf den Kacheln der Startseite unten steht: der Stand je Modul
+  const geschafft = LEKTIONEN.filter(l => stand[l.id]).length;
+  $('kSchule').textContent = geschafft ? `${geschafft} von ${LEKTIONEN.length} Lektionen geschafft` : 'Fang mit „Rollen“ an';
+  $('kFrei').textContent = `${STARTS[E.start].name} · ${WETTER[E.wetter].name}`;
+  const ids = E.plan && Array.isArray(E.plan.ids) ? E.plan.ids : [], pn = id => (punktVon(id) || { name: id }).name;
+  $('kUeberland').textContent = ids.length > 1 ? `Dein Plan: ${pn(ids[0])} → ${pn(ids[ids.length - 1])}` : 'Noch kein Flug geplant';
+  $('kGanz').textContent = `${MODI[E.liste].split(':')[0]} · ${Math.round(z.sprit / 0.72)} Liter im Tank`;
+  $('kBuch').textContent = `${buch.length} ${buch.length === 1 ? 'Eintrag' : 'Einträge'} im Flugbuch`;
+  $('kEinst').textContent = `Hilfen: ${STUFEN_TEXT[E.hilfe].split(':')[0]}` + (eingabe.handyAn || empfang.nahVerbunden ? ' · Handy verbunden' : '');
+  $('freiEinst').innerHTML = `Hilfen: <b>${STUFEN_TEXT[E.hilfe].split(':')[0]}</b> · Ansicht: <b>${{ cockpit: 'Cockpit', hinten: 'hinter dem Flugzeug', turm: 'vom Turm' }[E.kamera] || E.kamera}</b> · Flugweg ${E.weg ? 'an' : 'aus'} · Verkehr ${E.verkehr !== false ? 'an' : 'aus'} – ändern unter <button class="klein" data-zu2="einst">⚙️ Einstellungen</button>`;
+  for (const b of $('freiEinst').querySelectorAll('[data-zu2]')) b.onclick = () => zeigeSeite(b.dataset.zu2);
   $('bVerkehr').textContent = 'Andere Flugzeuge: ' + (E.verkehr !== false ? 'an' : 'aus'); $('bVerkehr').classList.toggle('an', E.verkehr !== false);
   $('handyStand').textContent = { aus: '', nah: '', wartet: 'wartet auf das Handy …', verbunden: 'verbunden ✔', fehler: 'keine Verbindung zum Vermittler (Internet?)' }[empfang.zustand];
   // Nur in der App: der Weg ohne Internet zum iPhone in der Nähe
@@ -561,15 +588,18 @@ $('bLos').onclick = () => los(null);
 $('bGanz').onclick = () => los('ganz');
 const planer = new Planer(E, merke, plan => los(plan), () => maleMenue(), () => Math.round(ladeZustand(localStorage).sprit / LITER));
 $('bPlan').onclick = () => planer.auf();
-// Die Unterlagen (Flugplan wie bei den Profis, Flugplatzkarten). ulPause merkt sich, ob das Spiel nur für die Unterlagen angehalten wurde.
+// Die Unterlagen (Flugplan, Flugplatzkarten). ulPause merkt sich, ob das Spiel nur für die Unterlagen angehalten wurde.
 let ulPause = false;
 const unterlagen = new Unterlagen(() => WETTER[unterricht ? 'ruhig' : E.wetter], () => { if (ulPause) { ulPause = false; pause = false; } });
 $('bKarten').onclick = () => unterlagen.auf({ tab: 'lerchenfeld' });
-$('plProfi').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan' });
+$('plProfi').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan', ansicht: 'ueber' });
+$('plAbflugPlan').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan', ansicht: 'abflug' });
+$('plAnflugPlan').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan', ansicht: 'anflug' });
 $('plKarten').onclick = () => { const p = planer.plan().punkte.filter(x => x.art === 'platz'); unterlagen.auf({ plan: planer.plan(), tab: (p[p.length - 1] || { id: 'lerchenfeld' }).id }); };
 $('bAlles').onclick = () => { E.allesOffen = !E.allesOffen; merke(); maleMenue(); };
 $('eMenue').onclick = menue;
 $('bWeg').onclick = () => { E.weg = !E.weg; merke(); maleMenue(); };
+$('bDaten').onclick = () => { E.daten = E.daten === false; merke(); maleMenue(); };
 $('bVerkehr').onclick = () => { E.verkehr = E.verkehr === false; merke(); maleMenue(); };
 $('bTon').onclick = () => { E.ton = !E.ton; merke(); maleMenue(); };
 $('bNeigen').onclick = () => { if (neigung.an) { neigung.stopp(); maleMenue(); } else neigung.start().then(ok => { if (!ok) melde('Dieses Gerät hat keinen Neigungssensor oder er ist nicht erlaubt.', 'warn'); maleMenue(); }); };
