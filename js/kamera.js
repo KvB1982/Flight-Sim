@@ -89,12 +89,12 @@ export class Kamera {
         if (!this.fuss) this.fuss = ziel.clone(); else this.fuss.lerp(ziel, 1 - Math.exp(-12 * dt));
         k.position.copy(this.fuss); k.lookAt(geher.x + vx * 0.6, boden + 1.35, geher.z + vz * 0.6);
       }
-      k.updateProjectionMatrix(); return;
+      k.near = 0.3; k.updateProjectionMatrix(); return;
     }
     this.fuss = null;
     // Wer im Cockpit zur Seite oder nach oben schaut, sieht das Instrumentenbrett nicht mehr – dafür Flügel und Streben
     blick.brettWeg = E.kamera === 'cockpit' && (Math.abs(blick.jetztAz) > 0.5 || blick.jetztEl > 0.3);
-    // 3D-Cockpit aus Meshy (Einstellung, zuerst an): kein gemaltes Brett, die Uhren sind im Bild (js/cockpit3d.js)
+    // 3D-Cockpit aus eigenen Formen (Einstellung, zuerst an): kein gemaltes Brett, die Uhren sind im Bild (js/cockpit3d.js)
     const C = lerche.cockpit;
     blick.d3 = E.kamera === 'cockpit' && E.cockpit3d !== false && !!(C && C.da);
     if (C) C.zeige(blick.d3);
@@ -106,7 +106,8 @@ export class Kamera {
       V.set(...f.T.auge).applyQuaternion(Q); k.position.set(f.p[0] + V.x, f.p[1] + V.y, f.p[2] + V.z);
       k.quaternion.copy(Q).multiply(UM).multiply(Q2.setFromAxisAngle(HOCH, -blick.jetztAz)).multiply(Q3.setFromAxisAngle(QUER, blick.jetztEl));
       k.fov = 70;
-      if (blick.brettWeg || blick.d3) k.clearViewOffset(); else { const mehr = 1 + BRETT_ANTEIL * 0.75; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }
+      if (blick.d3) { const mehr = 1.24; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }      // 3D-Cockpit: Horizont etwas höher, damit man das Brett sieht
+      else if (blick.brettWeg) k.clearViewOffset(); else { const mehr = 1 + BRETT_ANTEIL * 0.75; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }
     } else {
       k.clearViewOffset();
       if (E.kamera === 'hinten') {
@@ -126,6 +127,8 @@ export class Kamera {
         k.fov = Math.max(1.2, Math.min(50, 2 * Math.atan(22 / k.position.distanceTo(new THREE.Vector3(...f.p))) / GRAD));
       }
     }
+    // Im 3D-Cockpit sind Tür und Fenster nur 0,3 m vom Kopf weg: die Kamera muss näher als sonst (0,3 m) anfangen zu malen
+    k.near = blick.d3 ? 0.1 : 0.3;
     k.updateProjectionMatrix();
   }
 }

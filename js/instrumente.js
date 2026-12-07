@@ -149,16 +149,8 @@ export function maleBrett(g, W, H, f) {
   balken(g, cx + 2 * dx + r * 0.45, cy + dy, r * 3.4, r * 1.9, f);
 }
 
-// Dieselben Uhren für das 3D-Cockpit (js/cockpit3d.js): auf eine eigene Malfläche, die als Bild auf dem Brett klebt.
-// Links drei Spalten Uhren (oben Fahrt, Horizont, Höhe; unten Wendezeiger, Kurs, Variometer), rechts Drehzahl und Klappen/Trimmung/Tank.
-export function maleTafel(g, W, H, f) {
-  g.fillStyle = '#1b1d21'; g.fillRect(0, 0, W, H);
-  const r = H * 0.185, dx = r * 2.25, x0 = r * 1.18, y1 = H * 0.23, y2 = H * 0.68;
-  fahrt(g, x0, y1, r, f); horizont(g, x0 + dx, y1, r, f); hoehe(g, x0 + 2 * dx, y1, r, f);
-  wende(g, x0, y2, r, f); kurs(g, x0 + dx, y2, r, f); vario(g, x0 + 2 * dx, y2, r, f);
-  drehzahl(g, x0 + 3 * dx, y1, r * 0.9, f);
-  balken(g, x0 + 3 * dx + r * 0.1, y2, r * 2.4, r * 1.7, f);
-}
+// Die einzelnen Uhren, damit das 3D-Cockpit (js/cockpit3d.js) jede an ihren eigenen Platz malen kann
+export const UHREN = { fahrt, horizont, hoehe, wende, kurs, vario, drehzahl };
 
 // ---------------------------------------------------------------- HUD (Außenansicht)
 export function maleHud(g, W, H, f) {

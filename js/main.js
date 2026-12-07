@@ -51,7 +51,7 @@ const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(E)); }
 
 const welt = new Welt($('gl'));
 const lerche = baueLerche(); welt.szene.add(lerche.gruppe);
-lerche.cockpit = baueCockpit3d(lerche.gruppe, FLUGZEUGE.lerche.auge);   // das 3D-Cockpit aus Meshy (Einstellung E.cockpit3d)
+lerche.cockpit = baueCockpit3d(lerche.gruppe, FLUGZEUGE.lerche.auge);   // das 3D-Cockpit aus eigenen Formen (Einstellung E.cockpit3d)
 const pilot = new Pilot(welt.szene);        // die Figur, die man beim Außencheck um das Flugzeug steuert
 const tempo = new TempoWaechter(welt.renderer);
 const eingabe = new Eingabe(), neigung = eingabe.neigung = new Neigung(), klang = new Klang();
@@ -641,7 +641,7 @@ function bild(sek, ohneBild) {
   }
   const z = pause || geher ? f : zeigeVon(f, rest / TAKT);
   lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek); welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
+    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap }); welt.male(); maleAnzeigen(); } klang.schritt(f, pause);
   maleAp();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
   daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
@@ -718,7 +718,7 @@ function maleMenue() {
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
   $('bModell').textContent = 'Lerche: ' + (E.modell !== false ? 'fertiges 3D-Modell' : 'selbst gebaut'); $('bModell').classList.toggle('an', E.modell !== false);
-  $('bCockpit').textContent = 'Cockpit: ' + (E.cockpit3d !== false ? '3D (Meshy)' : 'gemaltes Brett'); $('bCockpit').classList.toggle('an', E.cockpit3d !== false);
+  $('bCockpit').textContent = 'Cockpit: ' + (E.cockpit3d !== false ? '3D' : 'gemaltes Brett'); $('bCockpit').classList.toggle('an', E.cockpit3d !== false);
   $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (Tab)'; $('bDaten').classList.toggle('an', E.daten !== false);
   // Was auf den Kacheln der Startseite unten steht: der Stand je Modul
   const geschafft = LEKTIONEN.filter(l => stand[l.id]).length;
