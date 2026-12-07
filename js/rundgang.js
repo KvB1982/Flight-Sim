@@ -61,13 +61,16 @@ export function weltOrt(f, [links, vorn]) {
   return [f.p[0] + links * c - vorn * s, f.p[2] + links * s + vorn * c];
 }
 
+// So schnell ist man zu Fuß unterwegs (Meter pro Sekunde): normal gehen, laufen, rückwärts
+export const GEHEN = { gehen: 1.5, laufen: 3.4, zurueck: 0.9 };
+
 // Der Mensch zu Fuß: Ort, Blickrichtung (wie ein Kurs), gehen und drehen
 export class Geher {
   constructor(f) { const [x, z] = weltOrt(f, [7.5, -5.5]), [mx, mz] = weltOrt(f, [0, 0]); this.x = x; this.z = z; this.kurs = Math.atan2(-(mx - x), mz - z); }   // schräg hinter dem linken Flügel, Blick zum Flugzeug
-  // vor: −1 … 1 (vorwärts), dreh: −1 … 1 (nach rechts)
-  schritt(f, vor, dreh, dt) {
+  // vor: −1 … 1 (vorwärts), dreh: −1 … 1 (nach rechts), schnell = laufen statt gehen (Umschalttaste oder Knüppel ganz nach vorn)
+  schritt(f, vor, dreh, dt, schnell) {
     this.kurs += dreh * 1.9 * dt;
-    const tempo = (vor > 0 ? 3.2 : 1.6) * vor;
+    const tempo = (vor > 0 ? (schnell ? GEHEN.laufen : GEHEN.gehen) : GEHEN.zurueck) * vor;
     this.x += -Math.sin(this.kurs) * tempo * dt; this.z += Math.cos(this.kurs) * tempo * dt;
     // nicht durch den Rumpf laufen: Abstand zur Linie von der Nase bis zum Heck mindestens 0,9 m (unter den Flügeln geht man durch)
     const c = Math.cos(f.kurs), s = Math.sin(f.kurs), dx = this.x - f.p[0], dz = this.z - f.p[2];
