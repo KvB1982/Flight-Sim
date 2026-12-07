@@ -258,12 +258,15 @@ export function baueLerche(lack = 'schule') {
   // Das fertige 3D-Modell (modelle/lerche_meshy.glb) wird nachgeladen und genau auf unsere selbst gebaute Lerche gelegt.
   // modell = ob es zu sehen sein soll (Einstellung), innen = Kamera sitzt im Cockpit (dort bleibt die selbst gebaute,
   // weil das Modell innen hohl ist und keine Sitze und kein Brett hat).
-  const zustand = { modell: true, innen: false, form: null, teile: null };
+  // kabine = Kamera sitzt im 3D-Cockpit (js/cockpit3d.js): Dann ist das fertige Modell zu sehen, aber alles, was in der Kabine
+  // liegt, wird weggeschnitten (KABINE unten) – so passen Motorhaube, Flügel und Streben vor den Fenstern genau zu dem, was man von außen sieht.
+  const zustand = { modell: true, innen: false, kabine: false, form: null, teile: null };
   // Wo Propeller-Scheibe, Lampen, Hülle und Keile bei der selbst gebauten Lerche sitzen (das Modell hat andere Maße)
   const ortSelbst = { prop: prop.position.clone(), lampen: Object.fromEntries(Object.entries(L).map(([k, m]) => [k, m.position.clone()])) };
   const zeige = () => {
-    const m = zustand.form, T = zustand.teile, an = !!(m && zustand.modell && !zustand.innen);
+    const m = zustand.form, T = zustand.teile, an = !!(m && (zustand.kabine || (zustand.modell && !zustand.innen)));
     if (m) m.visible = an; zustand.zeigt = an;
+    if (m) m.traverse(o => { if (o.isMesh) o.material.clippingPlanes = zustand.kabine ? KABINE_WELT : null; });
     for (const o of selbst) o.visible = !an;
     // Scheibe, Lampen, Hülle und Keile an die Stellen des Modells schieben (oder zurück)
     prop.position.copy(an ? T.nabe : ortSelbst.prop);
@@ -275,13 +278,15 @@ export function baueLerche(lack = 'schule') {
   return {
     gruppe: g,
     // Fertiges Modell zeigen (an) oder die selbst gebaute Lerche; innen = Kamera im Cockpit
-    sicht(modell, innen) { if (modell !== zustand.modell || innen !== zustand.innen) { zustand.modell = modell; zustand.innen = innen; zeige(); } },
+    // kabine = im 3D-Cockpit (dann immer das fertige Modell, innen weggeschnitten)
+    sicht(modell, innen, kabine = false) { if (modell !== zustand.modell || innen !== zustand.innen || kabine !== zustand.kabine) { zustand.modell = modell; zustand.innen = innen; zustand.kabine = kabine; zeige(); } },
     get modellDa() { return !!zustand.form; },
     get teile() { return zustand.teile; },           // die Teile des fertigen Modells (zum Prüfen)
     selbst,                                                          // die selbst gebauten Formen (für die Sicht-Prüfung zu Fuß)
     // jedes Bild: Lage aus der Physik übernehmen, Ruder, Klappen, Propeller und Lichter bewegen
     stelle(f, dt) {
       g.position.set(f.p[0], f.p[1], f.p[2]); g.quaternion.set(f.q[0], f.q[1], f.q[2], f.q[3]);
+      if (zustand.kabine) { g.updateMatrixWorld(true); KABINE_WELT.forEach((e, i) => e.copy(KABINE[i]).applyMatrix4(g.matrixWorld)); }
       const R = f.T.ruderMax;
       const wH = f.ruder.hoehe * R.hoehe + f.trimm * 0.1, wQ = f.ruder.quer * R.quer, wS = f.ruder.seite * R.seite, wK = -f.klappen * 30 * Math.PI / 180;
       // Ruder nach oben = Hinterkante hoch: Bei einer Achse nach +x hebt eine positive Drehung die Hinterkante (−z).
@@ -326,7 +331,7 @@ export function ladeLercheModell() {
       const alt = o.material, map = alt.map;
       // Das Spiel rechnet ohne sRGB-Umwandlung (Bild so nehmen, wie es ist) und mit Lambert-Licht wie alles andere
       if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
-      o.material = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
+      o.material = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, clipIntersection: true });
     });
     ok(szene);
   }, undefined, f => { console.warn('Lerche-Modell nicht geladen', f); ok(null); }));
@@ -351,6 +356,12 @@ function passeAn(modell, selbst, g) {
 // jedes Dreieck nach der Stelle, an der es liegt, in ein Teil. Jedes Teil hängt an seinem Gelenk (wie bei der selbst gebauten Lerche).
 // Die Zahlen sind am Modell abgemessen (in Lerche-Metern, nachdem passeAn es hingelegt hat): Wer ein neues Modell nimmt, misst neu.
 const NULL3 = new THREE.Vector3();
+// Der Kasten um die Kabine (Lerche-Meter), in dem das fertige Modell im 3D-Cockpit weggeschnitten wird.
+// Sechs Ebenen, deren Pfeile nach außen zeigen; weggeschnitten wird nur, was hinter ALLEN sechs liegt (also im Kasten).
+// Vorn endet er am Fuß der Frontscheibe (die Motorhaube bleibt), oben über dem Himmel der Kabine (die Flügel bleiben).
+const KABINE = [[1, 0, 0, -0.66], [-1, 0, 0, -0.66], [0, 1, 0, -0.93], [0, -1, 0, -0.56], [0, 0, 1, -0.93], [0, 0, -1, -1.32]]
+  .map(([a, b, c, d]) => new THREE.Plane(new THREE.Vector3(a, b, c), d));
+const KABINE_WELT = KABINE.map(e => e.clone());
 const M_HINTERKANTE = a => -1.25 + (a - 0.8) * 0.058;   // Hinterkante des Flügels je Abstand a von der Mitte
 const M_RUDERTIEFE = 0.3;                               // Klappen und Querruder: die hinteren 30 cm des Flügels
 const M_KLAPPE = [0.72, 2.9], M_QUER = [2.9, 4.95];      // von … bis (Abstand von der Mitte)

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cockpit ansehen</title>
+<style>
+  body { margin: 0; background: #9cc3e4; font: 14px sans-serif; overflow: hidden; }
+  #leiste { position: fixed; left: 8px; top: 8px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 95vw; }
+  button { font: inherit; padding: 5px 9px; border-radius: 6px; border: 1px solid #456; background: #fff; }
+</style>
+</head>
+<body>
+<!-- Das 3D-Cockpit (js/cockpit3d.js) zusammen mit der Lerche von außen ansehen und mit Fotos vergleichen.
+     Starten mit python3 tools/server.py, dann http://localhost:8765/tools/cockpit.html
+     Blicke: Knöpfe oben. „Mitte hinten“ steht wie die Kamera auf Kristians Vorbild-Foto zwischen den Sitzen.
+     „Durchsicht“ zeigt die Lerche von außen halb durchsichtig mit dem Cockpit darin: So sieht man, ob innen und außen zusammenpassen.
+     Ziehen = drehen (bei „Außen“ und „Durchsicht“), Mausrad = näher/weiter. Zum Testen: window.__cp -->
+<div id="leiste">
+  <button data-b="pilot">Pilot</button>
+  <button data-b="mitte">Mitte hinten</button>
+  <button data-b="rechts">Rechter Sitz</button>
+  <button data-b="aussen">Außen</button>
+  <button data-b="durch">Durchsicht</button>
+  <button id="ruder">Ruder bewegen</button>
+</div>
+<script src="../lib/three.min.js"></script>
+<script type="module">
+import { baueLerche } from '../js/flugzeugbau.js';
+import { baueCockpit3d } from '../js/cockpit3d.js';
+import { neuesFlugzeug, setze } from '../js/physik.js';
+const THREE = window.THREE;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+renderer.localClippingEnabled = true;     // wie im Spiel: das Modell von außen wird in der Kabine abgeschnitten
+const szene = new THREE.Scene(); szene.background = new THREE.Color(0x9cc3e4);
+const kamera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 3000);
+// Licht wie im Spiel (js/welt.js): Sonne von schräg vorn oben, Himmel
+const sonne = new THREE.DirectionalLight(0xffffff, 0.8); sonne.position.set(-30, 60, 50); szene.add(sonne);
+const himmel = new THREE.HemisphereLight(0xcfe3f5, 0x6b6a55, 0.6); szene.add(himmel);
+const boden = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: 0x6e8f4e })); boden.rotation.x = -Math.PI / 2; boden.position.y = -0.05; szene.add(boden);
+const bahn = new THREE.Mesh(new THREE.PlaneGeometry(23, 1000), new THREE.MeshLambertMaterial({ color: 0x55585c })); bahn.rotation.x = -Math.PI / 2; bahn.position.set(0, -0.04, 500); szene.add(bahn);
+for (let z = 20; z < 1000; z += 30) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 12), new THREE.MeshBasicMaterial({ color: 0xe8e8e8 })); s.rotation.x = -Math.PI / 2; s.position.set(0, -0.03, z); szene.add(s); }
+// Das Flugzeug steht auf den Rädern (wie geparkt in js/starts.js etwa 1,1 m über dem Boden)
+const f = neuesFlugzeug('lerche'); setze(f, { boden: 0 }); f.drehzahl = 0;
+const lerche = baueLerche('schule'); szene.add(lerche.gruppe);
+const cockpit = baueCockpit3d(lerche.gruppe); cockpit.zeige(true);
+const AUGE = cockpit.auge;
+// Fertige Blicke: Ort und Ziel in Lerche-Metern (x links, y oben, z vorn), fov = senkrechter Blickwinkel
+const BLICKE = {
+  pilot: { von: AUGE, nach: [0.25, 0.47, 1.0], fov: 62, innen: true },
+  mitte: { von: [0, 0.70, -0.45], nach: [0, 0.30, 1.0], fov: 72, innen: true },
+  rechts: { von: [-AUGE[0], AUGE[1], AUGE[2]], nach: [-0.25, 0.47, 1.0], fov: 62, innen: true },
+  aussen: { dreh: true, ziel: [0, 0.3, 0.6], az: 2.4, el: 0.25, weit: 7, fov: 40, innen: false },
+  durch: { dreh: true, ziel: [0, 0.3, 0.5], az: 1.57, el: 0.05, weit: 6, fov: 40, innen: false, durch: true }
+};
+let blick = { ...BLICKE.pilot };
+function waehle(name) { blick = { ...BLICKE[name], name }; durchsicht(!!blick.durch); }
+// Durchsicht: die Lerche von außen halb durchsichtig
+const alt = new Map();
+function durchsicht(an) {
+  const T = lerche.teile; if (!T) return;
+  T.gruppe.traverse(o => { if (!o.isMesh) return; if (!alt.has(o)) alt.set(o, o.material); o.material = an ? new THREE.MeshBasicMaterial({ color: 0x3355aa, wireframe: true, transparent: true, opacity: 0.25 }) : alt.get(o); });
+}
+for (const k of document.querySelectorAll('[data-b]')) k.onclick = () => waehle(k.dataset.b);
+let ruderAn = false; document.getElementById('ruder').onclick = () => { ruderAn = !ruderAn; };
+let zieht = null;
+addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') zieht = [e.clientX, e.clientY]; });
+addEventListener('pointerup', () => { zieht = null; });
+addEventListener('pointermove', e => { if (!zieht || !blick.dreh) return; blick.az -= (e.clientX - zieht[0]) * 0.008; blick.el = Math.max(-1.4, Math.min(1.5, blick.el + (e.clientY - zieht[1]) * 0.006)); zieht = [e.clientX, e.clientY]; });
+addEventListener('wheel', e => { if (blick.dreh) blick.weit = Math.max(0.5, Math.min(60, blick.weit * (e.deltaY > 0 ? 1.1 : 0.9))); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); });
+const welt = v => new THREE.Vector3(...v).applyMatrix4(lerche.gruppe.matrixWorld);
+let t = 0;
+function bild(dt = 1 / 60) {
+  t += dt; f.t = t;
+  if (ruderAn) { f.ruder.hoehe = Math.sin(t * 1.3); f.ruder.quer = Math.sin(t * 1.7); f.ruder.seite = Math.sin(t * 1.1); }
+  lerche.stelle(f, dt); lerche.sicht(true, blick.innen, blick.innen); lerche.gruppe.updateMatrixWorld(true);
+  cockpit.male(f, dt, {});
+  kamera.aspect = innerWidth / innerHeight; kamera.fov = blick.fov; kamera.near = blick.innen ? 0.05 : 0.1;
+  if (blick.dreh) {
+    const z = welt(blick.ziel), c = Math.cos(blick.el);
+    kamera.position.set(z.x + Math.sin(blick.az) * c * blick.weit, z.y + Math.sin(blick.el) * blick.weit, z.z + Math.cos(blick.az) * c * blick.weit); kamera.lookAt(z);
+  } else { kamera.position.copy(welt(blick.von)); kamera.lookAt(welt(blick.nach)); }
+  kamera.updateProjectionMatrix(); renderer.render(szene, kamera);
+}
+function schleife() { bild(); requestAnimationFrame(schleife); }
+schleife();
+const q = new URLSearchParams(location.search); if (q.get('blick')) waehle(q.get('blick'));
+window.__cp = { THREE, renderer, szene, kamera, lerche, cockpit, f, BLICKE, waehle, bild, get blick() { return blick; }, set blick(b) { blick = b; durchsicht(!!b.durch); } };
+</script>
+</body>
+</html>
