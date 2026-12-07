@@ -1,6 +1,9 @@
-// Das 3D-Cockpit der Lerche, ganz selbst gebaut (seit 07.12.2026).
-// Kristian zum ersten Versuch aus Meshy: „das Cockpit auf den Bildern sieht ja fürchterlich aus“ – Meshy macht aus einem Innenraum
-// eine weiche, verwaschene Form. Deshalb ist hier alles aus scharfen Formen gebaut, wie bei einem kleinen Schulflugzeug dieser Art:
+// Das 3D-Cockpit der Lerche (seit 07.12.2026).
+// Kristian zum ersten Versuch aus Meshy: „das Cockpit auf den Bildern sieht ja fürchterlich aus“ – Meshy macht aus einem ganzen Innenraum
+// eine weiche, verwaschene Form. Deshalb ist der Raum aus scharfen Formen gebaut, wie bei einem kleinen Schulflugzeug dieser Art.
+// Einzelne Teile kann Meshy aber gut (so wie die Flugzeuge von außen): Sitze, Türverkleidungen, Steuerhörner, Mittelkonsole und Pedale sind fertige Modelle
+// (modelle/cockpit_*_meshy.glb, „Fertige Teile aus Meshy“ unten); bis sie geladen sind, stehen die selbst gebauten Formen da.
+// Selbst gebaut:
 // Instrumentenbrett mit echten Löchern für die Uhren, Blendschutz, Funkgeräte, Steuerhörner, Pedale, Gas, Gemisch, Klappenhebel,
 // Trimmrad, Sitze, Türverkleidung mit Armlehne, Fensterrahmen, Himmel mit Sonnenblenden und Kompass.
 // Was sich bewegt: Steuerhörner (ziehen, drücken, drehen), Pedale, Gas, Gemisch, Vergaservorwärmung, Klappenhebel, Trimmrad,
@@ -9,6 +12,7 @@
 import { UHREN, kursZeigt } from './instrumente.js';
 import { FREQUENZ } from './flugplan.js';
 import { naechsterPlatz } from './region.js';
+import { GLTFLoader } from '../lib/GLTFLoader.js';
 
 const TAU = Math.PI * 2, GRAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -260,6 +264,52 @@ function maleAtlas(g, f, mehr) {
   g.restore(); g.fillStyle = '#d22'; g.fillRect(x + w / 2 - 1.5, y, 3, h);
 }
 
+// ---------------------------------------------------------------- Fertige Teile aus Meshy
+// Wo die Teile sitzen sollen (in Metern, Achsen wie im Cockpit: x links, y oben, z vorn)
+const SITZ = { breit: 0.49, hinten: -0.52 };                                      // Sitz so breit, Lehne hinten bei z
+const TUER = { kasten: [[K.wand - 0.05, K.wand - 0.003], [-0.40, 0.635], [0.07, 0.74]] };  // Türverkleidung: von–bis in x, y, z
+const HORN = { breit: 0.27, hinten: 0.21 };                                       // Horn so breit, Gummimanschette endet bei z (an der Säule gemessen)
+const KONSOLE = { dreh: Math.PI, kasten: [[-0.075, 0.075], [K.boden, K.brettUnten + 0.01], [K.brett - 0.25, K.brett + 0.01]] };   // Konsole zwischen den Füßen
+const PEDAL = { dreh: Math.PI / 2, hoch: 0.2, unten: -0.04, hinten: -0.08 };               // Pedal so hoch; Gelenk unten (an der Gruppe des Pedals gemessen)
+const TEILE = { sitz: 'cockpit_sitz_meshy.glb', tuer: 'cockpit_tuer_meshy.glb', horn: 'cockpit_horn_meshy.glb', konsole: 'cockpit_konsole_meshy.glb', pedal: 'cockpit_pedal_meshy.glb' };
+const GELADEN = {};
+// Lädt ein Teil einmal und macht daraus EINE Form (alle Teile des Modells zusammen, Drehungen schon eingerechnet)
+function ladeTeil(name) {
+  if (!GELADEN[name]) GELADEN[name] = new Promise(ok => {
+    new GLTFLoader().load(new URL('../modelle/' + TEILE[name], import.meta.url).href, gltf => {
+      let form = null, map = null;
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse(o => { if (o.isMesh && !form) { form = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; } });
+      if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 8; map.needsUpdate = true; }
+      ok(form ? { form, stoff: new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, color: HELL[name] }) } : null);
+    }, undefined, f => { console.warn('Cockpit-Teil nicht geladen', name, f); ok(null); });
+  });
+  return GELADEN[name];
+}
+// Wie hell das Bild eines Teils im Spiel wirkt (Meshy-Bilder sind dunkler als unsere eigenen Bilder)
+const HELL = { sitz: 0xffffff, tuer: 0xffffff, horn: 0xffffff, konsole: 0xffffff, pedal: 0xffffff };
+// Dreht ein Teil um die Hochachse und legt es an seinen Platz
+function einpassen(T, dreh, ziel) {
+  const g = T.form.clone(); g.rotateY(dreh);
+  g.computeBoundingBox(); const b = g.boundingBox, gr = b.getSize(new THREE.Vector3());
+  if (ziel.kasten) {
+    // in einen Kasten ziehen (jede Richtung für sich)
+    const [[x1, x2], [y1, y2], [z1, z2]] = ziel.kasten;
+    g.translate(-b.min.x, -b.min.y, -b.min.z).scale((x2 - x1) / gr.x, (y2 - y1) / gr.y, (z2 - z1) / gr.z).translate(x1, y1, z1);
+    if (ziel.spiegel) g.scale(-1, 1, 1);
+  } else {
+    const s = ziel.hoch ? ziel.hoch / gr.y : ziel.breit / gr.x; g.scale(s, s, s); g.computeBoundingBox();
+    const c = g.boundingBox;
+    if (ziel.achse) {
+      // Steuerhorn: das Rohr soll genau auf der Säule liegen. Das Rohr sind die Punkte im hinteren Viertel.
+      const p = g.attributes.position, gr2 = c.max.z - c.min.z; let sx = 0, sy = 0, n = 0;
+      for (let i = 0; i < p.count; i++) if (p.getZ(i) > c.max.z - 0.25 * gr2) { sx += p.getX(i); sy += p.getY(i); n++; }
+      g.translate(-sx / n, -sy / n, ziel.hinten - c.max.z);
+    } else g.translate(ziel.x - (c.min.x + c.max.x) / 2, ziel.unten - c.min.y, ziel.hinten - c.min.z);
+  }
+  return new THREE.Mesh(g, T.stoff);
+}
+
 // ---------------------------------------------------------------- Das Cockpit bauen
 export function baueCockpit3d(eltern) {
   const B = bilder(), gruppe = new THREE.Group(); gruppe.visible = false; eltern.add(gruppe);
@@ -272,6 +322,8 @@ export function baueCockpit3d(eltern) {
   const brettTex = new THREE.CanvasTexture(brettBild()); brettTex.anisotropy = 8;
   STOFF.brett = lam({ map: brettTex });
   const E = {}; for (const k in STOFF) E[k] = new Eimer();
+  // Sitze und Türverkleidungen kommen in eigene Eimer: Sobald die fertigen Modelle (Meshy) geladen sind, werden sie ausgeblendet
+  const ES = {}, ET = {}, EK = {}; for (const k in STOFF) { ES[k] = new Eimer(); ET[k] = new Eimer(); EK[k] = new Eimer(); }
 
   // ---- Instrumentenbrett mit Löchern für Uhren und Funkgeräte
   const oben = x => K.brettOben - 0.03 * (x / K.brettBreit) ** 2;      // Oberkante leicht gewölbt
@@ -308,8 +360,8 @@ export function baueCockpit3d(eltern) {
     E.blende.dazu(g);
   }
   // ---- Unter dem Brett: Gas, Vorwärmung, Gemisch kommen als Stangen heraus (bewegen sich, siehe unten), Mittelkonsole, Spritzwand
-  E.lack.dazu(kiste(0.15, K.brettUnten - K.boden, 0.26), lage(0, (K.brettUnten + K.boden) / 2, K.brett - 0.11));      // Konsole zwischen den Füßen
-  E.lack.dazu(kiste(0.15, 0.02, 0.2), lage(0, K.boden + 0.2, K.brett - 0.25).multiply(lage(0, 0, 0, -0.9)));          // schräge Kante der Konsole
+  EK.lack.dazu(kiste(0.15, K.brettUnten - K.boden, 0.26), lage(0, (K.brettUnten + K.boden) / 2, K.brett - 0.11));      // Konsole zwischen den Füßen
+  EK.lack.dazu(kiste(0.15, 0.02, 0.2), lage(0, K.boden + 0.2, K.brett - 0.25).multiply(lage(0, 0, 0, -0.9)));          // schräge Kante der Konsole
   E.teppich.dazu(new THREE.PlaneGeometry(2 * K.wand, 0.42).rotateX(Math.PI / 2 - 0.85), lage(0, (K.boden + K.brettUnten) / 2 - 0.02, 0.83));     // Spritzwand schräg
   E.schwarz.dazu(new THREE.PlaneGeometry(2 * K.wand, 0.2).rotateX(Math.PI / 2), lage(0, K.brettUnten - 0.002, K.brett + 0.1));
   // Handschuhfach rechts
@@ -337,14 +389,14 @@ export function baueCockpit3d(eltern) {
     // Gummi um jedes Fenster
     for (const F of FENSTER) {
       const kurve = new THREE.CatmullRomCurve3(F.map(([z, y]) => new THREE.Vector3(s * (K.wand - 0.004), y, z)), true, 'centripetal', 0.2);
-      E.gummi.dazu(new THREE.TubeGeometry(kurve, 64, 0.0075, 6, true));
+      (F === FENSTER[1] ? ET : E).gummi.dazu(new THREE.TubeGeometry(kurve, 64, 0.004, 6, true));   // das Fenster in der Tür hat die Tür selbst
     }
     // Türverkleidung aus Stoff, Armlehne, Türgriff, Fensterkurbel
-    E.stoff.dazu(kiste(0.02, 0.5, 0.62), lage(s * (K.wand - 0.008), -0.14, 0.4));
-    E.verkleidung.dazu(polster(0.14, -0.02, 0.6, 0.035, 0.07, 0.012), lage(s * (K.wand - 0.04), 0, 0));
-    E.chrom.dazu(kiste(0.02, 0.018, 0.09), lage(s * (K.wand - 0.025), 0.07, 0.64));
-    E.schwarz.dazu(rolle(0.022, 0.022, 0.01, 18).rotateZ(Math.PI / 2), lage(s * (K.wand - 0.012), -0.12, 0.2));
-    E.schwarz.dazu(kiste(0.012, 0.015, 0.04), lage(s * (K.wand - 0.022), -0.12, 0.225));
+    ET.stoff.dazu(kiste(0.02, 0.5, 0.62), lage(s * (K.wand - 0.008), -0.14, 0.4));
+    ET.verkleidung.dazu(polster(0.14, -0.02, 0.6, 0.035, 0.07, 0.012), lage(s * (K.wand - 0.04), 0, 0));
+    ET.chrom.dazu(kiste(0.02, 0.018, 0.09), lage(s * (K.wand - 0.025), 0.07, 0.64));
+    ET.schwarz.dazu(rolle(0.022, 0.022, 0.01, 18).rotateZ(Math.PI / 2), lage(s * (K.wand - 0.012), -0.12, 0.2));
+    ET.schwarz.dazu(kiste(0.012, 0.015, 0.04), lage(s * (K.wand - 0.022), -0.12, 0.225));
     // Säule vor der Tür (A-Säule) und Steg über der Tür
     const a = stabLage([s * (K.wand - 0.01), 0.345, 1.15], [s * (K.wand - 0.01), 0.68, 0.775]);
     E.verkleidung.dazu(kiste(0.05, a.l, 0.04), a.m);
@@ -362,11 +414,11 @@ export function baueCockpit3d(eltern) {
   // ---- Sitze: zwei vorn (verstellbar auf Schienen), eine Bank hinten
   for (const s of [1, -1]) {
     const x = s * 0.25;
-    E.leder.dazu(polster(-0.40, -0.40, 0.10, -0.28, 0.44, 0.03), lage(x, 0, 0));                                      // Sitzkissen
-    E.leder.dazu(polster(-0.07, -0.12, 0.05, 0.62, 0.44, 0.03), lage(x, -0.32, -0.42).multiply(lage(0, 0, 0, -0.2)));    // Lehne (leicht nach hinten)
-    E.leder.dazu(polster(-0.06, 0.6, 0.05, 0.8, 0.26, 0.03), lage(x, -0.32, -0.42).multiply(lage(0, 0, 0, -0.2)));      // Kopfstütze
-    E.schwarz.dazu(kiste(0.4, 0.06, 0.4), lage(x, -0.43, -0.16));                                                   // Sitzgestell
-    for (const d of [-0.12, 0.12]) E.metall.dazu(kiste(0.025, 0.015, 0.9), lage(x + d, K.boden + 0.008, -0.05));          // Schienen
+    ES.leder.dazu(polster(-0.40, -0.40, 0.10, -0.28, 0.44, 0.03), lage(x, 0, 0));                                      // Sitzkissen
+    ES.leder.dazu(polster(-0.07, -0.12, 0.05, 0.62, 0.44, 0.03), lage(x, -0.32, -0.42).multiply(lage(0, 0, 0, -0.2)));    // Lehne (leicht nach hinten)
+    ES.leder.dazu(polster(-0.06, 0.6, 0.05, 0.8, 0.26, 0.03), lage(x, -0.32, -0.42).multiply(lage(0, 0, 0, -0.2)));      // Kopfstütze
+    ES.schwarz.dazu(kiste(0.4, 0.06, 0.4), lage(x, -0.43, -0.16));                                                   // Sitzgestell
+    for (const d of [-0.12, 0.12]) ES.metall.dazu(kiste(0.025, 0.015, 0.9), lage(x + d, K.boden + 0.008, -0.05));          // Schienen
   }
   E.leder.dazu(polster(-1.02, -0.40, -0.64, -0.29, 0.98, 0.03), lage(0, 0, 0));
   E.leder.dazu(polster(-0.06, -0.12, 0.05, 0.6, 0.98, 0.03), lage(0, -0.31, -1.06).multiply(lage(0, 0, 0, -0.15)));
@@ -374,9 +426,13 @@ export function baueCockpit3d(eltern) {
   // Tankwahlschalter auf dem Boden zwischen den Sitzen (Sockel)
   E.schwarz.dazu(rolle(0.045, 0.05, 0.02, 20), lage(0, K.boden + 0.01, 0.48));
   // Trimmrad-Gehäuse auf der Konsole
-  E.schwarz.dazu(kiste(0.03, 0.15, 0.1), lage(0.075, -0.33, 0.63));
+  EK.schwarz.dazu(kiste(0.03, 0.15, 0.1), lage(0.075, -0.33, 0.63));
 
   for (const k in E) if (E[k].teile.length) gruppe.add(new THREE.Mesh(E[k].form(), STOFF[k]));
+  const sitzeSelbst = new THREE.Group(), tuerenSelbst = new THREE.Group(), konsoleSelbst = new THREE.Group(); gruppe.add(sitzeSelbst, tuerenSelbst, konsoleSelbst);
+  for (const k in EK) if (EK[k].teile.length) konsoleSelbst.add(new THREE.Mesh(EK[k].form(), STOFF[k]));
+  for (const k in ES) if (ES[k].teile.length) sitzeSelbst.add(new THREE.Mesh(ES[k].form(), STOFF[k]));
+  for (const k in ET) if (ET[k].teile.length) tuerenSelbst.add(new THREE.Mesh(ET[k].form(), STOFF[k]));
 
   // ---- Uhren und Funkgeräte: alles auf EINER Malfläche
   const atlas = document.createElement('canvas'); atlas.width = AW; atlas.height = AH;
@@ -414,7 +470,8 @@ export function baueCockpit3d(eltern) {
       teil(new THREE.SphereGeometry(0.014, 10, 8).translate(s * 0.12, 0.095, -0.01), 'schwarz', rad);
     }
     teil(rolle(0.005, 0.005, 0.008, 8).translate(0.11, 0.08, -0.012).rotateX(0), 'rot', rad);                  // Sprechtaste
-    return { saeule, rad };
+    const selbst = [...saeule.children, ...rad.children].filter(o => o !== rad);   // die selbst gebauten Formen (werden später getauscht)
+    return { saeule, rad, selbst };
   });
   // Pedale: je Sitz zwei, sie kippen mit dem Seitenruder vor und zurück
   const pedale = [];
@@ -424,7 +481,7 @@ export function baueCockpit3d(eltern) {
     teil(kiste(0.075, 0.13, 0.01).translate(0, 0.075, -0.012).rotateX(-0.5), 'metall', p);               // Trittplatte
     for (const h of [0.04, 0.075, 0.11]) teil(kiste(0.07, 0.008, 0.006).translate(0, h, -0.02).rotateX(-0.5), 'gummi', p);   // Rillen
     teil(rolle(0.01, 0.01, 0.12, 10).rotateX(Math.PI / 2 - 0.6).translate(0, 0.13, 0.06), 'metall', p);  // Bremszylinder
-    pedale.push({ p, seite: s });     // seite +1 = linkes Pedal
+    pedale.push({ p, seite: s, selbst: [...p.children] });     // seite +1 = linkes Pedal
   }
   // Knöpfe unter dem Brett: Stange + Knopf; raus = Abstand vom Brett
   const zug = (x, y, stoff, knopf) => {
@@ -450,6 +507,31 @@ export function baueCockpit3d(eltern) {
   const schluessel = new THREE.Group(); schluessel.position.set(0.495, -0.065, K.brett - 0.004); gruppe.add(schluessel);
   teil(rolle(0.016, 0.016, 0.008, 18).rotateX(Math.PI / 2), 'chrom', schluessel);
   teil(kiste(0.012, 0.03, 0.003).translate(0, 0, -0.01), 'metall', schluessel);
+
+  // ---- Fertige 3D-Modelle (Meshy) für Sitze, Türen und Steuerhörner: Sie werden nachgeladen und ersetzen dann die selbst gebauten Formen
+  ladeTeil('sitz').then(m => {
+    if (!m) return;
+    for (const x of [0.25, -0.25]) gruppe.add(einpassen(m, 0, { breit: SITZ.breit, x, unten: K.boden, hinten: SITZ.hinten }));
+    sitzeSelbst.visible = false;
+  });
+  ladeTeil('tuer').then(m => {
+    if (!m) return;
+    for (const s of [1, -1]) gruppe.add(einpassen(m, -Math.PI / 2, { kasten: TUER.kasten, spiegel: s < 0 }));
+    tuerenSelbst.visible = false;
+  });
+  ladeTeil('horn').then(m => {
+    if (!m) return;
+    for (const h of hoerner) { h.rad.add(einpassen(m, Math.PI / 2, { breit: HORN.breit, achse: true, hinten: HORN.hinten })); for (const o of h.selbst) o.visible = false; }
+  });
+
+  ladeTeil('konsole').then(m => {
+    if (!m) return;
+    gruppe.add(einpassen(m, KONSOLE.dreh, { kasten: KONSOLE.kasten })); konsoleSelbst.visible = false;
+  });
+  ladeTeil('pedal').then(m => {
+    if (!m) return;
+    for (const P of pedale) { P.p.add(einpassen(m, PEDAL.dreh, { hoch: PEDAL.hoch, x: 0, unten: PEDAL.unten, hinten: PEDAL.hinten })); for (const o of P.selbst) o.visible = false; }
+  });
 
   const C = { gruppe, da: true, zeit: 0 };
   C.zeige = an => { gruppe.visible = an; };
