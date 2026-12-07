@@ -4,6 +4,7 @@
 // Name, Lackierung und Vogel-Zeichen auf der Flosse sind ausgedacht.
 // Die Achsen der Gruppe sind die Achsen der Physik: x = zur linken Fläche, y = oben, z = vorn.
 // Ruder, Klappen, Räder, Propeller und Lichter bewegen sich sichtbar mit.
+import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { Teil, Ansicht, rumpf, flaeche, spitze, dreh, strebe, profil, feld, einfarbig, leinwand, farbFelder, schrift, vieleck, glasMalen, lackMaterial } from './flugzeugteile.js';
 const THREE = window.THREE;
 
@@ -241,6 +242,9 @@ export function baueLerche(lack = 'schule') {
   const scheibe = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28), new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
   scheibe.position.z = 0.01; prop.add(scheibe);
   const L = lichter(g);
+  // Alles, was wir selbst gebaut haben – wird unsichtbar, sobald das fertige Modell aus Meshy da ist (siehe unten)
+  const selbst = [];
+  g.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) selbst.push(o); });   // Lampen und Propeller-Scheibe sind MeshBasic und bleiben
   // Rote Hülle auf dem Staurohr mit Fähnchen und gelbe Bremskeile (nur beim ganzen Flug zu sehen)
   const rot = new THREE.MeshLambertMaterial({ color: 0xd8281e }), gelb = new THREE.MeshLambertMaterial({ color: 0xf2b21c });
   const teil = (geo, m, x, y, z, eltern) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); eltern.add(me); return me; };
@@ -251,8 +255,22 @@ export function baueLerche(lack = 'schule') {
   for (const x of [1.3, -1.3]) for (const z of [-0.08, -0.62]) teil(new THREE.BoxGeometry(0.3, 0.14, 0.16), gelb, x, -1.03, z, keile);
   const dreheUm = (gel, w) => gel.setRotationFromAxisAngle(gel.userData.achse, w);
   let dreh = 0, uhr = 0;
+  // Das fertige 3D-Modell (modelle/lerche_meshy.glb) wird nachgeladen und genau auf unsere selbst gebaute Lerche gelegt.
+  // modell = ob es zu sehen sein soll (Einstellung), innen = Kamera sitzt im Cockpit (dort bleibt die selbst gebaute,
+  // weil das Modell innen hohl ist und keine Sitze und kein Brett hat).
+  const zustand = { modell: true, innen: false, form: null };
+  const zeige = () => {
+    const m = zustand.form, an = !!(m && zustand.modell && !zustand.innen);
+    if (m) m.visible = an; zustand.zeigt = an;
+    for (const o of selbst) o.visible = !an;
+  };
+  ladeLercheModell().then(m => { if (!m) return; zustand.form = passeAn(m, selbst, g); g.add(zustand.form); zeige(); });
   return {
     gruppe: g,
+    // Fertiges Modell zeigen (an) oder die selbst gebaute Lerche; innen = Kamera im Cockpit
+    sicht(modell, innen) { if (modell !== zustand.modell || innen !== zustand.innen) { zustand.modell = modell; zustand.innen = innen; zeige(); } },
+    get modellDa() { return !!zustand.form; },
+    selbst,                                                          // die selbst gebauten Formen (für die Sicht-Prüfung zu Fuß)
     // jedes Bild: Lage aus der Physik übernehmen, Ruder, Klappen, Propeller und Lichter bewegen
     stelle(f, dt) {
       g.position.set(f.p[0], f.p[1], f.p[2]); g.quaternion.set(f.q[0], f.q[1], f.q[2], f.q[3]);
@@ -266,7 +284,7 @@ export function baueLerche(lack = 'schule') {
       dreh += f.drehzahl / 60 * 2 * Math.PI * dt; prop.rotation.z = dreh % (2 * Math.PI);
       const sys = f.sys;
       huelle.visible = !!(sys && sys.huelle); keile.visible = !!(sys && sys.keile);
-      blaetter.visible = f.drehzahl < 500; scheibe.visible = f.drehzahl >= 300;
+      blaetter.visible = f.drehzahl < 500 && !zustand.zeigt; scheibe.visible = f.drehzahl >= 300;
       // Lichter: Positionslichter mit dem Hauptschalter, Drehlicht und Blitzer mit dem Warnlicht, Landelicht mit seinem Schalter.
       // Ohne Systeme (Flugschule, freier Flug) leuchtet alles, solange der Motor läuft; das Landelicht mit Klappen.
       uhr += dt;
@@ -277,6 +295,38 @@ export function baueLerche(lack = 'schule') {
       L.lande.visible = sys ? !!(sys.haupt && sys.lande) : strom && f.klappen > 0.2;
     }
   };
+}
+
+// ---------------------------------------------------------------- Das fertige Modell aus Meshy
+// Erzeugt mit Meshy 7 (über 3D AI Studio) aus einem gemalten Vorlage-Bild, siehe modelle/QUELLEN.md.
+// In der Datei schaut die Nase nach −x, die Flügel liegen entlang z, und es ist nur etwa 1 m groß.
+let MODELL = null;
+export function ladeLercheModell() {
+  if (!MODELL) MODELL = new Promise(ok => new GLTFLoader().load(new URL('../modelle/lerche_meshy.glb', import.meta.url).href, gltf => {
+    const szene = gltf.scene;
+    szene.traverse(o => {
+      if (!o.isMesh) return;
+      const alt = o.material, map = alt.map;
+      // Das Spiel rechnet ohne sRGB-Umwandlung (Bild so nehmen, wie es ist) und mit Lambert-Licht wie alles andere
+      if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
+      o.material = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
+    });
+    ok(szene);
+  }, undefined, f => { console.warn('Lerche-Modell nicht geladen', f); ok(null); }));
+  return MODELL;
+}
+// Legt das Modell genau auf die selbst gebaute Lerche: gleich lang, gleiche Mitte, Räder auf derselben Höhe.
+function passeAn(modell, selbst, g) {
+  const huelle = new THREE.Group(), innen = modell.clone();
+  innen.rotation.y = Math.PI / 2;                       // Nase von −x nach +z drehen
+  huelle.add(innen); huelle.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(innen), soll = new THREE.Box3();
+  g.updateMatrixWorld(true); const gInv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  for (const o of selbst) { o.geometry.computeBoundingBox(); soll.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(gInv, o.matrixWorld))); }
+  const mal = (soll.max.z - soll.min.z) / (b.max.z - b.min.z);
+  innen.scale.setScalar(mal);
+  innen.position.set((soll.min.x + soll.max.x) / 2 - (b.min.x + b.max.x) / 2 * mal, soll.min.y - b.min.y * mal, (soll.min.z + soll.max.z) / 2 - (b.min.z + b.max.z) / 2 * mal);
+  return huelle;
 }
 
 // ---------------------------------------------------------------- Abgestellte Flugzeuge (eine feste Form, ein Zeichenaufruf)
