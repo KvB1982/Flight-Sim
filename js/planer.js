@@ -6,6 +6,7 @@ import { flugplan, bahnOrt, uhr } from './flugplan.js';
 import { PLAETZE } from './region.js';
 import { rechne, punktNah, punktVon, AUSFLUEGE, grad3, REISE, NAVI_STUFEN } from './navigation.js';
 import { WETTER } from './atmosphaere.js';
+import { ZEITEN } from './wetter.js';
 import { FT, GRAD } from './flugzeuge.js';
 
 const $ = id => document.getElementById(id);
@@ -47,7 +48,7 @@ export const SCHRITTE = [
   { id: 'abflug', name: 'Abflug', frage: 'Wie kommst du vom Startplatz weg? Gestartet wird gegen den Wind. Schau dir an, wo du abdrehst und wie hoch du dann bist.' },
   { id: 'anflug', name: 'Anflug', frage: 'Wie kommst du am Ziel herunter? Welche Piste ist in Betrieb, von welcher Seite kommst du in die Platzrunde, wann sinkst du?' },
   { id: 'sprit', name: 'Tank', frage: 'Reicht der Sprit? Für den Flug und 30 Minuten Reserve. Und: beginnst du am geparkten Flugzeug oder gleich auf der Bahn?' },
-  { id: 'fertig', name: 'Zeit & Los', frage: 'Alles zusammen: Zeit, Kurse, Sprit. Wähle noch, wie viel dir das Navi hilft – dann los!' }
+  { id: 'fertig', name: 'Zeit & Los', kurz: 'Los', frage: 'Alles zusammen: Zeit, Kurse, Sprit. Wähle noch, wie viel dir das Navi hilft – dann los!' }
 ];
 
 export class Planer {
@@ -129,11 +130,12 @@ export class Planer {
     // Die Schrittleiste oben: Nummer, Name, Haken oder Ausrufezeichen; antippen springt hin
     const leiste = $('plSchritte'); leiste.innerHTML = '';
     SCHRITTE.forEach((x, i) => { const b = el('button', (i === this.schritt ? 'an ' : '') + st[x.id], null, leiste);
-      el('i', '', st[x.id] === 'ok' ? '✓' : st[x.id] === 'warn' ? '!' : String(i + 1), b); el('span', '', x.name, b); b.onclick = () => this.geheZu(i); });
+      el('i', '', st[x.id] === 'ok' ? '✓' : st[x.id] === 'warn' ? '!' : String(i + 1), b); el('span', '', x.kurz || x.name, b); b.title = x.name; b.onclick = () => this.geheZu(i); });
     $('plFrage').innerHTML = ''; el('b', '', `Schritt ${this.schritt + 1} von ${SCHRITTE.length}: ${S.name}. `, $('plFrage')); el('span', '', S.frage, $('plFrage'));
     for (const d of document.querySelectorAll('.plSchritt')) d.style.display = d.dataset.schritt === S.id ? '' : 'none';
     $('plVor').style.visibility = this.schritt ? '' : 'hidden';
     $('plWeiter').style.display = this.schritt < SCHRITTE.length - 1 ? '' : 'none';
+    $('plLos').style.display = this.schritt < SCHRITTE.length - 1 ? 'none' : '';   // im letzten Schritt steht „Losfliegen“ an der Stelle von „Weiter“
     $('plWeiter').disabled = S.id === 'route' && !this.hatZiel();
     $('plWeiter').textContent = this.schritt < SCHRITTE.length - 1 ? `Weiter: ${SCHRITTE[this.schritt + 1].name} →` : '';
     const zeile = (eltern, links, rechts, cls) => { const d = el('div', cls || '', null, eltern); el('b', '', links, d); el('span', '', rechts, d); return d; };
@@ -172,6 +174,12 @@ export class Planer {
       for (const [key, W] of Object.entries(WETTER)) { const b = el('button', E.wetter === key ? 'an' : '', W.name, w); b.onclick = () => { E.wetter = key; this.neu(); }; }
       $('plWetterText').textContent = F ? `${windText}. Start in ${F.start.name} auf Piste ${F.bahnStart}, Landung in ${F.ziel.name} auf Piste ${F.bahnZiel} (immer gegen den Wind). `
         + `Unterwegs ${R.beine.some(b => Math.abs(b.vor) > 1.5 * GRAD) ? 'musst du vorhalten – der Steuerkurs ist ein paar Grad anders als die Linie auf der Karte.' : 'musst du kaum vorhalten.'}` : windText + '.';
+      // Tageszeit: dieselbe Einstellung wie im Menü „Freier Flug“ (E.zeit) – eine Uhr, die im Flug weiterläuft, gibt es noch nicht
+      if (!ZEITEN[E.zeit]) E.zeit = 'tag';
+      const z = $('plZeit'); z.innerHTML = '';
+      for (const [key, Z] of Object.entries(ZEITEN)) { const b = el('button', E.zeit === key ? 'an' : '', Z.name, z); b.onclick = () => { E.zeit = key; this.neu(); }; }
+      $('plZeitText').textContent = E.zeit === 'nacht' ? 'Nachtflug: Du siehst die Lichter der Orte und der Bahn, vom Gelände fast nichts. Plane lieber etwas höher.'
+        : E.zeit === 'abend' ? 'Abendlicht: noch hell genug zum Sehen, die Bahnlichter sind schon an.' : 'Heller Tag: am leichtesten zum Navigieren nach Sicht.';
     }
     // 3 Höhe
     if (S.id === 'hoehe') {

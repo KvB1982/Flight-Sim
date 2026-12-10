@@ -56,49 +56,55 @@
 <div id="planer">
   <div id="plKarte"><canvas id="plBild"></canvas><div id="plZoom"><button id="plPlus" class="klein">＋</button><button id="plMinus" class="klein">−</button><button id="plAlles" class="klein">Alles zeigen</button></div></div>
   <div id="plSeite">
-    <h1>Flugplaner</h1>
+    <div id="plKopf"><h1>Flugplaner</h1><button id="plZurueck">✕ Menü</button></div>
     <div id="plSchritte"></div>
     <div id="plFrage"></div>
     <div class="plSchritt" data-schritt="route">
-      <h2>Von und nach</h2>
-      <div class="plVonNach"><label>Von <select id="plVon"></select></label><label>Nach <select id="plNach"></select></label><button id="plUm" class="klein" title="Hin und zurück tauschen">⇄</button></div>
-      <h2>Wie willst du fliegen?</h2><div id="plRouten"></div>
-      <h2>Dein Weg</h2><div id="plPunkte"></div>
-      <p class="hinweis">Eigene Wegpunkte: Tippe auf der Karte einen Ort, See, Gipfel oder ein Funkfeuer an – er kommt vor das Ziel. Ein Flugplatz wird das neue Ziel. Karte schieben: ziehen. Näher: Mausrad oder zwei Finger.</p>
-      <div class="wahl"><button id="plLeer" class="klein">Nur Start behalten</button></div>
-      <details id="plFertig"><summary>Fertige Ausflüge</summary><div class="wahl" id="plAusfluege"></div><p id="plAusflugText" class="hinweis"></p></details>
+      <section class="plKasten"><h2>Von und nach</h2>
+        <div class="plVonNach"><label for="plVon">Von</label><select id="plVon"></select><button id="plUm" title="Hin und zurück tauschen">⇅</button><label for="plNach">Nach</label><select id="plNach"></select></div>
+      </section>
+      <section class="plKasten"><h2>Wie willst du fliegen?</h2><div id="plRouten"></div></section>
+      <section class="plKasten"><h2>Dein Weg</h2><div id="plPunkte"></div>
+        <p class="hinweis">Eigene Wegpunkte: Tippe auf der Karte einen Ort, See, Gipfel oder ein Funkfeuer an – er kommt vor das Ziel. Ein Flugplatz wird das neue Ziel. Karte schieben: ziehen. Näher: Mausrad oder zwei Finger.</p>
+        <div class="wahl"><button id="plLeer">Nur Start behalten</button></div>
+      </section>
+      <details id="plFertig" class="plKasten"><summary>Fertige Ausflüge</summary><p id="plAusflugText" class="hinweis"></p><div class="wahl" id="plAusfluege"></div></details>
     </div>
     <div class="plSchritt" data-schritt="wetter">
-      <h2>Wetter</h2><div class="wahl" id="plWetter"></div><p id="plWetterText" class="hinweis"></p>
+      <section class="plKasten"><h2>Wetter</h2><div class="wahl" id="plWetter"></div><p id="plWetterText" class="hinweis"></p></section>
+      <section class="plKasten"><h2>Tageszeit beim Start</h2><div class="wahl gleich" id="plZeit"></div><p id="plZeitText" class="hinweis"></p></section>
     </div>
     <div class="plSchritt" data-schritt="hoehe">
-      <h2>Reisehöhe</h2>
-      <div class="wahl"><button id="plTiefer">− 500 ft</button><b id="plHoehe"></b><button id="plHoeher">＋ 500 ft</button></div>
-      <p id="plHoeheText" class="hinweis"></p><div id="plHoeheBeine" class="plListe"></div>
+      <section class="plKasten"><h2>Reisehöhe</h2>
+        <div class="wahl stufe"><button id="plTiefer">− 500 ft</button><b id="plHoehe"></b><button id="plHoeher">＋ 500 ft</button></div>
+        <p id="plHoeheText" class="hinweis"></p>
+      </section>
+      <section class="plKasten"><h2>Gelände auf dem Weg</h2><div id="plHoeheBeine" class="plListe"></div></section>
     </div>
     <div class="plSchritt" data-schritt="abflug">
-      <h2>Abflug</h2><p id="plAbflugText" class="hinweis"></p><div id="plAbflugTeile" class="plListe"></div>
-      <div class="wahl"><button id="plAbflugPlan">🛫 Abflugplan groß ansehen</button></div>
+      <section class="plKasten"><h2>Abflug</h2><p id="plAbflugText" class="hinweis"></p></section>
+      <section class="plKasten"><h2>Stück für Stück</h2><div id="plAbflugTeile" class="plListe"></div></section>
+      <section class="plKasten"><h2>Unterlagen</h2><div class="wahl"><button id="plAbflugPlan">🛫 Abflugplan groß ansehen</button></div></section>
     </div>
     <div class="plSchritt" data-schritt="anflug">
-      <h2>Anflug</h2><p id="plAnflugText" class="hinweis"></p><div id="plAnflugTeile" class="plListe"></div>
-      <div class="wahl"><button id="plAnflugPlan">🛬 Anflugplan groß ansehen</button><button id="plKarten">🗺 Flugplatzkarten</button></div>
+      <section class="plKasten"><h2>Anflug</h2><p id="plAnflugText" class="hinweis"></p></section>
+      <section class="plKasten"><h2>Stück für Stück</h2><div id="plAnflugTeile" class="plListe"></div></section>
+      <section class="plKasten"><h2>Unterlagen</h2><div class="wahl"><button id="plAnflugPlan">🛬 Anflugplan groß ansehen</button><button id="plKarten">🗺 Flugplatzkarten</button></div></section>
     </div>
     <div class="plSchritt" data-schritt="sprit">
-      <h2>Wo geht es los?</h2><div class="wahl" id="plStart"></div><p id="plStartText" class="hinweis"></p>
-      <h2>Sprit</h2>
-      <div class="wahl"><button id="plWeniger">− 10 Liter</button><b id="plSprit"></b><button id="plMehr">＋ 10 Liter</button></div>
-      <p id="plSpritText" class="hinweis"></p>
+      <section class="plKasten"><h2>Wo geht es los?</h2><div class="wahl gleich" id="plStart"></div><p id="plStartText" class="hinweis"></p></section>
+      <section class="plKasten"><h2>Sprit</h2>
+        <div class="wahl stufe"><button id="plWeniger">− 10 Liter</button><b id="plSprit"></b><button id="plMehr">＋ 10 Liter</button></div>
+        <p id="plSpritText" class="hinweis"></p>
+      </section>
     </div>
     <div class="plSchritt" data-schritt="fertig">
-      <h2>Zeit und Rechnung</h2><div id="plBeine"></div><p id="plSumme" class="hinweis"></p>
-      <h2>Navigation im Flug</h2><div class="wahl" id="plNavi"></div><p id="plNaviText" class="hinweis"></p>
-      <h2>Unterlagen</h2><div class="wahl"><button id="plProfi">📋 Flugplan</button></div>
+      <section class="plKasten"><h2>Zeit und Rechnung</h2><div id="plBeine"></div><p id="plSumme" class="hinweis"></p></section>
+      <section class="plKasten"><h2>Navigation im Flug</h2><div class="wahl gleich" id="plNavi"></div><p id="plNaviText" class="hinweis"></p></section>
+      <section class="plKasten"><h2>Unterlagen</h2><div class="wahl"><button id="plProfi">📋 Flugplan</button></div></section>
       <div id="plHinweise"></div>
-      <button id="plLos">Losfliegen</button>
     </div>
-    <div class="plNav"><button id="plVor" class="klein">← Zurück</button><button id="plWeiter">Weiter →</button></div>
-    <button id="plZurueck" class="klein">Zurück zum Menü</button>
+    <div class="plNav"><button id="plVor">← Zurück</button><button id="plWeiter">Weiter →</button><button id="plLos">Losfliegen</button></div>
   </div>
 </div>
 <div id="unterlagen">
