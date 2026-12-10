@@ -394,9 +394,12 @@ const DECK = { z1: 0.95, x1: 0.505, bauch: 0.006 };                 // Abdeckung
 const W = K.wand, Y0 = 0.74;                                        // Innenwand; ab Höhe Y0 beginnt die Wölbung der Decke
 // Vorderkante der Säule (A-Säule) innen: z bei Höhe y. Außen läuft die Glaskante bei 0,375 − 0,5·(y − 0,45); innen 1 cm weiter vorn (überdeckt).
 const PF = y => 0.385 - 0.5 * (y - 0.45);
-// Fenster innen = Fenster außen: Türfenster z −0,60…0,125 und y 0,375…0,70; hinteres Fenster mit schräger Oberkante
-const FENSTER_TUER = [[0.115, 0.375], [0.115, 0.705], [-0.595, 0.705], [-0.595, 0.375]];
-const FENSTER_HECK = [[-0.745, 0.36], [-0.745, 0.655], [-0.90, 0.655], [-1.10, 0.61], [-1.10, 0.36]];
+// Die Säule ist innen ein schlanker, runder Pfosten: so breit wie der Wulst des Scheibenrahmens (SAEULE_BREIT). Gleich dahinter beginnt das Türfenster.
+// Seine Vorderkante läuft schräg, gleichlaufend mit der Kante der Frontscheibe – wie man es von außen sieht (dort: Glas, schmale Säule, Glas).
+const SAEULE_BREIT = 0.105, TF = y => PF(y) - SAEULE_BREIT;
+// Türfenster wie außen (von der Seite gemessen): oben vorn 0,74, nach hinten fällt die Oberkante auf 0,69; hinten bei z −0,60; unten auf der Brüstung.
+const FENSTER_TUER = [[TF(0.402), 0.402], [TF(0.728), 0.728], [-0.595, 0.692], [-0.595, 0.375], [0.10, 0.377]];
+const FENSTER_HECK = [[-0.735, 0.36], [-0.735, 0.655], [-0.90, 0.655], [-1.10, 0.60], [-1.10, 0.36]];
 // Die Decke: höchste Stelle (Mitte) je nach z – vorn 0,91, nach hinten fällt sie wie das Dach außen
 const deckeOben = z => K.himmel - 0.11 * glatt((-0.2 - z) / 0.95);
 // Querschnitt der Decke: eine „Super-Ellipse“ (x/W)³ + (y'/H)³ = 1 – oben fast flach, an den Wänden rund herunter, ohne Knick zur Wand.

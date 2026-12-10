@@ -14,8 +14,8 @@ Die Kabine sitzt im Meshy-Außenmodell (`modelle/lerche_meshy.glb`). Von innen w
 | Am Außenmodell gemessen | Wert | Was innen daraus folgt |
 |---|---|---|
 | Rumpf halbe Breite | 0,55–0,57, bei z 0,93 noch etwa 0,51 | Wand innen `wandX(z)`: 0,55, nach vorn schmaler |
-| Türfenster | z −0,60 … 0,125, y 0,375 … 0,70 | Fensterloch und Gummi innen genau dort |
-| A-Säule, Vorderkante | z = 0,375 − 0,5 · (y − 0,45) | Säule innen `PF(y)`, gleich breit wie außen (breiter Keil) |
+| Türfenster (Seitenbild ohne Strebe, 10.12.2026) | schräges Viereck: vorn unten z 0,19 / y 0,41, vorn oben z 0,12 / y 0,74, hinten oben z −0,61 / y 0,69, hinten unten z −0,59 / y 0,35 | Innen gleiche Ober-, Unter- und Hinterkante; die Vorderkante läuft innen gleichlaufend zur Scheibenkante und 5 bis 14 cm weiter vorn (`TF(y)`), damit die Säule schlank ist |
+| A-Säule | Glaskante der Frontscheibe z = 0,375 − 0,5 · (y − 0,45); außen ist die Säule 12 bis 19 cm breit | Vorderkante innen `PF(y)` wie außen; innen ist die Säule ein runder Pfosten von 10,5 cm (`SAEULE_BREIT`), so breit wie der Wulst des Scheibenrahmens |
 | Scheibe oben | y ≈ 0,93 bei z 0,36 | Scheibenrahmen oben, Decke `K.himmel` 0,91 |
 | Motorhaube | Höhen-Tabelle bei z 0,95 (`HAUBE`) | Abdeckung liegt 3 mm darüber und reicht bis z 0,95 |
 
@@ -66,6 +66,6 @@ Im Betrachter ragt in der Ansicht „außen“ die Innenwand aus dem runden Bauc
 
 ## Bekannte Schwächen
 
-- Die linke Säule ist aus Sicht des Piloten ein breiter Keil. Das ist ehrlich zum Außenmodell (dort ist sie so breit); schmaler ginge nur mit einem Bruch zwischen innen und außen.
+- Die Säule ist innen mit Absicht schlanker als am Außenmodell (dort 12 bis 19 cm, aus dem Pilotensitz wäre das ein breiter Keil; Kristian am 10.12.2026: „sieht nicht nach einem Match aus“). Von außen sieht man das nicht, weil die Fenster des Außenmodells dunkel und undurchsichtig sind. Zum Vergleichen: Außenhülle ohne Kabinen-Schnitt mit beidseitigem Material aus `K.auge` malen und daneben das Cockpit aus derselben Kamera.
 - Die Rückwand unter der Decke ist heller als die Seitenwände.
 - Keine Hände, keine Gurte, keine Kopfhörer.
