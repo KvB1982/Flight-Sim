@@ -38,3 +38,5 @@ jobs:
         run: node tools/ils.mjs
       - name: Herausforderungen
         run: node tools/herausforderungen.mjs
+      - name: Springen im Flug
+        run: node tools/sprung.mjs

@@ -9,11 +9,13 @@ import { bediene } from './planer.js';
 import { maleNavi, maleZettel, maleFeuer, maleRaffer } from './instrumente.js';
 import { GRAD } from './flugzeuge.js';
 import { flugplan, planBei, planStelle, uhr, fussMeer, bahnOrt, IST_ANFLUG } from './flugplan.js';
+import { sprungZiele, zielVor } from './sprung.js';
 
 const $ = id => document.getElementById(id);
 const sterne = (n, von = 5) => '★'.repeat(n) + '☆'.repeat(von - n);
 const SCHRITT = 5 * GRAD;                  // so weit dreht ein Tastendruck den gewählten Kurs am Funkfeuer
 const PLAN_ZEILEN = 4;                     // so viele der nächsten Stellen zeigt der kleine Flugplan im Flug
+const AB_ECKE = 250, AB_WEG = 2500;      // Abflug: so nah an einer Ecke (Meter) gilt sie als erreicht; so weit neben dem Weg gilt der Abflugplan nicht mehr
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
@@ -30,6 +32,7 @@ export class ReiseAnsicht {
     // Welche Karte: automatisch, Übersicht (ganzer Flug), Abflugplan, Anflugplan (Kristian: „während des Flugs auf der Flugkarte umstellen“)
     this.kartenArt = 'auto';
     for (const b of document.querySelectorAll('#fkArt button')) b.onclick = () => { this.kartenArt = b.dataset.art; this.folgt = true; this.gezeigt = null; this.maleKarte(); };
+    $('spZu').onclick = () => this.sprungZu(); $('spZurueck').onclick = () => d.druecke('sprungZurueck'); $('spVor').onclick = () => d.druecke('sprungVor');
     $('fkFeuer').onclick = () => this.ziffer(4); $('fkKursM').onclick = () => this.ziffer(5); $('fkKursP').onclick = () => this.ziffer(6);
     this.neu(null, null);
   }
@@ -40,11 +43,13 @@ export class ReiseAnsicht {
     this.funkStand = ''; this.verlauf = []; this.funkZahl = 0; this.funkZeit = 0; this.funkTipp = '';
     // der kleine Flugplan zum Einblenden (Taste F3): der Plan für dieses Wetter und wie weit wir darin sind
     this.F = reise ? flugplan(reise.plan, reise.wetter) : null; if (this.F && !this.F.stuecke.length) this.F = null;
+    this.abNr = 0; this.abflugWeg = this.F && this.F.abflug ? [this.F.abflug.teile[0].a, ...this.F.abflug.teile.map(q => q.b)] : null;
     this.planNr = 0; this.planZeit = 0; this.planText = ''; this.stelleZeit = 0; this.gezeigt = null;
+    this.ziele = this.F ? sprungZiele(this.F) : []; this.sprungAn = false;      // die Stellen, zu denen man im Flug springen kann (Tasten 8 9 0)
     this.zu();
     if (reise) { let d = Infinity; for (const F of FEUER) { const e = Math.hypot(F.x - f.p[0], F.z - f.p[2]); if (e < d) { d = e; this.feuer = F; } } this.feuerKurs = 0; }
   }
-  zu() { this.kartenAuf = false; $('funk').classList.remove('an'); $('flugkarte').classList.remove('an'); $('plankurz').classList.remove('an'); document.body.classList.remove('mit-funk'); }
+  zu() { this.sprungAn = false; $('sprung').classList.remove('an'); this.kartenAuf = false; $('funk').classList.remove('an'); $('flugkarte').classList.remove('an'); $('plankurz').classList.remove('an'); document.body.classList.remove('mit-funk'); }
 
   // ---------------------------------------------------------------- Der kleine Flugplan im Flug (Taste F3, Knopf „Plan“)
   // Er zeigt, was der Plan jetzt verlangt (Höhe, Kurs, Tempo, im Anflug auch Klappen und was zu tun ist) und die nächsten Stellen
@@ -55,16 +60,50 @@ export class ReiseAnsicht {
     const P = planStelle(this.F, this.planNr, f.p[0], f.p[2], bahn); this.planNr = P.nr; return P;
   }
   // Was im Kasten steht (als Text, damit man ihn ohne Bildschirm prüfen kann). Gibt null zurück, wenn es keinen Plan gibt.
+  // Wo im Abflugplan ist man? (abflug() in anflug.js: Startlauf, Steigflug geradeaus, vielleicht Querabflug, auf den Kurs zur Route.)
+  // Der große Flugplan rechnet den Steigflug vereinfacht gleich auf der Linie zum ersten Punkt. Wirklich startet man aber in Richtung
+  // der Bahn und dreht erst hinter dem Bahnende ab – solange zeigt der kleine Flugplan deshalb die Werte des Abflugplans
+  // (Kristian am 10.12.2026: „Obwohl man sich genau an den Abflugplan gehalten hat, werden völlig andere Soll-Werte angezeigt“).
+  // Es geht nur vorwärts, Stück für Stück. Zurück: { q: Stück, nr, anteil 0…1, rest: Meilen bis zum Ende des Stücks } oder null.
+  abflugStelle(f) {
+    const R = this.reise, A = this.F && this.F.abflug; if (!R || !A || this.abNr >= A.teile.length) return null;
+    if (R.abhebZeit === null) { if (this.abNr > 0 || !f.amBoden) { this.abNr = 99; return null; } }
+    else if (this.abNr === 0) this.abNr = 1;                                             // abgehoben: Der Startlauf ist vorbei
+    if (R.abhebZeit !== null && (R.t - R.abhebZeit) / 60 > A.min + 3) { this.abNr = 99; return null; }
+    for (;;) {
+      const q = A.teile[this.abNr], dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1], lang = Math.hypot(dx, dz) || 1;
+      const anteil = ((f.p[0] - q.a[0]) * dx + (f.p[2] - q.a[1]) * dz) / (lang * lang), bis = Math.hypot(q.b[0] - f.p[0], q.b[1] - f.p[2]);
+      const quer = Math.abs((f.p[0] - q.a[0]) * dz - (f.p[2] - q.a[1]) * dx) / lang;
+      if (this.abNr > 0 && (anteil >= 1 || bis < AB_ECKE)) { if (++this.abNr >= A.teile.length) return null; continue; }
+      if (quer > AB_WEG) { this.abNr = 99; return null; }                                // ganz woanders hingeflogen: Dann gilt der große Plan
+      const k = Math.max(0, Math.min(1, anteil)); return { q, nr: this.abNr, anteil: k, rest: (1 - k) * q.nm };
+    }
+  }
+  // Was im Kasten steht (als Text, damit man ihn ohne Bildschirm prüfen kann). Gibt null zurück, wenn es keinen Plan gibt.
   planInfo(f) {
     const R = this.reise, F = this.F; if (!R || !F) return null;
     const uhrJetzt = R.abhebZeit === null ? 0 : (R.t - R.abhebZeit) / 60, selbst = this.selbst;
+    // Im Abflug gilt der Abflugplan (bei „Selbst“ nicht: Dort verrät der Kasten nicht, wo man ist)
+    const AB = selbst ? null : this.abflugStelle(f);
     // „Selbst“: Stelle im Plan nach der Stoppuhr. Sonst nach dem Ort – vor dem Abheben steht man am Anfang.
-    const P = selbst || R.abhebZeit === null ? { t: Math.min(uhrJetzt, F.zeit), s: null } : this.fortschritt(f);
-    const J = planBei(F, P.t), s = P.s === null ? J.s : P.s;
-    const zeilen = F.zeilen.filter(Z => Z.zeit > P.t + 1e-3).slice(0, PLAN_ZEILEN).map(Z => ({ was: Z.was, name: Z.name, art: Z.art, zeit: Z.zeit, in: Z.zeit - P.t, nm: Math.max(0, Z.s - s),
+    const P = selbst || AB || R.abhebZeit === null ? { t: Math.min(uhrJetzt, F.zeit), s: null } : this.fortschritt(f);
+    const J = planBei(F, P.t), s = P.s === null ? J.s : P.s, du = { hoehe: fussMeer(f.p[1]), kurs: grad3(f.kurs) };
+    let zeilen = F.zeilen.filter(Z => Z.zeit > P.t + 1e-3).map(Z => ({ was: Z.was, name: Z.name, art: Z.art, zeit: Z.zeit, in: Z.zeit - P.t, nm: Math.max(0, Z.s - s),
       hoehe: Z.hoehe, kurs: Z.danach ? grad3(Z.danach.steuer) : null, klappen: Z.danach && Z.danach.klappen, tun: Z.danach && Z.danach.tun }));
+    if (AB) {
+      // die Ecken des Abflugs, die noch kommen: wie weit, wie hoch, welcher Kurs danach
+      const A = F.abflug, q = AB.q, ecken = []; let nm = 0, min = 0;
+      for (let i = AB.nr; i < A.teile.length; i++) {
+        const t = A.teile[i], teil = i === AB.nr ? 1 - AB.anteil : 1, dann = A.teile[i + 1]; nm += t.nm * teil; min += t.min * teil;
+        ecken.push({ was: dann ? dann.ecke : 'Auf der Route', name: dann ? dann.ecke : 'Auf der Route', art: 'abflug', zeit: uhrJetzt + min, in: min, nm, hoehe: t.h1, kurs: grad3(dann ? dann.steuer : A.kursRaus) });
+      }
+      // Stellen des großen Plans, die laut Rechnung schon im Abflug lägen, kommen erst danach
+      zeilen = [...ecken, ...zeilen.filter(Z => Z.in > min + 0.2)].slice(0, PLAN_ZEILEN);
+      return { name: 'Abflug: ' + q.name, art: q.art, abflug: true, anflug: false, hoehe: q.h0 + (q.h1 - q.h0) * AB.anteil, steig: q.art === 'rollstart' ? 0 : (q.h1 - q.h0) / Math.max(q.min, 1e-3),
+        kurs: grad3(q.steuer), ias: q.ias, klappen: q.klappen, tun: q.tun, uhr: uhrJetzt, planZeit: uhrJetzt, selbst, du, zeilen, fertig: false, bahn: F.bahnZiel };
+    }
     return { name: J.name, art: J.art, anflug: J.anflug, hoehe: J.hoehe, steig: J.steig, kurs: grad3(J.steuer), ias: J.ias, klappen: J.klappen, tun: J.tun, uhr: uhrJetzt, planZeit: P.t, selbst,
-      du: { hoehe: fussMeer(f.p[1]), kurs: grad3(f.kurs) }, zeilen, fertig: R.fertig || (P.t >= F.zeit - 1e-3 && !!f.amBoden), bahn: F.bahnZiel };
+      du, zeilen: zeilen.slice(0, PLAN_ZEILEN), fertig: R.fertig || (P.t >= F.zeit - 1e-3 && !!f.amBoden), bahn: F.bahnZiel };
   }
   planUm(an) { $('plankurz').classList.toggle('an', !!an && !!this.F && !!this.reise); this.planText = ''; this.planZeit = 0; }
   malePlan(f, sek) {
@@ -75,7 +114,7 @@ export class ReiseAnsicht {
     const nm = v => v < 0.95 ? `${Math.round(v * NM / 100) * 100} m` : `${v.toFixed(1)} NM`;
     const ab = r10(I.du.hoehe) - r10(I.hoehe), spaet = I.uhr - I.planZeit;
     let h = `<div class="pkKopf"><b>Flugplan</b> · ${esc(I.name)}<span>⏱ ${uhr(I.uhr)}`
-      + (I.selbst || I.fertig ? '' : ` <i class="${Math.abs(spaet) > 1 ? 'warn' : ''}">${spaet >= 0 ? '+' : '−'}${uhr(Math.abs(spaet))}</i>`) + '</span></div>';
+      + (I.selbst || I.fertig || I.abflug ? '' : ` <i class="${Math.abs(spaet) > 1 ? 'warn' : ''}">${spaet >= 0 ? '+' : '−'}${uhr(Math.abs(spaet))}</i>`) + '</span></div>';
     if (I.fertig) h += `<div class="pkSoll">Gelandet auf der Piste ${esc(I.bahn)}. Gas raus, bremsen, zum Vorfeld rollen.</div>`;
     else {
       h += `<div class="pkSoll">Soll: <b>${r10(I.hoehe)} ft</b>` + (Math.abs(I.steig) > 50 ? ` ${I.steig > 0 ? '↗' : '↘'}${Math.round(Math.abs(I.steig) / 50) * 50}/min` : '')
@@ -93,6 +132,36 @@ export class ReiseAnsicht {
   }
   get selbst() { return this.reise.stufe === 'selbst'; }
 
+  // ---------------------------------------------------------------- Springen im Flug (Tasten 8 und 9, Liste mit 0 oder Knopf „Springen“)
+  // Bei welcher Minute des Plans ist man gerade? Vor dem Abheben 0, bei „Selbst“ nach der Stoppuhr, sonst nach dem Ort.
+  planMinute(f) {
+    const R = this.reise; if (!R || !this.F || R.abhebZeit === null) return 0;
+    return this.selbst ? Math.min((R.t - R.abhebZeit) / 60, this.F.zeit) : this.fortschritt(f).t;
+  }
+  // Die Liste aller Stellen aufmachen. ohneStart = beim Flug mit Außencheck geht es nicht zurück auf die Bahn.
+  sprungAuf(f, ohneStart) {
+    const jetzt = this.planMinute(f), vor = zielVor(this.ziele, jetzt), L = $('spListe'); L.innerHTML = '';
+    const hier = () => { const d = document.createElement('div'); d.className = 'spHier'; d.textContent = '✈ hier bist du gerade'; L.appendChild(d); };
+    for (const Z of this.ziele) {
+      if (Z.boden && ohneStart) continue;
+      if (Z === vor) hier();
+      const k = document.createElement('button'); k.className = 'z-' + Z.art;
+      k.innerHTML = `<b>${esc(Z.name)}</b><span>${Z.boden ? 'auf der Bahn' : `⏱ ${uhr(Z.zeit)} · ${Math.round(Z.hoehe / 100) * 100} ft`}</span>`;
+      k.onclick = () => { k.blur(); this.d.springe(Z); }; L.appendChild(k);
+    }
+    if (!vor) hier();
+    this.sprungAn = true; $('sprung').classList.add('an');
+    const m = L.querySelector('.spHier'); if (m && m.scrollIntoView) m.scrollIntoView({ block: 'center' });
+  }
+  sprungZu() { if (!this.sprungAn) return; this.sprungAn = false; $('sprung').classList.remove('an'); this.d.sprungZu(); }
+  // Das Flugzeug steht an einer neuen Stelle: Der kleine Flugplan und die Karte fangen dort neu an.
+  nachSprung(stueck, boden) {
+    this.abNr = boden ? 0 : 99;                 // nach einem Sprung in die Luft ist der Abflug vorbei, zurück am Start beginnt er neu
+    this.planNr = Math.max(0, this.F.stuecke.indexOf(stueck)); this.planText = ''; this.planZeit = 0; this.stelleZeit = 0;
+    this.spur = []; this.spurZeit = 0; this.gezeigt = null; this.folgt = true; this.funkStand = '';
+    if (this.kartenAuf) this.maleKarte();
+  }
+
   // ---------------------------------------------------------------- Funkfeuer wählen und Kurs drehen
   waehleFeuer(F) {
     const f = this.f; this.feuer = F;
@@ -101,10 +170,14 @@ export class ReiseAnsicht {
     this.d.melde(`${F.name} (${F.id}) eingestellt, Kurs ${grad3(this.feuerKurs)}°.`, 'info', 4);
     if (this.kartenAuf) this.maleKarte();
   }
-  // Ziffern-Tasten im Überlandflug: 1 2 3 = Funkspruch, 4 = nächstes Funkfeuer, 5 / 6 = Kurs zurück / vor, 7 = Kurs direkt zum Sender.
+  // Ziffern-Tasten im Überlandflug: 1 2 3 = Funkspruch, 4 = nächstes Funkfeuer, 5 / 6 = Kurs zurück / vor, 7 = Kurs direkt zum Sender,
+  // 8 / 9 / 0 = Springen im Flug.
   // Gibt immer true zurück: Im Überlandflug stellen die Ziffern nie das Gas (sonst zieht „2“ nach dem Funken das Gas auf 20 %).
   ziffer(n) {
-    const R = this.reise; if (!R || this.d.pause()) return true;
+    const R = this.reise; if (!R) return true;
+    // 8 / 9 = zur Stelle davor / zur nächsten Stelle springen, 0 = Liste aller Stellen (geht auch, während die Liste das Spiel anhält)
+    if (n === 8 || n === 9 || n === 0) { this.d.druecke(n === 8 ? 'sprungZurueck' : n === 9 ? 'sprungVor' : 'sprungListe'); return true; }
+    if (this.d.pause()) return true;
     if (n >= 1 && n <= 3) { if (R.funk.frage) R.funk.waehle(n - 1); }
     else if (n === 4) this.waehleFeuer(FEUER[(FEUER.indexOf(this.feuer) + 1) % FEUER.length]);
     else if (n === 5 || n === 6) { this.feuerKurs = wickel(this.feuerKurs + (n === 6 ? SCHRITT : -SCHRITT)); if (this.kartenAuf) this.maleKarte(); }
@@ -154,10 +227,10 @@ export class ReiseAnsicht {
     if (this.folgt && !this.selbst) { this.karte.mx = f.p[0]; this.karte.mz = f.p[2]; }
     const L = R.navi.lage(f), b = R.rechnung.beine[R.navi.nr - 1], sender = `Funkfeuer ${this.feuer.id}, Kurs ${grad3(this.feuerKurs)}°`;
     if (this.selbst) {
-      this.karte.male({ plan: R.plan.punkte, feuer: this.feuer });
+      this.karte.male({ plan: R.plan.punkte, feuer: this.feuer, abflug: this.abflugWeg });
       $('fkText').textContent = `Wo bist du? Vergleiche Seen, Orte und Straßen mit dem Blick aus dem Fenster. Du fliegst ${grad3(f.kurs)}° · ${sender}`;
     } else {
-      this.karte.male({ plan: R.plan.punkte, nr: R.navi.nr, f, spur: this.spur, feuer: this.feuer, verkehr: this.verkehr });
+      this.karte.male({ plan: R.plan.punkte, nr: R.navi.nr, f, spur: this.spur, feuer: this.feuer, verkehr: this.verkehr, abflug: this.abflugWeg });
       $('fkText').textContent = `Nächster Punkt: ${L.nach.name} · ${(L.weit / NM).toFixed(1)} NM · Kurs laut Plan ${grad3(b.steuer)}° · Du fliegst ${grad3(f.kurs)}° · ${sender}`;
     }
     $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;

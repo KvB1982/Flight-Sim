@@ -13,6 +13,7 @@ export const TASTEN_HILFE = [
   ['Gamepad / Joystick', 'linker Knüppel = Höhe und Quer, rechter Knüppel = Seitenruder, Abzüge = Gas, A = Bremse, LB / RB = Klappen, Steuerkreuz = Trimmung, Y = Ansicht'],
   ['M / O / 1 2 3', 'Überlandflug: Karte auf und zu / Zeitraffer an und aus / Funkspruch wählen'],
   ['4 / 5 6 / 7', 'Überlandflug: nächstes Funkfeuer einstellen / Kurs am Funkfeuer 5° zurück und vor / Kurs direkt zum Funkfeuer. Im Überlandflug stellen die Ziffern nicht das Gas (dafür W und S)'],
+  ['8 / 9 / 0', 'Überlandflug: im Flug springen – 9 = kurz vor die nächste Stelle des Flugplans, 8 = zur Stelle davor, 0 = Liste aller Stellen (Start, Reisehöhe, Wegpunkte, Sinkflug, Anflug)'],
   ['F1', 'Unterlagen: Flugplan und Flugplatzkarten (das Spiel hält so lange an)'],
   ['Tab', 'Daten-Tabelle ein und aus (Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick)'],
   ['F3', 'Überlandflug: kleiner Flugplan ein und aus (was der Plan jetzt verlangt, die nächsten Stellen mit Zeit, Entfernung, Höhe und Kurs)'],

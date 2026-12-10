@@ -103,6 +103,11 @@ export class Funk {
     const reihe = [0, 1, 2]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.zufall() * (i + 1)); [reihe[i], reihe[j]] = [reihe[j], reihe[i]]; }
     this.frage = { name: SPRUECHE[this.nr].name, was, antworten: reihe.map(i => ({ text: texte[i], richtig: i === 0 })) }; this.l = { ...l };
   }
+  // Nach einem Sprung im Flug (sprung.js): Welcher Funkspruch ist an der neuen Stelle dran? Was davor läge, gilt nicht als verpasst.
+  // ab = mit diesem Funkspruch geht es frühestens weiter (bei einem Rundflug ist man am Ende wieder nah am Startplatz –
+  // dann darf nicht noch einmal „Platz verlassen“ kommen)
+  springe(f, l, ab = 0) { this.frage = null; this.stufe = 0; this.wart = 3; this.nr = ab;
+    while (!this.fertig && SPRUECHE[this.nr].vorbei(f, l)) this.nr++; }
   // jedes Bild: Ist ein Funkspruch dran? Ist einer verpasst?
   schritt(f, l, dt) {
     if (this.fertig) return;

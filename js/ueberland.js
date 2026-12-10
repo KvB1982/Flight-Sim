@@ -32,6 +32,7 @@ export class Reise {
     this.endeStart = bahnBeiWind(this.start, wetter.aus * GRAD, wetter.kn); this.endeZiel = bahnBeiWind(this.ziel, wetter.aus * GRAD, wetter.kn);
     this.t = 0; this.flugZeit = 0; this.warOben = false; this.fertig = false; this.steht = 0; this.meldungen = []; this.tief = 0; this.tiefGemeldet = 0;
     this.raffer = false; this.soll = null; this.spritStart = plan.sprit; this.note = null;
+    this.gesprungen = 0;                         // so oft ist man im Flug zu einer Stelle des Plans gesprungen (dann zählen Navigation, Zeit und Sprit nicht)
   }
   // Wo und wie das Flugzeug am Anfang steht: auf der Bahn, die zum Wind passt – oder (ganzer Flug) geparkt auf dem Vorfeld, Nase zur Bahn
   startLage() {
@@ -40,6 +41,20 @@ export class Reise {
     return { x, z, kurs: bahnKurs(P, e), boden: P.hoehe, trimm: -0.35 };
   }
   sag(text, art = 'info') { this.meldungen.push({ text, art }); }
+  // Springen im Flug (sprung.js): Das Flugzeug steht schon an der neuen Stelle. Hier werden Stoppuhr, Navi, Funk und Tank umgestellt.
+  // J = die Stelle im Flugplan (aus planBei), boden = true: zurück auf die Bahn am Start.
+  springe(f, J, boden) {
+    this.gesprungen++; this.rafferAus(); this.steht = 0; this.note = null; this.landeBahn = null; this.landeOrt = null; this.tiefGemeldet = 5;
+    this.warOben = !boden; this.abhebZeit = boden ? null : this.t - J.zeit * 60;        // die Stoppuhr zeigt jetzt die Zeit, die im Plan an dieser Stelle steht
+    // Navi: das Bein, auf dem man jetzt ist. Die Wegpunkte, die noch kommen, sind wieder offen.
+    const N = this.navi, n = N.punkte.length;
+    N.nr = boden ? 1 : Math.max(1, Math.min(n - 1, (J.stueck.bein ?? 0) + 1)); N.neu = null;
+    for (let i = N.nr; i < n; i++) { N.punkte[i].nah = Infinity; N.punkte[i].getroffen = false; }
+    // Tank: so viel, wie laut Plan an dieser Stelle noch drin wäre (beim ganzen Flug bleibt der Tank, wie er ist)
+    if (!this.ganz) f.sprit = Math.max(2, this.plan.sprit - (boden ? 0 : J.verbraucht)) * LITER;
+    // Funk: am Boden von vorn; im Sinkflug und im Anflug ist der Abflug schon gemeldet
+    this.funk.springe(f, this.lage(f), boden ? 0 : J.anflug || J.art === 'sink' || J.art === 'eben' ? 2 : 1);
+  }
   // Was der Funk über die Lage wissen muss
   lage(f) {
     const S = this.start, Z = this.ziel, w = this.wetter, zumZiel = Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz);
@@ -127,8 +142,10 @@ export class Reise {
           + (amZiel && !richtigeBahn ? ` Aber auf der falschen Bahn: In Betrieb war die ${Z.bahnen[this.endeZiel]} (gegen den Wind).` : '') + (this.tief >= 20 ? ' Unterwegs warst du lange zu tief.' : '')
       }
     ];
+    // Wer im Flug gesprungen ist, hat nicht die ganze Strecke geflogen: Navigation, Zeit und Sprit lassen sich dann nicht werten
+    if (this.gesprungen) for (const z of zeilen.slice(0, 3)) { z.ok = false; z.text = 'Nicht gewertet: Du bist im Flug zu einer Stelle des Plans gesprungen.'; }
     const sterne = f.bruch ? 0 : zeilen.filter(z => z.ok).length;
-    return { sterne, zeilen, amZiel, bruch: f.bruch, min, liter, rest, strecke: R.weit, von: this.start.name, nach: Z.name, ueber: wp.map(p => p.name), landung: this.note ? this.note.sterne : 0, datum: Date.now(), dauer: this.t, flugZeit: this.flugZeit };
+    return { sterne, zeilen, amZiel, bruch: f.bruch, min, liter, rest, strecke: R.weit, von: this.start.name, nach: Z.name, ueber: wp.map(p => p.name), landung: this.note ? this.note.sterne : 0, gesprungen: this.gesprungen, datum: Date.now(), dauer: this.t, flugZeit: this.flugZeit };
   }
 }
 export { KN, FT, NN, bodenHoehe, kursVon };
