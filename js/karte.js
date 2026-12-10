@@ -56,7 +56,7 @@ export class Karte {
     if (this.c.width !== Math.round(this.W * dpr) || this.c.height !== Math.round(this.H * dpr)) { this.c.width = Math.round(this.W * dpr); this.c.height = Math.round(this.H * dpr); }
     this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  // Alles malen. was = { plan: Punkte des Plans, nr: nächster Punkt, f: Flugzeug, spur: [[x, z] …], feuer: gewähltes Funkfeuer, anflug: [[x, z] …] = geplanter Weg in die Platzrunde }
+  // Alles malen. was = { plan: Punkte des Plans, nr: nächster Punkt, f: Flugzeug, spur: [[x, z] …], feuer: gewähltes Funkfeuer, anflug: [[x, z] …] = geplanter Weg in die Platzrunde, abflug: genauso der Weg vom Start auf die Route }
   male(was = {}) {
     this.masse();
     const g = this.g, W = this.W, H = this.H, B = grundBild(), nah = this.mpp < 90, sehrNah = this.mpp < 40;
@@ -105,11 +105,12 @@ export class Karte {
         g.fillStyle = dran ? '#1b232b' : '#fff'; g.font = '700 10px sans-serif'; g.fillText(i === 0 ? 'S' : i === pl.length - 1 && pl.length > 1 && p.art === 'platz' ? 'Z' : String(i), a, b + 0.5); });
     }
     // Der geplante Anflug am Ziel (Einflug, Gegenanflug, Queranflug, Endanflug) als blaue Linie mit Pfeilen
-    if (was.anflug && was.anflug.length > 1) {
-      const P = was.anflug.map(([x, z]) => this.bild(x, z));
-      g.strokeStyle = '#1f6fe0'; g.lineWidth = 2.6; g.setLineDash([7, 4]); g.beginPath(); P.forEach(([a, b], i) => { if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);
+    // … und genauso der geplante Abflug am Start (Steigflug geradeaus, abdrehen, auf die Route) als grüne Linie
+    for (const [weg, farbe] of [[was.anflug, '#1f6fe0'], [was.abflug, '#168a40']]) if (weg && weg.length > 1) {
+      const P = weg.map(([x, z]) => this.bild(x, z));
+      g.strokeStyle = farbe; g.lineWidth = 2.6; g.setLineDash([7, 4]); g.beginPath(); P.forEach(([a, b], i) => { if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke(); g.setLineDash([]);
       for (let i = 1; i < P.length; i++) { const [a0, b0] = P[i - 1], [a1, b1] = P[i], lang = Math.hypot(a1 - a0, b1 - b0); if (lang < 26) continue;
-        const w = Math.atan2(b1 - b0, a1 - a0), mx = (a0 + a1) / 2, my = (b0 + b1) / 2; g.fillStyle = '#1f6fe0'; g.beginPath(); g.moveTo(mx + 7 * Math.cos(w), my + 7 * Math.sin(w));
+        const w = Math.atan2(b1 - b0, a1 - a0), mx = (a0 + a1) / 2, my = (b0 + b1) / 2; g.fillStyle = farbe; g.beginPath(); g.moveTo(mx + 7 * Math.cos(w), my + 7 * Math.sin(w));
         g.lineTo(mx - 5 * Math.cos(w - 0.6), my - 5 * Math.sin(w - 0.6)); g.lineTo(mx - 5 * Math.cos(w + 0.6), my - 5 * Math.sin(w + 0.6)); g.closePath(); g.fill(); }
     }
     if (was.anflugPlan) this.maleAnflugPlan(was.anflugPlan);

@@ -11,6 +11,7 @@ import { ZEITEN, wolkenDecke, bahnInSicht, wetterAnsage } from './wetter.js';
 import { grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js';
 import { Reise, RAFFER, LITER } from './ueberland.js';
 import { ReiseAnsicht } from './reiseansicht.js';
+import { lageBei, setzeInLuft, zielVor, zielZurueck } from './sprung.js';
 import { Planer } from './planer.js';
 import { Unterlagen } from './unterlagen.js';
 import { LEKTIONEN, LEHRERIN, Unterricht, ladeStand, merkeStand, offen } from './schule.js';
@@ -356,12 +357,19 @@ eingabe.wenn = {
     ulPause = !pause; pause = true;
     unterlagen.auf(reise ? { plan: reise.plan, minute: reise.flugZeit / 60, f } : { tab: naechsterPlatz(f.p[0], f.p[2]).id, f });
   },
-  pause() { if (unterlagen.an) { unterlagen.zu(); return; } if (imMenue || ergebnisAuf) return; pause = !pause; $('pause').classList.toggle('an', pause); },
+  pause() { if (unterlagen.an) { unterlagen.zu(); return; } if (ansicht.sprungAn) { ansicht.sprungZu(); return; } if (imMenue || ergebnisAuf) return; pause = !pause; $('pause').classList.toggle('an', pause); },
   neu() { menue(); },
   karte() { ansicht.karteUm(); },
   // F3: der kleine Flugplan im Überlandflug ein und aus (gemerkt für den nächsten Flug)
   daten() { if (imMenue) return; E.daten = E.daten === false; merke(); melde(E.daten ? 'Daten-Tabelle eingeblendet (Tab = wieder weg).' : 'Daten-Tabelle ausgeblendet.', 'info', 2); },
   plankurz() { if (!reise || ergebnisAuf) return; E.plankurz = !E.plankurz; merke(); ansicht.planUm(E.plankurz); melde(E.plankurz ? 'Flugplan eingeblendet (F3 = wieder weg).' : 'Flugplan ausgeblendet.', 'info', 2); },
+  // Springen im Flug: 9 = nächste Stelle des Plans, 8 = Stelle davor, 0 = Liste aller Stellen (das Spiel hält so lange an)
+  sprungVor() { sprungSchritt(1); }, sprungZurueck() { sprungSchritt(-1); },
+  sprungListe() {
+    if (ansicht.sprungAn) { ansicht.sprungZu(); return; }
+    const nein = sprungNein(); if (nein !== null) { if (nein) melde(nein, 'warn', 6); return; }
+    spPause = !pause; pause = true; ansicht.sprungAuf(f, !!f.sys);
+  },
   raffer() { if (!reise || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
   // Autopilot: ein Teil an oder aus, Ziel verstellen (für den Teil, den man zuletzt angefasst hat), alles aus
   apHoehe() { apSchalte('hoehe'); }, apKurs() { apSchalte('kurs'); }, apTempo() { apSchalte('tempo'); },
@@ -532,7 +540,8 @@ function maleSchilder(W, H) {
 }
 
 // ---------------------------------------------------------------- Überlandflug: Navi, Funk, Karte im Flug (js/reiseansicht.js), Auswertung
-const ansicht = new ReiseAnsicht({ melde, sprich: (t, wer, ersatz) => klang.sprich(t, wer, ersatz), stimmeAus, druecke: k => eingabe.druecke(k), pause: () => pause, offen: () => ergebnisAuf, ende: () => zeigeReise() });
+const ansicht = new ReiseAnsicht({ melde, sprich: (t, wer, ersatz) => klang.sprich(t, wer, ersatz), stimmeAus, druecke: k => eingabe.druecke(k), pause: () => pause, offen: () => ergebnisAuf, ende: () => zeigeReise(),
+  springe: Z => springe(Z), sprungZu: () => { if (spPause) { spPause = false; pause = false; } } });
 eingabe.ziffer = (n, umschalt) => pruefung && umschalt ? (notfallTaste(n), true) : !!reise && ansicht.ziffer(n);      // Herausforderung: Umschalt + Ziffer = Knopf im Notfall-Kasten       // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer, nicht dem Gas
 // Auswertung: Eintrag ins Flugbuch, dann fünf Sterne und die Karte. Beim ganzen Überlandflug zählen auch die Checklisten,
 // und das Flugzeug merkt sich, was im Tank bleibt.
@@ -762,6 +771,43 @@ $('bLos').onclick = () => los(null);
 $('bGanz').onclick = () => los('ganz');
 const planer = new Planer(E, merke, plan => los(plan), () => maleMenue(), () => Math.round(ladeZustand(localStorage).sprit / LITER));
 $('bPlan').onclick = () => planer.auf();
+// ---------------------------------------------------------------- Springen im Flug (Kristian: „jederzeit zu bestimmten Punkten des Flugs springen, vor und zurück“)
+// spPause merkt sich, ob das Spiel nur für die Liste der Stellen angehalten wurde.
+let spPause = false;
+// Geht das Springen gerade? null = ja, '' = nein (ohne Worte), sonst der Grund. Z = wohin (oder nichts: nur die Liste öffnen)
+function sprungNein(Z) {
+  if (!reise || !ansicht.F || imMenue || ergebnisAuf || reise.fertig || unterlagen.an) return '';
+  if (geher) return 'Springen geht erst im Flugzeug.';
+  if (f.sys && f.amBoden) return 'Bei einem Flug mit Außencheck und Checklisten geht das Springen erst in der Luft. (Im Flugplaner „Los auf der Bahn“ wählen, dann geht es sofort.)';
+  if (f.sys && Z && Z.boden) return 'Zurück zum Start geht bei einem Flug mit Außencheck nicht.';
+  return null;
+}
+// Zu einer Stelle des Flugplans springen (Z aus sprungZiele): Flugzeug hinstellen, Stoppuhr, Navi, Funk, Kamera, Verkehr
+function springe(Z) {
+  const nein = sprungNein(Z); if (nein !== null) { if (nein) melde(nein, 'warn', 6); return false; }
+  if (pause && !ansicht.sprungAn) return false;
+  if (ap.aktiv) ap.alleAus('Autopilot aus: Nach dem Sprung fliegst du selbst.', 'info');
+  let J = null;
+  if (Z.boden) { setze(f, reise.startLage()); f.trimm = -0.35; eingabe.e.gas = 0; flug.abgehoben = false; }
+  else { const L = lageBei(ansicht.F, Z.minute); J = L.plan; setzeInLuft(f, L, luft); eingabe.e.gas = L.gas; flug.abgehoben = true; }
+  flug.note = null; flug.gelandet = false; flug.ansage = 999; eingabe.handyTrimm = 0;
+  reise.springe(f, J, Z.boden); ansicht.nachSprung(J ? J.stueck : ansicht.F.stuecke[0], Z.boden); ansicht.sprungZu();
+  rest = 0; VOR.da = false; kam.mitte(true); stimmeAus();
+  if (verkehr) verkehr.raeume(spieler());
+  rek.ereignis(f, 'sprung', { text: Z.name, minute: Z.minute });
+  const vor = Math.round((Z.zeit - Z.minute) * 60);
+  melde(Z.boden ? 'Zurück am Start: Du stehst wieder auf der Bahn. Zuerst funken, dann starten.'
+    : `Gesprungen: ${vor} Sekunden vor „${Z.name}“. Soll: ${Math.round(J.hoehe / 10) * 10} ft, Kurs ${grad3(J.steuer)}°, ${J.ias} kn` + (J.klappen ? `, Klappen ${J.klappen}°.` : '.'), 'info', 9);
+  return true;
+}
+// „Punkt vor“ (richtung +1) und „Punkt zurück“ (−1), gemessen an der Stelle, an der man laut Plan gerade ist
+function sprungSchritt(richtung) {
+  const nein = sprungNein(); if (nein !== null) { if (nein) melde(nein, 'warn', 6); return; }
+  const jetzt = ansicht.planMinute(f); let Z = richtung > 0 ? zielVor(ansicht.ziele, jetzt) : zielZurueck(ansicht.ziele, jetzt);
+  if (Z && Z.boden && f.sys) Z = ansicht.ziele[1] && ansicht.ziele[1].minute < jetzt - 0.05 ? ansicht.ziele[1] : null;
+  if (!Z) { melde(richtung > 0 ? 'Weiter vor geht es nicht: Als Nächstes kommt die Landung.' : 'Weiter zurück geht es nicht.', 'info', 4); return; }
+  springe(Z);
+}
 // Die Unterlagen (Flugplan, Flugplatzkarten). ulPause merkt sich, ob das Spiel nur für die Unterlagen angehalten wurde.
 let ulPause = false;
 const unterlagen = new Unterlagen(() => WETTER[unterricht ? 'ruhig' : E.wetter], () => { if (ulPause) { ulPause = false; pause = false; } });
@@ -824,7 +870,7 @@ document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
 window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
-  }, planer, ansicht, unterlagen, zeigeReise, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
+  }, planer, ansicht, unterlagen, zeigeReise, springe, sprungSchritt, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 maleMenue();
 if (frage.has('herausforderung')) { const H = herausforderungVon(frage.get('herausforderung')); if (H) { menueSeite = 'herausforderungen'; los(H, frage.has('sofort')); } }

@@ -137,7 +137,7 @@ export class Unterlagen {
     this.maleProfil(J);
     // Im Anflug zeigt die Karte nur den Zielplatz mit dem Weg in die Platzrunde, sonst den ganzen Plan
     if (this.kartenNah !== J.anflug) { this.kartenNah = J.anflug; if (J.anflug) this.karte.passe([...this.anflugWeg.map(([x, z]) => ({ x, z }))], 600); else this.karte.passe(this.plan.punkte, 7000); }
-    this.karte.male({ plan: this.plan.punkte, anflug: this.anflugWeg, f: { p: [J.x, 0, J.z], kurs: J.steuer } });
+    this.karte.male({ plan: this.plan.punkte, anflug: this.anflugWeg, abflug: this.F.abflug ? [this.F.abflug.teile[0].a, ...this.F.abflug.teile.map(q => q.b)] : null, f: { p: [J.x, 0, J.z], kurs: J.steuer } });
     $('ulRegler').value = String(Math.round(this.minute / F.zeit * 1000));
     const k = $('ulJetzt'); k.innerHTML = '';
     const feld = (name, wert, cls) => { const d = el('div', cls || '', null, k); el('small', '', name, d); el('b', '', wert, d); };

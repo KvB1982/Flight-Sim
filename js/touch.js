@@ -59,6 +59,7 @@ export function baueTouch(eingabe, tu) {
   const schalterKnopf = knopf(oben, 'Schalter', 'klein blau', () => tu.brett()), listeKnopf = knopf(oben, 'Checkliste', 'klein blau', () => tu.liste());
   const kartenKnopf = knopf(oben, 'Karte', 'klein blau', () => tu.karte()), rafferKnopf = knopf(oben, 'Zeitraffer', 'klein blau', () => tu.raffer());
   const planKnopf = knopf(oben, 'Unterlagen', 'klein blau', () => tu.unterlagen()), kurzKnopf = knopf(oben, 'Plan', 'klein blau', () => eingabe.druecke('plankurz'));
+  const sprungKnopf = knopf(oben, 'Springen', 'klein blau', () => eingabe.druecke('sprungListe'));      // im Flug zu einer Stelle des Plans springen
   knopf(oben, 'Daten', 'klein', () => eingabe.druecke('daten'));
   knopf(oben, 'Ansicht', 'klein', () => tu.kamera());
   const neig = knopf(oben, 'Neigen: aus', 'klein', () => tu.neigen());
@@ -73,7 +74,7 @@ export function baueTouch(eingabe, tu) {
     zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot) {
       // autopilot: null = gibt es gerade nicht (Flugschule), sonst true = er fliegt gerade mit
       apKnopf.style.display = autopilot === null ? 'none' : ''; apKnopf.classList.toggle('leuchtet', !!autopilot); apKnopf.textContent = autopilot ? 'Autopilot ✓' : 'Autopilot';
-      kartenKnopf.style.display = rafferKnopf.style.display = planKnopf.style.display = kurzKnopf.style.display = ueberland ? '' : 'none';
+      kartenKnopf.style.display = rafferKnopf.style.display = planKnopf.style.display = kurzKnopf.style.display = sprungKnopf.style.display = ueberland ? '' : 'none';
       schalterKnopf.style.display = ganzerFlug && !zuFuss ? '' : 'none'; listeKnopf.style.display = ganzerFlug ? '' : 'none';
       // zu Fuß (Außencheck) braucht man nur den Knüppel zum Gehen: Gashebel, Klappen, Bremse, Trimmung und Pedale verschwinden
       for (const t of [hebel, spalteL, spalteR, unten]) t.style.display = zuFuss ? 'none' : '';
