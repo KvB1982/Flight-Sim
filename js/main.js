@@ -584,26 +584,21 @@ function maleAnzeigen() {
   setzeVar('--feuer-unten', pruefung ? Math.round(feuerUnten) + 'px' : '0px');
 }
 // Lektion und Herausforderung haben oben in der Mitte ihren Kasten (#schule). Damit sich nichts überdeckt, messen wir, wie weit er reicht:
-// Die Daten-Tabelle rückt darunter (stil.css: --schule-unten), die Meldungen unter die Daten-Tabelle (--daten-unten),
-// der Funkfeuer-Kasten rechts auch, wenn er neben dem Kasten keinen Platz hat, und der Notfall-Kasten unter das Funkfeuer (--feuer-unten).
-const VARS = {}, SCHULE = { unten: 0, rechts: 0, daten: 0 };
+// Die Meldungen rücken darunter (stil.css: --schule-unten), der Funkfeuer-Kasten rechts auch, wenn er neben dem Kasten keinen Platz hat,
+// und der Notfall-Kasten unter das Funkfeuer (--feuer-unten). Die Daten-Tabelle sitzt dann unten im Bild (stil.css), damit die Scheibe frei bleibt.
+const VARS = {}, SCHULE = { unten: 0, rechts: 0 };
 function setzeVar(name, wert) { if (VARS[name] !== wert) { VARS[name] = wert; document.documentElement.style.setProperty(name, wert); } }
 function messeSchule() {
   const an = !!(unterricht || pruefung) && $('schule').classList.contains('an');
   const s = an ? $('schule').getBoundingClientRect() : null; SCHULE.unten = s ? s.bottom : 0; SCHULE.rechts = s ? s.right : 0;
   setzeVar('--schule-unten', Math.round(SCHULE.unten) + 'px');
-  // liegt die Daten-Tabelle gleich unter dem Kasten? (im 3D-Cockpit und mit Finger-Steuerung; auf dem kleinen Handy sitzt sie tiefer)
-  const d = an && daten.an ? $('daten').getBoundingClientRect() : null, drunter = !!d && d.top >= SCHULE.unten && d.top < SCHULE.unten + 20;
-  SCHULE.daten = drunter ? d.bottom : 0; SCHULE.datenLinks = drunter ? d.left : 0; SCHULE.datenRechts = drunter ? d.right : 0;
-  document.body.classList.toggle('daten-unter-schule', drunter); setzeVar('--daten-unten', Math.round(SCHULE.daten) + 'px');
 }
-// Wo oben rechts die Kästen (Navi, Funkfeuer) anfangen: unter der Knopfleiste, und wenn der Kasten der Herausforderung oder die Daten-Tabelle
-// so weit nach rechts reichen, erst darunter
+// Wo oben rechts die Kästen (Navi, Funkfeuer) anfangen: unter der Knopfleiste, und wenn der Kasten der Herausforderung
+// so weit nach rechts reicht, erst darunter
 function obenFrei(W, H, rechts) {
   let y = touch ? 56 : 14;
   const links = W - 208 * Math.min(W, H) / 700 - rechts;          // linke Kante des Funkfeuer-Kastens (Breite wie in maleFeuer)
   if (SCHULE.unten && SCHULE.rechts > links) y = Math.max(y, SCHULE.unten + 6);
-  if (SCHULE.daten && SCHULE.datenRechts > links) y = Math.max(y, SCHULE.daten + 6);
   return y;
 }
 
