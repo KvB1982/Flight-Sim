@@ -270,16 +270,26 @@ body.mit-touch #daten:not(.cockpit) { top: calc(96px + env(safe-area-inset-top))
 body.mit-daten.mit-touch #meldungen { top: 166px; }
 /* 3D-Cockpit (js/cockpit3d.js): das Band ganz oben, damit es die Uhren im Bild nicht verdeckt; in der Flugschule liegt dort Jules Kasten */
 #daten.oben { bottom: auto; top: calc(6px + env(safe-area-inset-top)); }
-/* Flugschule und Herausforderung: oben liegt der Kasten mit der Aufgabe – das Band rückt gleich darunter, die Meldungen unter das Band
-   (main.js misst beide: --schule-unten, --daten-unten). Seit 11.12.2026 ist das Band dort nicht mehr ausgeblendet. */
-body.in-schule #daten.oben, body.in-schule.mit-touch #daten, body.in-schule.mit-touch #daten.cockpit { bottom: auto; top: calc(var(--schule-unten, 120px) + 6px); }
-body.in-schule.daten-unter-schule #meldungen { top: calc(var(--daten-unten, 200px) + 6px); }
-@media (max-height: 500px) { body.in-schule.mit-touch #daten, body.in-schule.mit-touch #daten.cockpit { top: calc(59% + 4px); } }
+/* 3D-Cockpit mit Finger-Steuerung: unten am Bildrand über den Steuerhörnern – oben läge das Band mitten in der Scheibe (seit 11.12.2026 abends) */
+body.mit-touch #daten.oben { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); }
+body.mit-touch #plankurz.an ~ #daten.oben { left: calc(min(285px, 25vw) + 22px); transform: none; }   /* neben dem kleinen Flugplan unten links */
+@media (max-height: 500px) { body.mit-touch #plankurz.an ~ #daten.oben { left: calc(min(250px, 30vw) + 18px); } }
+/* Lektion und Herausforderung: Oben in der Mitte steht schon der Kasten #schule. Die Daten-Tabelle sitzt dort deshalb UNTEN
+   (seit 11.12.2026 abends, Kristian: „nicht den Blick versperren“): im 3D-Cockpit und mit Finger-Steuerung am unteren Bildrand über
+   den Steuerhörnern, außen über dem kleinen Horizont. Die Scheibe bleibt frei. Meldungen kommen gleich unter den Kasten
+   (main.js misst ihn: --schule-unten). */
+body.in-schule #daten.oben, body.in-schule.mit-touch #daten.oben { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); }
+body.in-schule.mit-touch #daten.cockpit { display: none; }   /* gemaltes Brett mit Finger-Steuerung: kein freier Platz, das Brett zeigt die Werte selbst */
+body.in-schule.mit-touch #daten:not(.cockpit):not(.oben) { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+body.in-schule #meldungen, body.in-schule.mit-touch #meldungen, body.in-schule.mit-daten.mit-touch #meldungen { top: max(78px, calc(var(--schule-unten, 166px) + 6px)); }
+@media (max-height: 500px) { body.in-schule.mit-touch #daten.oben { left: 44%; } body.in-schule.mit-touch #meldungen { width: min(40vw, 680px); font-size: 12px; } body.in-schule.mit-touch #daten:not(.cockpit):not(.oben) { bottom: calc(96px + env(safe-area-inset-bottom)); } }
 @media (max-height: 500px) { body.mit-daten.mit-touch #meldungen { top: 78px; } }
 
 /* Herausforderungen (Stufe 6) */
 #sNeu { display: none; pointer-events: auto; align-self: center; margin: 2px 0 0; padding: 5px 12px; font-size: 13px; }
 #notfall { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(38%, calc(var(--feuer-unten, 0px) + 8px)); display: none; flex-direction: column; gap: 6px; padding: 8px 10px; background: rgba(40, 8, 8, 0.86); border: 2px solid #e0453a; border-radius: 10px; color: #fff; font-size: 13px; max-width: 240px; z-index: 6; }
 #notfall.an { display: flex; } #notfall b { color: #ff8a80; } #notfall button { margin: 0; padding: 7px 10px; font-size: 13px; text-align: left; } #notfall button.an { background: #2f7d3a; }
-@media (max-height: 500px) { #notfall { top: max(30%, calc(var(--feuer-unten, 0px) + 6px)); font-size: 11px; max-width: 170px; padding: 6px; } body.mit-touch #notfall { top: max(calc(max(8px, env(safe-area-inset-top)) + 46px), calc(var(--feuer-unten, 0px) + 6px)); } #notfall button { padding: 5px 8px; font-size: 12px; } }
+/* Mit Finger-Steuerung liegen rechts Autopilot, Trimmung und Knüppel (bis 57 % der Höhe): Der Notfall-Kasten sitzt darunter, vor dem Brett */
+body.mit-touch #notfall { top: max(58%, calc(var(--feuer-unten, 0px) + 8px)); }
+@media (max-height: 500px) { #notfall { top: max(30%, calc(var(--feuer-unten, 0px) + 6px)); font-size: 11px; max-width: 170px; padding: 6px; } body.mit-touch #notfall { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); } #notfall button { padding: 5px 8px; font-size: 12px; } }
 h3.gruppe { margin: 18px 0 6px; font-size: 16px; } h3.gruppe b { color: #ffc43c; } h3.gruppe span { font-weight: normal; font-size: 13px; color: #b7c4cf; margin-left: 8px; }
