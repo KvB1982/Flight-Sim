@@ -74,7 +74,8 @@ export function baueTouch(eingabe, tu) {
     zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot) {
       // autopilot: null = gibt es gerade nicht (Flugschule), sonst true = er fliegt gerade mit
       apKnopf.style.display = autopilot === null ? 'none' : ''; apKnopf.classList.toggle('leuchtet', !!autopilot); apKnopf.textContent = autopilot ? 'Autopilot ✓' : 'Autopilot';
-      kartenKnopf.style.display = rafferKnopf.style.display = planKnopf.style.display = kurzKnopf.style.display = sprungKnopf.style.display = ueberland ? '' : 'none';
+      // Karte und Unterlagen gibt es in jedem Flug, Zeitraffer, kleinen Flugplan und Springen nur mit einem Flugplan
+      rafferKnopf.style.display = kurzKnopf.style.display = sprungKnopf.style.display = ueberland ? '' : 'none';
       schalterKnopf.style.display = ganzerFlug && !zuFuss ? '' : 'none'; listeKnopf.style.display = ganzerFlug ? '' : 'none';
       // zu Fuß (Außencheck) braucht man nur den Knüppel zum Gehen: Gashebel, Klappen, Bremse, Trimmung und Pedale verschwinden
       for (const t of [hebel, spalteL, spalteR, unten]) t.style.display = zuFuss ? 'none' : '';

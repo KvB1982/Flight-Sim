@@ -1,6 +1,6 @@
 // Flugsimulator – was man vom Überlandflug sieht und bedient: Navi-Kasten oder Planzettel, Funkfeuer-Nadel,
 // Funk-Kasten, die Karte im Flug und die Auswertung am Ende. Der Ablauf selbst (ohne Bild) steht in ueberland.js.
-import { NM } from './region.js';
+import { NM, naechsterPlatz } from './region.js';
 import { grad3, wickel, kursVon, FEUER, feuerAnzeige, punktNah, REISE } from './navigation.js';
 import { RAFFER } from './ueberland.js';
 import { RUF, laut } from './funk.js';
@@ -33,10 +33,12 @@ export class ReiseAnsicht {
     this.kartenArt = 'auto';
     for (const b of document.querySelectorAll('#fkArt button')) b.onclick = () => { this.kartenArt = b.dataset.art; this.folgt = true; this.gezeigt = null; this.maleKarte(); };
     $('spZu').onclick = () => this.sprungZu(); $('spZurueck').onclick = () => d.druecke('sprungZurueck'); $('spVor').onclick = () => d.druecke('sprungVor');
-    $('fkFeuer').onclick = () => this.ziffer(4); $('fkKursM').onclick = () => this.ziffer(5); $('fkKursP').onclick = () => this.ziffer(6);
+    $('fkFeuer').onclick = () => this.feuerTaste(4); $('fkKursM').onclick = () => this.feuerTaste(5); $('fkKursP').onclick = () => this.feuerTaste(6);
     this.neu(null, null);
   }
-  // Ein neuer Flug beginnt (oder mit reise = null: zurück ins Menü)
+  // Ein neuer Flug beginnt (oder mit reise = null und f = null: zurück ins Menü).
+  // Ohne Reise, aber mit Flugzeug (freier Flug, Herausforderung, Flugschule, der ganze Flug): Karte und Funkfeuer gibt es trotzdem
+  // (Kristian am 11.12.2026: „in den Herausforderungen sind die Anzeigen im Cockpit nicht komplett da … überall einheitlich“).
   neu(reise, f) {
     this.reise = reise; this.f = f; this.spur = []; this.spurZeit = 0; this.endeZeit = 0;
     this.kartenAuf = false; this.kartenZeit = 0; this.folgt = true; this.gepasst = false;
@@ -47,7 +49,7 @@ export class ReiseAnsicht {
     this.planNr = 0; this.planZeit = 0; this.planText = ''; this.stelleZeit = 0; this.gezeigt = null;
     this.ziele = this.F ? sprungZiele(this.F) : []; this.sprungAn = false;      // die Stellen, zu denen man im Flug springen kann (Tasten 8 9 0)
     this.zu();
-    if (reise) { let d = Infinity; for (const F of FEUER) { const e = Math.hypot(F.x - f.p[0], F.z - f.p[2]); if (e < d) { d = e; this.feuer = F; } } this.feuerKurs = 0; }
+    if (f) { let d = Infinity; for (const F of FEUER) { const e = Math.hypot(F.x - f.p[0], F.z - f.p[2]); if (e < d) { d = e; this.feuer = F; } } this.feuerKurs = 0; }
   }
   zu() { this.sprungAn = false; $('sprung').classList.remove('an'); this.kartenAuf = false; $('funk').classList.remove('an'); $('flugkarte').classList.remove('an'); $('plankurz').classList.remove('an'); document.body.classList.remove('mit-funk'); }
 
@@ -130,7 +132,7 @@ export class ReiseAnsicht {
     }
     if (h !== this.planText) { this.planText = h; $('plankurz').innerHTML = h; }
   }
-  get selbst() { return this.reise.stufe === 'selbst'; }
+  get selbst() { return !!this.reise && this.reise.stufe === 'selbst'; }
 
   // ---------------------------------------------------------------- Springen im Flug (Tasten 8 und 9, Liste mit 0 oder Knopf „Springen“)
   // Bei welcher Minute des Plans ist man gerade? Vor dem Abheben 0, bei „Selbst“ nach der Stoppuhr, sonst nach dem Ort.
@@ -179,18 +181,23 @@ export class ReiseAnsicht {
     if (n === 8 || n === 9 || n === 0) { this.d.druecke(n === 8 ? 'sprungZurueck' : n === 9 ? 'sprungVor' : 'sprungListe'); return true; }
     if (this.d.pause()) return true;
     if (n >= 1 && n <= 3) { if (R.funk.frage) R.funk.waehle(n - 1); }
-    else if (n === 4) this.waehleFeuer(FEUER[(FEUER.indexOf(this.feuer) + 1) % FEUER.length]);
+    else this.feuerTaste(n);
+    return true;
+  }
+  // Das Funkfeuer bedienen (auch ohne Überlandflug, dann über die Knöpfe der Karte): 4 = nächster Sender, 5 / 6 = Kurs zurück / vor, 7 = Kurs direkt hin
+  feuerTaste(n) {
+    if (!this.f || !this.feuer || this.d.pause()) return;
+    if (n === 4) this.waehleFeuer(FEUER[(FEUER.indexOf(this.feuer) + 1) % FEUER.length]);
     else if (n === 5 || n === 6) { this.feuerKurs = wickel(this.feuerKurs + (n === 6 ? SCHRITT : -SCHRITT)); if (this.kartenAuf) this.maleKarte(); }
     else if (n === 7) this.waehleFeuer(this.feuer);
-    return true;
   }
 
   // ---------------------------------------------------------------- Karte im Flug
   karteUm() {
-    if (!this.reise || this.d.offen()) return;
+    if (!this.f || this.d.offen()) return;
     this.kartenAuf = !this.kartenAuf; $('flugkarte').classList.toggle('an', this.kartenAuf);
     if (!this.kartenAuf) return;
-    this.karte.masse(); $('fkMitte').style.display = this.selbst ? 'none' : '';
+    this.karte.masse(); $('fkMitte').style.display = this.selbst ? 'none' : ''; $('fkArt').style.display = this.reise ? '' : 'none';      // ohne Plan gibt es nur die Übersicht
     // In der Stufe „Selbst“ zeigt die Karte nicht, wo man ist – sie zeigt beim ersten Öffnen den ganzen Plan
     if (this.selbst) { if (!this.gepasst) { this.gepasst = true; this.karte.passe(this.reise.plan.punkte, 7000); } }
     else { this.folgt = true; this.karte.mpp = 140; }
@@ -219,7 +226,8 @@ export class ReiseAnsicht {
     return this.imAnflug() ? 'anflug' : this.imAbflug() ? 'abflug' : 'uebersicht';
   }
   maleKarte() {
-    const R = this.reise, f = this.f; if (!R) return;
+    const R = this.reise, f = this.f; if (!f) return;
+    if (!R) return this.maleFreiKarte();
     const art = this.kartenWahl();
     if (art === 'anflug' && this.F?.anflug) return this.maleAnflugKarte(this.imAnflug(), 'anflug');
     if (art === 'abflug' && this.F?.abflug) return this.maleAnflugKarte(this.imAbflug(), 'abflug');
@@ -234,6 +242,23 @@ export class ReiseAnsicht {
       $('fkText').textContent = `Nächster Punkt: ${L.nach.name} · ${(L.weit / NM).toFixed(1)} NM · Kurs laut Plan ${grad3(b.steuer)}° · Du fliegst ${grad3(f.kurs)}° · ${sender}`;
     }
     $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;
+  }
+
+  // Die Karte ohne Flugplan (freier Flug, Herausforderung, Flugschule): die Gegend mit dem Flugzeug, dem geflogenen Weg und dem Funkfeuer
+  maleFreiKarte() {
+    const f = this.f, K = this.karte;
+    if (this.gezeigt !== 'frei') { this.gezeigt = 'frei'; this.folgt = true; K.mpp = 140; }
+    if (this.folgt) { K.mx = f.p[0]; K.mz = f.p[2]; }
+    K.male({ f, spur: this.spur, feuer: this.feuer, verkehr: this.verkehr });
+    const N = naechsterPlatz(f.p[0], f.p[2]).platz, weit = Math.hypot(N.mx - f.p[0], N.mz - f.p[2]);
+    $('fkText').textContent = `Nächster Flugplatz: ${N.name} · ${(weit / NM).toFixed(1)} NM · Kurs dorthin ${grad3(kursVon(f.p[0], f.p[2], N.mx, N.mz))}° · Du fliegst ${grad3(f.kurs)}° · Funkfeuer ${this.feuer.id}, Kurs ${grad3(this.feuerKurs)}°`;
+    $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;
+  }
+  // Jedes Bild ohne Überlandflug: nur den Weg für die Karte mitschreiben und die offene Karte auffrischen
+  freiSchritt(f, sek) {
+    this.f = f;
+    this.spurZeit -= sek; if (this.spurZeit <= 0) { this.spurZeit = 2; this.spur.push([f.p[0], f.p[2]]); if (this.spur.length > 1800) this.spur.shift(); }
+    this.kartenZeit -= sek; if (this.kartenAuf && this.kartenZeit <= 0) { this.kartenZeit = 0.3; this.maleKarte(); }
   }
 
   // Die Karte im Anflug (oder im Abflug): der Platz groß, der Weg mit allen Ecken, Höhen, Tempo, Klappen und Kursen, das Flugzeug darin.
@@ -272,12 +297,15 @@ export class ReiseAnsicht {
     let an = r.steigMin * (1 - REISE.steigTempo / r.tas);
     return { uhr: R.abhebZeit === null ? null : R.t - R.abhebZeit, beine: r.beine.map(b => ({ name: b.nach.name, kurs: grad3(b.steuer), min: b.min, an: (an += b.min) })) };
   }
+  // Gibt zurück, wie weit die Kästen nach unten reichen. Ohne Überlandflug gibt es nur den Funkfeuer-Kasten.
   male(g, W, H, oben, rechts, mitTasten) {
     const R = this.reise, f = this.f; let y = oben;
+    if (!R) return maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, false);
     if (R.stufe === 'leicht') y = maleNavi(g, W, H, f, this.naviInfo(), oben, rechts) + 6;
     else if (R.stufe === 'selbst') y = maleZettel(g, W, H, this.zettel(), oben, rechts) + 6;
-    maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, mitTasten);
+    y = maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, mitTasten);
     if (R.raffer) maleRaffer(g, W, H, RAFFER);
+    return y;
   }
 
   // ---------------------------------------------------------------- Funk-Kasten: was zuletzt gesagt wurde und die drei Antworten

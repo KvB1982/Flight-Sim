@@ -575,7 +575,36 @@ function maleAnzeigen() {
   if (pruefung && pruefung.riss && E.kamera === 'cockpit') maleRiss(hg, W, H);
   if (ils.I && !unterricht && !(pruefung && pruefung.ohneStrom)) { const s = Math.min(W, H) / 700, b = Math.max(150, Math.min(210, 178 * s)); maleIls(hg, 14 * s, 14 * s + 62 * s + 8, b, ils.I, ils.m); document.documentElement.style.setProperty('--ils-unten', Math.round(14 * s + 62 * s + 8 + b / 170 * 154 + 8) + 'px'); }
   // Die Kästen des Überlandflugs sitzen oben rechts – beim ganzen Flug links neben der Checkliste
-  if (reise) { const r = ablauf ? $('liste').getBoundingClientRect() : null; ansicht.male(hg, W, H, touch ? 56 : 14, r && r.width ? W - r.left + 8 : 14, !touch); }
+  // Ohne Überlandflug (freier Flug, Herausforderung, der ganze Flug) gibt es dort den Funkfeuer-Kasten allein – in der Flugschule und ohne Strom nicht.
+  let feuerUnten = 0;
+  if (reise || (!unterricht && !(pruefung && pruefung.ohneStrom))) {
+    const r = ablauf ? $('liste').getBoundingClientRect() : null, rechts = r && r.width ? W - r.left + 8 : 14;
+    feuerUnten = ansicht.male(hg, W, H, obenFrei(W, H, rechts), rechts, !touch && !!reise);
+  }
+  setzeVar('--feuer-unten', pruefung ? Math.round(feuerUnten) + 'px' : '0px');
+}
+// Lektion und Herausforderung haben oben in der Mitte ihren Kasten (#schule). Damit sich nichts überdeckt, messen wir, wie weit er reicht:
+// Die Daten-Tabelle rückt darunter (stil.css: --schule-unten), die Meldungen unter die Daten-Tabelle (--daten-unten),
+// der Funkfeuer-Kasten rechts auch, wenn er neben dem Kasten keinen Platz hat, und der Notfall-Kasten unter das Funkfeuer (--feuer-unten).
+const VARS = {}, SCHULE = { unten: 0, rechts: 0, daten: 0 };
+function setzeVar(name, wert) { if (VARS[name] !== wert) { VARS[name] = wert; document.documentElement.style.setProperty(name, wert); } }
+function messeSchule() {
+  const an = !!(unterricht || pruefung) && $('schule').classList.contains('an');
+  const s = an ? $('schule').getBoundingClientRect() : null; SCHULE.unten = s ? s.bottom : 0; SCHULE.rechts = s ? s.right : 0;
+  setzeVar('--schule-unten', Math.round(SCHULE.unten) + 'px');
+  // liegt die Daten-Tabelle gleich unter dem Kasten? (im 3D-Cockpit und mit Finger-Steuerung; auf dem kleinen Handy sitzt sie tiefer)
+  const d = an && daten.an ? $('daten').getBoundingClientRect() : null, drunter = !!d && d.top >= SCHULE.unten && d.top < SCHULE.unten + 20;
+  SCHULE.daten = drunter ? d.bottom : 0; SCHULE.datenLinks = drunter ? d.left : 0; SCHULE.datenRechts = drunter ? d.right : 0;
+  document.body.classList.toggle('daten-unter-schule', drunter); setzeVar('--daten-unten', Math.round(SCHULE.daten) + 'px');
+}
+// Wo oben rechts die Kästen (Navi, Funkfeuer) anfangen: unter der Knopfleiste, und wenn der Kasten der Herausforderung oder die Daten-Tabelle
+// so weit nach rechts reichen, erst darunter
+function obenFrei(W, H, rechts) {
+  let y = touch ? 56 : 14;
+  const links = W - 208 * Math.min(W, H) / 700 - rechts;          // linke Kante des Funkfeuer-Kastens (Breite wie in maleFeuer)
+  if (SCHULE.unten && SCHULE.rechts > links) y = Math.max(y, SCHULE.unten + 6);
+  if (SCHULE.daten && SCHULE.datenRechts > links) y = Math.max(y, SCHULE.daten + 6);
+  return y;
 }
 
 // ---------------------------------------------------------------- ein Bild
@@ -647,6 +676,7 @@ function bild(sek, ohneBild) {
     if (pruefung) pruefSchritt(sek * mal, ilsErg);
     if (ablauf) ganzSchritt(sek);
     if (reise) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.schritt(f, sek * mal, flug, ablauf); }
+    else if (!geher) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.freiSchritt(f, sek); }      // ohne Plan: nur die Karte (Taste M) mitführen
   }
   const z = pause || geher ? f : zeigeVon(f, rest / TAKT);
   lerche.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
@@ -654,6 +684,7 @@ function bild(sek, ohneBild) {
   maleAp();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
   daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
+  messeSchule();
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht ? null : ap.aktiv);
   empfang.pruefen();
   // Einmal pro Sekunde ein „Ping“ ans Handy: Es schickt ihn sofort zurück, daran sieht der Flugrekorder die Verspätung des Funks.
