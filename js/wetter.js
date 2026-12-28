@@ -12,7 +12,7 @@ export const SICHT_KLAR = 50000;
 // Gemalt wird das in welt.js – hier stehen nur die Zahlen.
 export const ZEITEN = {
   tag: { name: 'Tag', dunkel: [1, 1, 1], lichter: false, orte: 0, sterne: 0 },
-  abend: { name: 'Abenddämmerung', dunkel: [0.66, 0.52, 0.5], lichter: true, orte: 0.7, sterne: 0 },
+  abend: { name: 'Abenddämmerung', dunkel: [0.90, 0.85, 0.88], lichter: true, orte: 0.7, sterne: 0 },
   nacht: { name: 'Nacht', dunkel: [0.1, 0.12, 0.2], lichter: true, orte: 1, sterne: 1 }
 };
 

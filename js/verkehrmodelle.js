@@ -29,7 +29,7 @@ export function ladeModell(typ) {
     // Das Spiel rechnet ohne sRGB-Umwandlung und mit Lambert-Licht wie alles andere
     if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
     nachVorn(geo);
-    ok(FERTIG[typ] = { geo, stoff: new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }) });
+    ok(FERTIG[typ] = { geo, stoff: new THREE.MeshPhongMaterial({ map, color: 0xd6d8dc, specular: 0x3a3a38, shininess: 40, side: THREE.DoubleSide }) });
   }, undefined, f => { console.warn('Modell nicht geladen: ' + typ, f); ok(null); }));
   return LADEN[typ];
 }

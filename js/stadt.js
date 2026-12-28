@@ -481,7 +481,13 @@ export function stadtKachel(i, j, stufe) {
 }
 
 // Grün in der Stadt für die Bäume (js/landschaft.js): Liegt (x, z) in einem kleinen Park oder am Rand eines Platzes?
-// Gibt 'park', 'platz' oder null zurück; Wege, Spielfeld und die Mitte des Platzes bleiben frei.
+// Gibt 'park', 'platz', 'garten', 'rest' (freie Fläche zwischen den Vierteln) oder null zurück; Wege, Spielfeld und die Mitte des Platzes bleiben frei.
+// Liegt (x, z) auf einer Hauptstraße? (dieselben Linien wie in hauptstrassen)
+function aufHauptstrasse(o, Zn, x, z) {
+  const ab = Math.hypot(x - o.x, z - o.z), w = Math.atan2(z - o.z, x - o.x), frei = 7 + o.gross;
+  for (let k = 0; k < SEKTOREN; k++) if (Math.abs(Math.sin(w - grenze(o, k, ab))) * ab < frei && Math.cos(w - grenze(o, k, ab)) > 0) return true;
+  return Math.abs(ab - o.r * Zn.alt * ringMal(o, w, 1)) < frei + 4 || (Zn.block > Zn.alt && Math.abs(ab - o.r * Zn.block * ringMal(o, w, 2)) < frei + 4);
+}
 export function stadtGruen(x, z) {
   for (const o of ORTE) {
     if (Math.abs(x - o.x) > o.r || Math.abs(z - o.z) > o.r) continue;
@@ -494,9 +500,10 @@ export function stadtGruen(x, z) {
     const L = R.B.lage((u0 + u1) / 2, (v0 + v1) / 2);
     const cw = (u1 - u0) * L.su, cl = (v1 - v0) * L.sv, mu = (u0 + u1) / 2, mv = (v0 + v1) / 2, lu = (u - mu) * L.su, lv = (v - mv) * L.sv;
     const ia = (cw - st) / 2 - 2, ib = (cl - st) / 2 - 2;
-    if (Math.abs(lu) > ia || Math.abs(lv) > ib) return null;                     // auf der Straße
     const [wu, wv] = R.B.hin(mu, mv), cx = o.x + wu * c + wv * s, cz = o.z - wu * s + wv * c;
     const art = zellArt(o, Zn, zone, k, d - L.th, a, b, cx, cz, cw, cl)?.art;
+    if (!art) return aufHauptstrasse(o, Zn, x, z) ? null : 'rest';
+    if (Math.abs(lu) > ia || Math.abs(lv) > ib) return null;                     // auf der Straße
     if (art === 'park') { const pu = parkWegU(a, b, ia + 2); return Math.abs(lu - pu) > PARKWEG + 1.5 && Math.abs(lv) > PARKWEG + 1.5 ? 'park' : null; }
     if (art === 'sport') return Math.abs(lu) > ia - 4 || Math.abs(lv) > ib - 4 ? 'park' : null;
     if (art === 'platz') return Math.abs(lu) > ia - 4 || Math.abs(lv) > ib - 4 ? 'platz' : null;

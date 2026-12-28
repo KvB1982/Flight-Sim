@@ -16,6 +16,8 @@ import { DORF, ModellEimer } from './dorfmodelle.js';
 import { lercheGeparkt } from './flugzeugbau.js';
 import { grundriss, zufall, anlage } from './flugplaetze.js';
 import { TYPEN, verkehrGeparkt } from './verkehrbau.js';
+import { BaumEimer, TOENE, baumMaterial } from './landschaft.js';
+import { mitWolkenSchatten } from './himmel.js';
 
 // ---------------------------------------------------------------- Formen mit Eckfarben
 const EINHEIT = {};
@@ -60,8 +62,8 @@ class Formen {
   }
 }
 let STOFF = null, BODEN_STOFF = null;
-const formenStoff = () => STOFF || (STOFF = new THREE.MeshLambertMaterial({ vertexColors: true }));
-const bodenStoff = () => BODEN_STOFF || (BODEN_STOFF = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
+const formenStoff = () => STOFF || (STOFF = mitWolkenSchatten(new THREE.MeshLambertMaterial({ vertexColors: true }), 'formen'));
+const bodenStoff = () => BODEN_STOFF || (BODEN_STOFF = mitWolkenSchatten(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), 'formenboden'));
 
 // ---------------------------------------------------------------- Schilder und Hallentore (ein gemaltes Bild je Platz)
 class Schilder {
@@ -334,12 +336,9 @@ function doppel(F, x, z, d, farbe) {
     for (const s of [-1, 1]) { F.kiste(s * 0.8, 0.3, 1.3, 0.08, 0.7, 0.08, 0x444444); F.teil('rolle6', s * 0.9, 0.36, 1.3, 0.72, 0.14, 0.72, 0x1a1a1a, 0, 0, Math.PI / 2); }
   }, -0.2));
 }
-// Bäume: Tanne (zwei Kegel) oder Laubbaum (Kugel)
-function baum(F, x, z, h, tanne, r) {
-  const gruen = tanne ? [0x2c4a2e, 0x34563a, 0x283f2a][Math.floor(r() * 3)] : [0x4a6e34, 0x557a3a, 0x3f6331][Math.floor(r() * 3)];
-  if (tanne) { F.teil('rolle6', x, h * 0.1, z, 0.35, h * 0.2, 0.35, 0x4a3a2a); F.teil('kegel', x, h * 0.45, z, h * 0.42, h * 0.62, h * 0.42, gruen); F.teil('kegel', x, h * 0.72, z, h * 0.3, h * 0.5, h * 0.3, gruen); }
-  else { F.teil('rolle6', x, h * 0.2, z, 0.45, h * 0.4, 0.45, 0x5a4632); F.teil('kugel', x, h * 0.62, z, h * 0.62, h * 0.6, h * 0.62, gruen); }
-}
+// Bäume: dieselben gemalten Bäume wie in der Landschaft (js/baumbild.js). Alle eines Platzes kommen in einen Eimer.
+let BAEUME = null;
+function baum(F, x, z, h, tanne, r) { BAEUME.baum(tanne ? 'fichte' : r() < 0.2 ? 'birke' : 'laub', x, -0.3, z, h * 1.15, TOENE[Math.floor(r() * 5)], r() * 6.28); }
 
 // ---------------------------------------------------------------- Verkehrsflughäfen
 const GELB = 0xe8c63a, ALU = 0xdfe3e6, BLECH = 0xc9ced3, DUNKEL = 0x34495c;
@@ -499,6 +498,7 @@ function luftschiff(F, G, o) {
 // Gibt { fein, modelle } zurück: fein = Gruppe mit allem; modelle = Liste der Reitturnier-Häuser, die später dazukommen
 export function baueFlugplatz(B) {
   const fein = new THREE.Group(), E = new FassadenEimer(), F = new Formen(), G = new Formen(), T = new Schilder(), r = zufall(B.lang * 31 + 7), modelle = [], lerchen = [], flieger = [];
+  BAEUME = new BaumEimer();
   for (const o of grundriss(B)) {
     const a = o.art;
     if (a === 'halle') halle(E, F, T, o);
@@ -564,6 +564,8 @@ export function baueFlugplatz(B) {
   for (const o of lerchen) { const { form, stoff } = lercheGeparkt(o.lack); const m = new THREE.Mesh(form, stoff); m.position.set(o.x, 0, o.z); m.rotation.y = o.d; fein.add(m); }
   // die anderen Flugzeuge (js/verkehrbau.js): an den Fluggastbrücken, vor den Hallen, bei den Kleinen
   for (const o of flieger) { const { form, stoff } = verkehrGeparkt(o.typ, o.lack); const m = new THREE.Mesh(form, stoff); m.position.set(o.x, 0, o.z); m.rotation.y = o.d; fein.add(m); }
+  const bg = BAEUME.form(); if (bg) fein.add(new THREE.Mesh(bg, baumMaterial()));
+  fein.traverse(m => { if (m.isMesh && !m.isInstancedMesh) { m.castShadow = m.material !== BODEN_STOFF; m.receiveShadow = m.material !== baumMaterial(); } });
   return { fein, modelle };
 }
 // Häuser aus dem Reitturnier dazu, sobald ihr Bild geladen ist. Gibt true zurück, wenn es geklappt hat.

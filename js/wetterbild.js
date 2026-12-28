@@ -7,29 +7,33 @@
 // in der Ferne und im Dunst schwächer. Manche Lichter leuchten nur in eine Richtung (grün zum Anflug, rot zur Bahn).
 import { PLAETZE, ORTE, doerfer } from './region.js';
 import { bodenHoehe } from './platz.js';
-import { ZEITEN, wolkenDecke, sichtVon } from './wetter.js';
+import { ZEITEN, wolkenDecke } from './wetter.js';
+import { rauschTextur } from './himmel.js';
 
 const THREE = window.THREE;
 const zufall = saat => () => { saat = (saat * 1664525 + 1013904223) >>> 0; return saat / 4294967296; };
 
-const SCHICHT = 160000, KACHEL = 4000;          // die Wolkenschicht ist 160 km groß, ihr Muster wiederholt sich alle 4 km
-const UNTEN_FARBE = 0x8f98a3, OBEN_FARBE = 0xf4f6f8, IN_WOLKE = 0xc6ccd3, HIMMEL = 0xbcd3e6;
+const SCHICHT = 220000, KACHEL = 4000;          // die Wolkenschicht ist 220 km groß und wandert in Schritten von 4 km mit der Kamera mit
+const UNTEN_FARBE = 0x9aa3ad, IN_WOLKE = 0xc6ccd3;
 const IN_WOLKE_SICHT = 55;                     // so weit sieht man in der Wolke (Meter)
 const LICHTER_AB_SICHT = 8000;                 // bei schlechter Sicht brennen die Bahnlichter auch am Tag
 const ANFLUG_LANG = 720, ANFLUG_KLEIN = 420;   // so lang ist die Lichterreihe vor der Bahn (große Plätze / Lerchenfeld)
 
-function rauschBild(hell, dunkel, saat) {
-  // ein Muster aus weichen Flecken, das sich nahtlos wiederholt
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), z = zufall(saat);
-  g.fillStyle = hell; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 260; i++) {
-    const x = z() * 256, y = z() * 256, r = 8 + z() * 46, a = 0.04 + z() * 0.1;
-    for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
-      const v = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-      v.addColorStop(0, `rgba(${dunkel},${a})`); v.addColorStop(1, `rgba(${dunkel},0)`); g.fillStyle = v; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
-    }
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(SCHICHT / KACHEL, SCHICHT / KACHEL); t.anisotropy = 8; return t;
+// Malprogramm der Wolkendecke: Flecken in vier Größen (0,9 bis 40 km), damit sich kein Muster wiederholt und nichts flimmert.
+// Von unten: graue Bäuche und hellere Lücken. Von oben: ein Wolkenmeer mit Hügeln, die Sonnenseite weiß, die andere bläulich.
+function deckenMaterial(oben, luft) {
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { rausch: { value: rauschTextur() }, dunst: { value: new THREE.Color() }, weit: { value: 95000 }, sonne: luft.uni.sonne, hell: luft.uni.wolkeHell, dunkel: luft.uni.wolkeDunkel },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform sampler2D rausch; uniform vec3 dunst, sonne, hell, dunkel; uniform float weit; varying vec3 vW;
+      float hoehe(vec2 p) { return 0.45 * texture2D(rausch, p / 41000.0).r + 0.32 * texture2D(rausch, p / 11300.0 + 0.37).r + 0.16 * texture2D(rausch, p / 3700.0 + 0.11).g + 0.09 * texture2D(rausch, p / 900.0).r; }
+      void main() {
+        vec2 p = vW.xz; float d = length(cameraPosition - vW), h = hoehe(p);
+        ${oben ? `float h2 = hoehe(p + sonne.xz * 260.0);
+        float licht = clamp(0.72 + (h - h2) * 5.0 + (h - 0.5) * 0.9, 0.0, 1.0);
+        vec3 c = mix(dunkel * 1.12, hell, licht);` : `vec3 c = mix(vec3(0.43, 0.46, 0.51), vec3(0.70, 0.73, 0.77), smoothstep(0.30, 0.68, h));`}
+        c = mix(c, dunst, 1.0 - exp(-pow(d / (weit * ${oben ? '0.42' : '0.5'}), 1.5)));
+        gl_FragColor = vec4(c, 1.0);
+      }` });
 }
 
 // Malprogramm der Lichter
@@ -73,13 +77,13 @@ export class WetterBild {
     this.uni = { verhaeltnis: { value: 1 }, weit: { value: 60000 }, nah: { value: 20000 }, auge: { value: new THREE.Vector3() } };
     this.sternUni = { verhaeltnis: { value: 1 }, weit: { value: 1e9 }, nah: { value: 1e9 }, auge: { value: new THREE.Vector3() } };
     // die Wolkenschicht: unten grau (man sieht sie von unten), oben weiß (man sieht sie von oben)
-    const flach = (farbe, map, oben) => {
+    const flach = oben => {
       const geo = new THREE.PlaneGeometry(SCHICHT, SCHICHT); geo.rotateX(oben ? -Math.PI / 2 : Math.PI / 2);
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: farbe, map, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(geo, deckenMaterial(oben, welt.luft));
       m.frustumCulled = false; m.visible = false; sz.add(m); return m;
     };
-    this.unten = flach(0xffffff, rauschBild('#a3acb6', '60,66,76', 5), false);
-    this.oben = flach(0xffffff, rauschBild('#f6f8fa', '150,160,175', 9), true);
+    this.unten = flach(false);
+    this.oben = flach(true);
     // die dunkle Scheibe über dem ganzen Bild
     this.dunkel = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { farbe: { value: new THREE.Color(1, 1, 1) } },
@@ -163,13 +167,14 @@ export class WetterBild {
     this.orteAn = Z.orte > 0;
     if (this.decke) { this.unten.position.y = this.decke.unten; this.oben.position.y = this.decke.oben; }
     this.welt.wolken.visible = !this.decke;
+    this.welt.luft.setze(this.zeit, this.welt.licht, !!this.decke);      // Farben von Himmel, Sonne und Wolken
     this.schritt();
   }
 
   // jedes Bild: Wolkenschicht mit der Kamera mitnehmen, Dunst einstellen, Lichter an oder aus
   schritt() {
     const W = this.welt, k = W.kamera.position, D = this.decke, fog = W.szene.fog;
-    const sicht = this.sicht || 95000;
+    const sicht = this.sicht || 95000, L = W.luft.L;
     let lage = 'klar';                    // klar, unter, drin, ueber
     if (D) lage = k.y < D.unten ? 'unter' : k.y < D.oben ? 'drin' : 'ueber';
     this.lage = lage;
@@ -178,13 +183,14 @@ export class WetterBild {
     this.unten.position.x = this.oben.position.x = sx; this.unten.position.z = this.oben.position.z = sz;
     if (lage === 'drin') { fog.color.setHex(IN_WOLKE); fog.near = 0; fog.far = IN_WOLKE_SICHT; }
     else if (lage === 'unter') { fog.color.setHex(UNTEN_FARBE); fog.near = Math.min(1500, sicht * 0.08); fog.far = Math.min(95000, sicht * 1.15); }
-    else if (lage === 'ueber') { fog.color.setHex(HIMMEL); fog.near = 4000; fog.far = 95000; }
-    else { fog.color.setHex(HIMMEL); fog.near = Math.min(4000, sicht * 0.1); fog.far = Math.min(95000, sicht * 1.15); }
+    else if (lage === 'ueber') { fog.color.setHex(L.horizont); fog.near = 4000; fog.far = 95000; }
+    else { fog.color.setHex(L.horizont); fog.near = Math.min(4000, sicht * 0.1); fog.far = Math.min(95000, sicht * 1.15); }
     // Himmel nur, wenn keine Wolken darüber hängen
     W.himmel.visible = lage === 'klar' || lage === 'ueber';
     W.renderer.setClearColor(fog.color);
     // Licht: unter einer dicken Decke ist es trüb
-    if (W.licht) { const trueb = lage === 'unter' || lage === 'drin'; W.licht.himmel.intensity = trueb ? 0.8 : 0.95; W.licht.sonne.intensity = trueb ? 0.25 : 1.0; }
+    if (W.licht) { const trueb = lage === 'unter' || lage === 'drin'; W.licht.himmel.intensity = trueb ? 0.95 : L.himmelStark; W.licht.sonne.intensity = trueb ? 0.18 : L.sonneStark; }
+    for (const m of [this.unten, this.oben]) { m.material.uniforms.dunst.value.copy(fog.color); m.material.uniforms.weit.value = fog.far; }
     // Lichter: so weit zu sehen wie der Dunst reicht (in der Wolke fast gar nicht), über den Wolken gar nicht
     const r = W.renderer.getPixelRatio();
     this.uni.verhaeltnis.value = r; this.uni.auge.value.copy(k);

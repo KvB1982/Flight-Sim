@@ -225,6 +225,15 @@ function lichter(g) {
 }
 
 // ---------------------------------------------------------------- Das Flugzeug für die Physik
+// Der drehende Propeller: kein grauer Teller, sondern ein Hauch von Schlieren, zur Spitze hin mit dem gelben Warnring
+let PROP_BILD = null;
+function propBild() {
+  if (PROP_BILD) return PROP_BILD;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  for (let i = 0; i < 90; i++) { const w = i / 90 * Math.PI * 2, st = 0.035 + 0.03 * Math.cos(2 * w) + 0.012 * Math.cos(7 * w); g.fillStyle = `rgba(60,62,66,${st})`; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 126, w, w + 0.075); g.fill(); }
+  g.strokeStyle = 'rgba(235,225,170,0.13)'; g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 121, 0, 7); g.stroke();
+  return (PROP_BILD = new THREE.CanvasTexture(c));
+}
 export function baueLerche(lack = 'schule') {
   const g = new THREE.Group(), mat = lackVon(lack), T = lercheTeile();
   g.add(new THREE.Mesh(T.fest.form(), mat));
@@ -239,8 +248,9 @@ export function baueLerche(lack = 'schule') {
   const raeder = T.raeder.map(r => { const m = new THREE.Mesh(r.teil.form(), mat); g.add(m); return m; });
   const prop = new THREE.Group(); prop.position.set(0, -0.18, 2.17); g.add(prop);
   const blaetter = new THREE.Mesh(T.prop.form(), mat); prop.add(blaetter);
-  const scheibe = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28), new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  const scheibe = new THREE.Mesh(new THREE.CircleGeometry(0.95, 40), new THREE.MeshBasicMaterial({ map: propBild(), transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false }));
   scheibe.position.z = 0.01; prop.add(scheibe);
+  g.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial) o.castShadow = o.receiveShadow = true; });
   const L = lichter(g);
   // Alles, was wir selbst gebaut haben – wird unsichtbar, sobald das fertige Modell aus Meshy da ist (siehe unten)
   const selbst = [];
@@ -270,11 +280,11 @@ export function baueLerche(lack = 'schule') {
     for (const o of selbst) o.visible = !an;
     // Scheibe, Lampen, Hülle und Keile an die Stellen des Modells schieben (oder zurück)
     prop.position.copy(an ? T.nabe : ortSelbst.prop);
-    scheibe.scale.setScalar(an ? T.propRadius / 0.95 : 1);
+    scheibe.scale.setScalar(an ? T.propRadius / 0.95 : 1); scheibe.material.opacity = zustand.kabine || zustand.innen ? 0.55 : 1;      // innen noch zarter
     for (const k in L) L[k].position.copy(an && T.lampen[k] ? T.lampen[k] : ortSelbst.lampen[k]);
     huelle.position.copy(an ? T.huelle : NULL3); keile.position.copy(an ? T.keile : NULL3);
   };
-  ladeLercheModell().then(m => { if (!m) return; const T = zerlege(passeAn(m, selbst, g)); zustand.form = T.gruppe; zustand.teile = T; g.add(T.gruppe); zeige(); });
+  ladeLercheModell().then(m => { if (!m) return; const T = zerlege(passeAn(m, selbst, g)); zustand.form = T.gruppe; zustand.teile = T; T.gruppe.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(T.gruppe); zeige(); });
   return {
     gruppe: g,
     // Fertiges Modell zeigen (an) oder die selbst gebaute Lerche; innen = Kamera im Cockpit
@@ -331,7 +341,8 @@ export function ladeLercheModell() {
       const alt = o.material, map = alt.map;
       // Das Spiel rechnet ohne sRGB-Umwandlung (Bild so nehmen, wie es ist) und mit Lambert-Licht wie alles andere
       if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
-      o.material = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, clipIntersection: true });
+      // Lack glänzt ein wenig in der Sonne (Phong). Die Farbe ist kein reines Weiß, sonst sähe man auf der Sonnenseite keine Formen mehr
+      o.material = new THREE.MeshPhongMaterial({ map, color: 0xd6d8dc, specular: 0x4a4a46, shininess: 45, side: THREE.DoubleSide, clipIntersection: true }); o.castShadow = o.receiveShadow = true;
     });
     ok(szene);
   }, undefined, f => { console.warn('Lerche-Modell nicht geladen', f); ok(null); }));

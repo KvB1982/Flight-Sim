@@ -3,7 +3,8 @@
 // Sieben Tücher liegen ineinander. Das innerste ist fein (ein Punkt alle 40 m) und klein, jedes weitere ist doppelt so grob
 // und doppelt so groß. So sieht man nah jeden Hügel und fern noch die Alpen, mit immer gleich vielen Dreiecken.
 import { parkBei } from './stadt.js';
-import { bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, seeRand, flussUfer, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
+import { rauschTextur, mitWolkenSchatten } from './himmel.js';
+import { imRasen, bodenHoehe, bodenArt, bodenFlaeche, artVon, seeBei, seeRand, flussUfer, SEEN, FLUESSE, STRASSEN, ORTE, NN } from './region.js';
 
 const THREE = window.THREE;
 const M = 96, N = M + 1;                       // ein Tuch hat 96 × 96 Kästchen (mehr Punkte = schärfere Berge in der Ferne)
@@ -14,7 +15,7 @@ const wirr = (a, b) => bruch(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);     
 // Farben je Bodenart (unter einem Fluss: dunkles Ufer-Grün – das Wasser selbst ist ein eigenes Band, siehe baueBaender).
 // Farben je Bodenart. Aus der Nähe malt das Malprogramm unten Felder, Wald und Gärten darüber;
 // diese Farben sieht man nur von weit weg (dann mischen sie sich wie im echten Blick aus großer Höhe).
-const FARBE = { see: 0x4b5a3e, fluss: 0x3a5530, ort: 0x6f7259, park: 0x3a5a24, dorf: 0x6f7a58, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x5f7a45, fels: 0x77746d, schnee: 0xe9edf2, ufer: 0x33502a };
+const FARBE = { see: 0x4b5a3e, fluss: 0x3a5530, ort: 0x667449, park: 0x3a5a24, dorf: 0x687a4a, wald: 0x284a23, feld: 0x6b7c3d, alm: 0x5f7a45, fels: 0x77746d, schnee: 0xe9edf2, ufer: 0x33502a };
 for (const k in FARBE) FARBE[k] = new THREE.Color(FARBE[k]);
 function naechsteStadt(x, z) { let b = null, bd = Infinity; for (const o of ORTE) { const d = Math.hypot(x - o.x, z - o.z) - o.r; if (d < bd) { bd = d; b = o; } } return b; }
 export function bodenFarbe(x, z, h, c, art = bodenArt(x, z, h)) {
@@ -28,7 +29,7 @@ export function bodenFarbe(x, z, h, c, art = bodenArt(x, z, h)) {
   return c;
 }
 // Welche Muster malt das Malprogramm hier? [Flachland (Felder oder Wald je nach Wellen-Muster), Wald, Siedlung, nur Felder]
-const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 0.7, 0], park: [0, 0, 0, 0], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
+const MUSTER = { land: [1, 0, 0, 0], frei: [0, 0, 0, 1], bergwiese: [0, 0, 0, 1], bergwald: [0, 1, 0, 0], ort: [0, 0, 0.7, 0], park: [0, 0, 0, 0], rasen: [0, 0, 0, -1], dorf: [0, 0, 0.25, 0.75] };      // im Dorf meist Felder und Wiesen, dazwischen Gärten
 const KEIN = [0, 0, 0, 0];
 
 // ---------------------------------------------------------------- Das Malprogramm für den Boden
@@ -36,7 +37,11 @@ const KEIN = [0, 0, 0, 0];
 // Wiesen, Raps, Mais, Feldraine zwischen den Äckern, Baumkronen im Wald, Gärten und Wege in den Dörfern.
 // Alles hängt nur vom Ort ab (fester „Zufall“) – derselbe Acker sieht immer gleich aus. Von weit weg wird das Muster
 // sanft weggeblendet, sonst flimmert es.
+// ton(): Die Farben sind wie im Malkasten geschrieben. Die Grafikkarte rechnet das Licht ohne Umwandlung dazu,
+// deshalb werden dunkle Farben hier vorher etwas abgedunkelt, so bleiben sie satt.
 export const BODEN_GLSL = `
+vec3 ton(vec3 c) { return pow(max(c, 0.0), vec3(1.30)) * 1.06; }
+uniform sampler2D rauschB; vec3 bergNeigung = vec3(0.0);
 varying vec3 vWelt; varying vec4 vMuster; varying vec3 vNormW;
 float h21(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float rausch(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -54,7 +59,7 @@ float ackerAnteil(vec2 w, float meer) {
   float a = clamp(0.16 + w.y / 65000.0, 0.02, 0.55) * (0.5 + rausch(w / 7000.0));
   return a * (1.0 - smoothstep(750.0, 950.0, meer));
 }
-const vec3 WIESE_A = vec3(0.34, 0.48, 0.21), WIESE_B = vec3(0.45, 0.56, 0.27), GEMAEHT = vec3(0.55, 0.59, 0.34);
+const vec3 WIESE_A = vec3(0.33, 0.45, 0.20), WIESE_B = vec3(0.44, 0.53, 0.27), GEMAEHT = vec3(0.54, 0.58, 0.35);
 const vec3 ACKER_MITTEL = vec3(0.446, 0.502, 0.266);     // so sieht ein Acker im Schnitt aus (gewogen wie unten)
 // Die Frucht eines Ackers (etwas gedämpfte Farben, wie aus der Luft)
 vec3 fruchtFarbe(float r) {
@@ -64,6 +69,12 @@ vec3 fruchtFarbe(float r) {
   if (r < 0.82) return vec3(0.47, 0.40, 0.30);     // gepflügt
   if (r < 0.95) return vec3(0.40, 0.53, 0.24);     // Kleegras
   return vec3(0.66, 0.64, 0.32);                   // Raps
+}
+// Gras aus der Nähe: vier Lagen Rauschen, jede anders gedreht (sonst sähe man ein Karomuster)
+float gras(vec2 w) {
+  float a = texture2D(rauschB, mat2(0.80, 0.60, -0.60, 0.80) * w / 23.0).r, b = texture2D(rauschB, mat2(0.28, 0.96, -0.96, 0.28) * w / 9.1).r;
+  float c = texture2D(rauschB, mat2(0.92, -0.39, 0.39, 0.92) * w / 3.7).g, d = texture2D(rauschB, mat2(0.53, 0.85, -0.85, 0.53) * w / 1.3).r;
+  return (a - 0.45) * 0.22 + (b - 0.45) * 0.18 + (c - 0.55) * 0.16 + (d - 0.45) * 0.26;
 }
 // Flurstücke sind unregelmäßige Zellen von knapp einem halben Kilometer (kein Gitter!).
 // Gibt zurück: xy = Kennung der Zelle, zw = wo der Bildpunkt von der Mitte der Zelle aus liegt (Meter); rand = Abstand zum Rand (Meter)
@@ -121,27 +132,39 @@ vec3 offenesLand(vec2 w, float fw, float a) {
   c *= 0.93 + 0.14 * mix(rausch(w / 21.0), 0.5, clamp(fw / 8.0, 0.0, 1.0));
   // Am Rand des Flurstücks: Hecke mit Bäumen, Feldweg oder nur ein Rain
   float hecke = step(0.64, rausch(w / 380.0 + 4.0)), weg = step(0.74, rausch(w / 600.0 + 9.0)) * (1.0 - hecke);
-  float hb = 2.5 + 4.0 * rausch(w / 35.0);
-  vec3 heckeFarbe = vec3(0.16, 0.29, 0.12) * (0.75 + 0.5 * mix(0.5, rausch(w / 5.0), detail));
-  c = mix(c, heckeFarbe, hecke * linie(rand, hb, fw));
+  float hb = 1.2 + 3.2 * rausch(w / 35.0);
+  vec3 heckeFarbe = vec3(0.22, 0.34, 0.16) * (0.75 + 0.5 * mix(0.5, rausch(w / 5.0), detail));
+  c = mix(c, heckeFarbe, 0.85 * hecke * smoothstep(0.25, 0.4, rausch(w / 28.0 + 2.0)) * linie(rand, hb, fw));
   c = mix(c, vec3(0.60, 0.56, 0.47), weg * linie(rand, 1.6, fw));
   c = mix(c, vec3(0.40, 0.50, 0.25), (1.0 - hecke - weg) * 0.45 * linie(rand, 1.5, fw));
+  // ganz nah: Grashalme, Klee und Erde (aus dem Rausch-Bild), sonst sähe der Boden beim Rollen wie glattes Papier aus
+  if (fw < 1.5) {
+    c *= 1.0 + gras(w) * (1.0 - smoothstep(0.3, 1.5, fw));
+  }
   c = mix(c, gegend, zf);
   return mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.8);       // aus der Luft wirken die Farben etwas blasser
 }
 vec3 waldKronen(vec2 w) {
   float fw = fwidth(w.x), n = mix(rausch(w / 7.0), 0.5, clamp(fw / 5.0, 0.0, 1.0)), m = rausch(w / 60.0);
-  vec3 c = mix(vec3(0.12, 0.25, 0.11), vec3(0.20, 0.34, 0.14), m);     // Fichten dunkel, Laubbäume heller
+  vec3 c = mix(vec3(0.17, 0.28, 0.14), vec3(0.25, 0.37, 0.17), m);     // Fichten dunkel, Laubbäume heller
   return c * (0.62 + 0.7 * n) * (0.88 + 0.24 * rausch(w / 520.0));   /* auch von weit weg: hellere und dunklere Waldstücke */
+}
+// Flugplatz: gemähter Rasen mit breiten Mähbahnen, da und dort trockene Stellen
+vec3 flugRasen(vec2 w, float fw) {
+  float bahn = step(0.5, fract(dot(w, vec2(0.8, 0.6)) / 24.0)), nah = 1.0 - smoothstep(2.0, 9.0, fw);
+  vec3 c = mix(vec3(0.39, 0.50, 0.25), vec3(0.50, 0.54, 0.32), smoothstep(0.35, 0.85, 0.6 * rausch(w / 190.0) + 0.4 * rausch(w / 47.0)));
+  c *= 1.0 + 0.07 * (bahn - 0.5) * nah;
+  return c * (1.0 + 0.85 * gras(w) * (1.0 - smoothstep(0.3, 1.5, fw)));
 }
 vec3 garten(vec2 w) {
   float fw = fwidth(w.x), n = mix(step(0.55, rausch(w / 13.0)), 0.45, clamp(fw / 7.0, 0.0, 1.0));
-  return mix(vec3(0.30, 0.44, 0.20), vec3(0.50, 0.48, 0.44), n) * (0.9 + 0.2 * rausch(w / 5.0));
+  return mix(vec3(0.33, 0.43, 0.24), vec3(0.47, 0.47, 0.41), n) * (0.9 + 0.2 * rausch(w / 5.0));
 }
 `;
 export function bodenMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = sh => {
+    sh.uniforms.rauschB = { value: rauschTextur() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 muster; varying vec3 vWelt; varying vec4 vMuster; varying vec3 vNormW;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWelt = (modelMatrix * vec4(position, 1.0)).xyz; vMuster = muster; vNormW = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BODEN_GLSL)
@@ -149,8 +172,8 @@ export function bodenMaterial() {
       {
         vec2 w = vWelt.xz; float fw = length(fwidth(w)), fern = smoothstep(25.0, 110.0, fw);
         float meer = vWelt.y + ${NN.toFixed(1)};
-        vec3 grund = diffuseColor.rgb;
-        float summe = vMuster.x + vMuster.y + vMuster.z + vMuster.w;
+        vec3 grund = ton(diffuseColor.rgb); diffuseColor.rgb = grund; bergNeigung = vec3(0.0);
+        float andere = vMuster.x + vMuster.y + vMuster.z, summe = andere + abs(vMuster.w);
         // Wald und Siedlung werden nicht weich überblendet, sondern an einer Grenze entschieden (mit glattem Rand von einem Bildpunkt).
         // Wo das Gelände von Flachland zu „nur Wiese“ oder Bergwald wechselt, wandert die Grenze – sie verschwimmt nicht.
         float inv = 1.0 / max(summe, 0.001), f = waldFleck(w) - 0.3;       // 0.3 = WALD_AB in region.js
@@ -161,35 +184,52 @@ export function bodenMaterial() {
         float ss = vMuster.z * inv * 1.6 - 0.6 - 0.6 * (rausch(w / 170.0) - 0.5) - 0.2 * (rausch(w / 45.0) - 0.5);
         float rs = 0.7 * fwidth(ss) + 0.003, sm = smoothstep(-rs, rs, ss);
         if (summe > 0.01) {
-          vec3 wald = mix(waldKronen(w), vec3(0.16,0.27,0.13), 0.5*fern) * (1.0 + 0.3 * fern);    // von weit weg wirkt Wald etwas heller (Luft dazwischen)
+          vec3 wald = mix(waldKronen(w), vec3(0.20,0.31,0.16), 0.5*fern);    // von weit weg wirkt Wald etwas heller (Luft dazwischen)
           vec3 land = wm < 0.999 && sm < 0.999 ? offenesLand(w, fw, ackerAnteil(w, meer)) : vec3(0.0);
-          vec3 mus = pow(mix(land, wald, wm), vec3(2.2));             // die Farben oben sind wie im Malkasten (sRGB) geschrieben
-          mus = mix(mus, mix(pow(garten(w), vec3(2.2)), grund, 0.55), sm);      // Siedlung: Gärten, Höfe, Wege
-          diffuseColor.rgb = mix(grund, mus, min(summe, 1.0));
+          vec3 mus = ton(mix(land, wald, wm));             // die Farben oben sind wie im Malkasten (sRGB) geschrieben
+          mus = mix(mus, mix(ton(garten(w)), grund, 0.55), sm);      // Siedlung: Gärten, Höfe, Wege
+          float ra = -vMuster.w - andere + 0.35 * (rausch(w / 60.0) - 0.5), rr = 0.7 * fwidth(ra) + 0.003;
+          mus = mix(mus, ton(flugRasen(w, fw)), smoothstep(-rr, rr, ra));
+          diffuseColor.rgb = mix(grund, mus, min(summe * 5.0, 1.0));
         }
-        // Berge: Fels an steilen Hängen (mit Bändern wie Gesteinsschichten), darüber Schnee, wo es flach genug ist, dass er liegen bleibt
-        if (meer > 850.0) {
-          float steil = 1.0 - normalize(vNormW).y, fw2 = clamp(length(fwidth(w)) / 60.0, 0.0, 1.0);
-          float n1 = mix(rausch(w / 35.0), 0.5, fw2), n2 = rausch(w / 260.0), schicht = 0.5 + 0.5 * sin(meer * 0.09 + n2 * 6.0);
-          vec3 fels = pow(mix(vec3(0.46, 0.45, 0.42), vec3(0.62, 0.60, 0.56), n2) * (0.72 + 0.32 * n1) * (0.88 + 0.16 * schicht), vec3(2.2));
+        // Berge: Das Gelände selbst ist grob. Rinnen, Rippen und Felsstufen kommen aus dem Rausch-Bild (blau und alpha = wie steil),
+        // in vier Größen von 5 km bis 180 m. Sie kippen die Fläche ein wenig, dadurch fallen Licht und Schatten darauf.
+        float bergig = smoothstep(780.0, 1300.0, meer) * smoothstep(0.015, 0.09, 1.0 - normalize(vNormW).y);
+        if (bergig > 0.0) {
+          vec2 wb = w + 260.0 * vec2(rausch(w / 900.0) - 0.5, rausch(w / 900.0 + 7.0) - 0.5);
+          vec4 t1 = texture2D(rauschB, wb / 5200.0), t2 = texture2D(rauschB, wb.yx / 1700.0 + 0.3), t3 = texture2D(rauschB, wb / 560.0 + 0.6), t4 = texture2D(rauschB, wb.yx / 180.0);
+          vec2 kipp = (t1.ba - 0.5) * 1.1 + (t2.ab - 0.5) * 1.2 + (t3.ba - 0.5) * 0.9 + (t4.ab - 0.5) * 0.6;
+          float hochK = smoothstep(1000.0, 1900.0, meer), rinne = t1.g * 0.3 + t2.g * 0.35 + t3.g * 0.22 + t4.g * 0.13;      // 0 = Rinne, 1 = Rippe
+          bergNeigung = vec3(-kipp.x, 0.0, -kipp.y) * bergig * mix(0.55, 1.25, hochK);
+          vec3 nk = normalize(normalize(vNormW) + bergNeigung);
+          float steil = 1.0 - nk.y, flach = 1.0 - normalize(vNormW).y;
+          float n1 = t4.r * 0.5 + t3.r * 0.5, n2 = rausch(w / 260.0), schicht = 0.5 + 0.5 * sin(meer * 0.075 + n2 * 5.0 + t2.r * 9.0);
+          float fw2 = smoothstep(15.0, 60.0, fw);
+          vec3 fels = mix(vec3(0.42, 0.41, 0.39), vec3(0.63, 0.61, 0.57), smoothstep(0.3, 0.75, rinne)) * (0.80 + 0.40 * n1) * (0.93 + 0.12 * mix(schicht, 0.5, fw2));
+          fels = mix(fels, vec3(0.52, 0.47, 0.39), 0.35 * smoothstep(0.55, 0.8, t2.r));                                      // rostbraune Stellen
           // Höher oben wird die Wiese stumpfer, dazwischen dunkle Flecken aus Latschen (Bergkiefern)
-          float hochOben = smoothstep(1250.0, 1750.0, meer + 150.0 * n2);
-          diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.45, 0.49, 0.35) * (0.85 + 0.3 * n1), vec3(2.2)), 0.7 * hochOben);
-          float latschen = smoothstep(0.5, 0.75, mix(rausch(w / 14.0), 0.5, fw2) * 0.6 + n2 * 0.4) * hochOben * (1.0 - smoothstep(1900.0, 2150.0, meer));
-          diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.17, 0.25, 0.15), vec3(2.2)), 0.45 * latschen);
-          float wieFels = smoothstep(0.16 + 0.10 * n2, 0.32 + 0.10 * n2, steil) * smoothstep(900.0, 1250.0, meer);
-          wieFels = max(wieFels, smoothstep(1750.0, 2000.0, meer + 120.0 * n2) * smoothstep(0.05, 0.18, steil));
-          diffuseColor.rgb = mix(diffuseColor.rgb, fels, wieFels);
-          float linie = 2000.0 + 260.0 * rausch(w / 700.0) + 120.0 * n1;
-          float schnee = smoothstep(linie - 60.0, linie + 90.0, meer) * (1.0 - smoothstep(0.28 + 0.15 * n1, 0.5 + 0.15 * n1, steil));
-          schnee *= smoothstep(0.3, 0.55, rausch(w / 240.0) + (meer - 2350.0) / 700.0);    // Schneefelder mit Lücken, ganz oben überall
-          schnee = max(schnee, smoothstep(2600.0, 2800.0, meer) * (1.0 - smoothstep(0.62, 0.8, steil)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, pow(vec3(0.93, 0.95, 0.98), vec3(2.2)) * (0.92 + 0.08 * n1), schnee);
+          float hochOben = smoothstep(1300.0, 1800.0, meer + 300.0 * (t2.r - 0.5));
+          vec3 c = mix(diffuseColor.rgb, ton(vec3(0.44, 0.47, 0.31) * (0.80 + 0.4 * n1)), 0.85 * hochOben);
+          float latschen = smoothstep(0.50, 0.62, t3.r * 0.6 + t2.r * 0.4) * hochOben * (1.0 - smoothstep(1850.0, 2150.0, meer));
+          c = mix(c, ton(vec3(0.22, 0.30, 0.18)), 0.75 * latschen);
+          // Fels: wo es steil ist; unten nur an echten Wänden, oben fast überall. Schutt sammelt sich hell in den Rinnen
+          float ab = mix(0.36, 0.09, smoothstep(1150.0, 2150.0, meer + 260.0 * (t1.r - 0.5)));
+          float wieFels = smoothstep(ab, ab + 0.10, 0.55 * steil + 0.45 * flach + 0.10 * (n1 - 0.5));
+          float schutt = smoothstep(0.42, 0.30, rinne) * smoothstep(1500.0, 1900.0, meer) * smoothstep(0.05, 0.14, flach);
+          c = mix(c, ton(vec3(0.60, 0.58, 0.54) * (0.88 + 0.24 * n1)), 0.7 * schutt);
+          c = mix(c, ton(fels), wieFels);
+          // Schnee: bleibt in Rinnen und auf flachen Stellen liegen, auf Rippen und steilen Wänden kommt der Fels durch
+          float linie = 2150.0 + 350.0 * (t1.r - 0.5) - 260.0 * (0.5 - rinne) - 130.0 * nk.z;                                 // Nordhänge (+z) haben länger Schnee
+          float schnee = smoothstep(linie - 40.0, linie + 160.0, meer - 1500.0 * max(0.0, steil - 0.20));
+          c = mix(c, vec3(0.76, 0.80, 0.87) * (0.94 + 0.12 * n1), schnee);
+          c *= 0.80 + 0.36 * smoothstep(0.2, 0.75, rinne);                                                                    // in den Rinnen ist es schattiger
+          diffuseColor.rgb = mix(diffuseColor.rgb, c, smoothstep(0.0, 0.35, bergig));
         }
-        diffuseColor.rgb *= 0.95 + 0.10 * rausch(w / 1300.0);
-      }`);
+        diffuseColor.rgb = clamp(diffuseColor.rgb * (0.95 + 0.10 * rausch(w / 1300.0)), 0.0, 1.0);
+      }`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(bergNeigung, 0.0)).xyz);');
   };
-  return mat;
+  return mitWolkenSchatten(mat, 'boden');
 }
 
 class Tuch {
@@ -200,7 +240,7 @@ class Tuch {
     g.setAttribute('position', new THREE.BufferAttribute(this.ort, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.farbe, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.norm, 3)); g.setAttribute('muster', new THREE.BufferAttribute(this.muster, 4));
     // Das feinste Tuch ist ganz, alle anderen haben in der Mitte ein Loch (dort liegt das feinere Tuch)
     this.index = new Uint16Array((M * M - (nr ? (M / 2) * (M / 2) : 0)) * 6); g.setIndex(new THREE.BufferAttribute(this.index, 1));
-    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; szene.add(this.mesh);
+    this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = nr < 3; szene.add(this.mesh);
   }
   // Mitte des Tuchs für diesen Ort: springt in ganzen Kästchen des nächstgröberen Tuchs, damit die Ränder genau aufeinander passen
   mitte(v) { return Math.round(v / (2 * this.s)) * 2 * this.s; }
@@ -224,7 +264,7 @@ class Tuch {
         const hx = (h[j * N + Math.min(M, i + 1)] - h[j * N + Math.max(0, i - 1)]) / ((Math.min(M, i + 1) - Math.max(0, i - 1)) * s);
         const hz = (h[Math.min(M, j + 1) * N + i] - h[Math.max(0, j - 1) * N + i]) / ((Math.min(M, j + 1) - Math.max(0, j - 1)) * s);
         const l = 1 / Math.hypot(hx, 1, hz); norm[k3] = -hx * l; norm[k3 + 1] = l; norm[k3 + 2] = -hz * l;
-        let fl = bodenFlaeche(wx, wz, h[k]); if (fl === 'ort' && parkBei(wx, wz)) fl = 'park';
+        let fl = bodenFlaeche(wx, wz, h[k]); if (fl === 'ort' && parkBei(wx, wz)) fl = 'park'; else if (fl === 'frei' && imRasen(wx, wz)) fl = 'rasen';
         bodenFarbe(wx, wz, h[k], c, artVon(fl, wx, wz)); farbe[k3] = c.r; farbe[k3 + 1] = c.g; farbe[k3 + 2] = c.b;
         this.muster.set(MUSTER[fl] || KEIN, k * 4);       // auch die groben Tücher: Felder und Wald sieht man bis zum Horizont
       }
@@ -419,7 +459,7 @@ export function baueBaender(szene) {
   }
   for (const s of STRASSEN) {
     const P = []; for (let k = 1; k < s.p.length; k++) { const a = s.p[k - 1], b = s.p[k], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 200)); for (let i = 0; i < n; i++) P.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); }
-    P.push(s.p[s.p.length - 1]); streifen(P, () => s.breit / 2, () => s.breit / 2, c.set(0x62666b).clone(), 2.0);
+    P.push(s.p[s.p.length - 1]); streifen(P, () => s.breit / 2, () => s.breit / 2, c.set(0x6c6e70).clone(), 2.0);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(ort, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3)); g.setIndex(idx);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.frustumCulled = false; szene.add(m);

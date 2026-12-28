@@ -14,7 +14,9 @@
 import { DORF, ModellEimer, ladeDorfModelle } from './dorfmodelle.js';
 import { fassadenMaterial, stadtBodenMaterial } from './fassaden.js';
 import { stadtKachel, hatStadt, parkBei, stadtGruen, stadtBereit, STADT_KACHEL, STADT_WEIT, STADT_SPAR_AB, STADT_NAH_BIS } from './stadt.js';
-import { bodenHoehe, bodenArt, seeBei, flussNah, flussUfer, amPlatz, doerfer, landstrassen, DORF_RASTER, ORTE, waldFleck } from './region.js';
+import { mitWolkenSchatten } from './himmel.js';
+import { BAUM_BILD, baumBild } from './baumbild.js';
+import { heckeHier, flurRand, bodenHoehe, bodenArt, seeBei, flussNah, flussUfer, amPlatz, doerfer, landstrassen, DORF_RASTER, ORTE, waldFleck } from './region.js';
 
 const THREE = window.THREE;
 const bruch = v => v - Math.floor(v);
@@ -303,14 +305,13 @@ function hausKachel(i, j, stufe) {
 }
 
 // ---------------------------------------------------------------- Bäume: zwei Bild-Tafeln über Kreuz, alle einer Kachel in einer Form
-// Das Bild bilder/baeume.webp: Fichte von zwei Seiten (je 288 Punkte breit), Laubbaum von zwei Seiten (je 512), 512 hoch.
-const BAUM_BILD = { fichte: [0, 288 / 1600, 576 / 1600, 288 / 512], laub: [576 / 1600, 1088 / 1600, 1, 1] };
-class BaumEimer {
+// Das Bild malt baumbild.js (Fichte, Laubbaum, Birke, Busch).
+export class BaumEimer {
   constructor() { this.p = []; this.uv = []; this.c = []; this.i = []; }
   baum(art, x, y, z, hoch, hell, d) {
-    const [u0, um, u1, breit] = BAUM_BILD[art], b = hoch * breit / 2, v = this.p.length / 3, c = Math.cos(d) * b, s = Math.sin(d) * b;
-    this.p.push(x - c, y, z + s, x + c, y, z - s, x + c, y + hoch, z - s, x - c, y + hoch, z + s, x - s, y, z - c, x + s, y, z + c, x + s, y + hoch, z + c, x - s, y + hoch, z - c);
-    this.uv.push(u0, 0, um, 0, um, 1, u0, 1, um, 0, u1, 0, u1, 1, um, 1);
+    const [[u0, u1, br1], [u2, u3, br2]] = BAUM_BILD[art], v = this.p.length / 3, c = Math.cos(d) * hoch * br1 / 2, s = Math.sin(d) * hoch * br1 / 2, c2 = Math.cos(d) * hoch * br2 / 2, s2 = Math.sin(d) * hoch * br2 / 2;
+    this.p.push(x - c, y, z + s, x + c, y, z - s, x + c, y + hoch, z - s, x - c, y + hoch, z + s, x - s2, y, z - c2, x + s2, y, z + c2, x + s2, y + hoch, z + c2, x - s2, y + hoch, z - c2);
+    this.uv.push(u0, 0, u1, 0, u1, 1, u0, 1, u2, 0, u3, 0, u3, 1, u2, 1);
     for (let k = 0; k < 8; k++) this.c.push(hell[0], hell[1], hell[2]);
     this.i.push(v, v + 1, v + 2, v, v + 2, v + 3, v + 4, v + 5, v + 6, v + 4, v + 6, v + 7);
   }
@@ -323,7 +324,7 @@ class BaumEimer {
     g.setIndex(n > 65000 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1)); g.computeBoundingSphere(); return g;
   }
 }
-const TOENE = [[0.82, 0.84, 0.8], [0.7, 0.78, 0.68], [0.86, 0.85, 0.74], [0.64, 0.7, 0.64], [0.78, 0.82, 0.7]];
+export const TOENE = [[1.12, 1.12, 1.06], [0.98, 1.06, 0.95], [1.10, 1.06, 0.92], [0.92, 0.98, 0.92], [1.06, 1.12, 0.92]];
 function baumKachel(i, j, spar) {
   const G = BAUM_KACHEL, x0 = i * G, z0 = j * G, B = new BaumEimer(), A = spar ? WALD_ABSTAND * 1.45 : WALD_ABSTAND, gr = spar ? 1.15 : 1;
   // Wald
@@ -332,7 +333,7 @@ function baumKachel(i, j, spar) {
     if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G) continue;
     const h = bodenHoehe(x, z); if (bodenArt(x, z, h) !== 'wald') continue;
     const r3 = wirr(a + 17, b - 3), fichte = r3 < (h > 250 ? 0.85 : 0.62);
-    B.baum(fichte ? 'fichte' : 'laub', x, h - 2, z, (fichte ? 21 + r1 * 11 : 15 + r2 * 9) * gr, TOENE[Math.floor(r2 * 5)], r3 * 6.28);
+    B.baum(fichte ? 'fichte' : r3 > 0.93 ? 'birke' : 'laub', x, h - 2, z, (fichte ? 21 + r1 * 11 : 15 + r2 * 9) * gr, TOENE[Math.floor(r2 * 5)], r3 * 6.28);
   }
   // einzelne Bäume auf Wiesen und an Feldwegen
   const E = 140;
@@ -341,6 +342,14 @@ function baumKachel(i, j, spar) {
     const x = (a + wirr(a, b + 2)) * E, z = (b + wirr(a + 2, b)) * E; if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G) continue;
     const h = bodenHoehe(x, z); if (bodenArt(x, z, h) !== 'feld' || amPlatz(x, z, 60)) continue;
     B.baum('laub', x, h - 1, z, 13 + 7 * wirr(a, b), TOENE[Math.floor(wirr(b, a) * 5)], wirr(a, -b) * 6.28);
+  }
+  // Hecken an den Grenzen der Flurstücke: Büsche, dazwischen einzelne Bäume (dieselben Stellen wie im Malprogramm des Bodens)
+  const K = spar ? 15 : 9;
+  for (let a = Math.floor(x0 / K); a * K < x0 + G; a++) for (let b = Math.floor(z0 / K); b * K < z0 + G; b++) {
+    const x = (a + wirr(a * 1.1, b)) * K, z = (b + wirr(a, b * 1.1)) * K; if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G || !heckeHier(x, z) || flurRand(x, z) > 3.4) continue;
+    const h = bodenHoehe(x, z); if (bodenArt(x, z, h) !== 'feld' || amPlatz(x, z, 60) || flussNah(x, z) < 20) continue;
+    const r = wirr(b, a), gross = r > 0.86;
+    B.baum(gross ? (r > 0.95 ? 'birke' : 'laub') : 'busch', x, h - 0.6, z, gross ? 9 + 8 * wirr(a, -b) : (3 + 3.5 * wirr(a, -b)) * gr, TOENE[Math.floor(wirr(b, a + 1) * 5)], r * 60);
   }
   // Auwald: Weiden, Erlen und Pappeln dicht am Ufer der Flüsse (nicht auf den Kiesbänken)
   const U = spar ? 42 : 28;
@@ -359,7 +368,13 @@ function baumKachel(i, j, spar) {
     if (x < x0 || x >= x0 + G || z < z0 || z >= z0 + G || flussNah(x, z) < 15) continue;
     if (parkBei(x, z)) { if (waldFleck(x * 3.1, z * 3.1) < 0.1) continue; }
     else {        // kleine Parks, Sportplätze und Plätze zwischen den Häusern (js/stadt.js): auf Plätzen nur am Rand, in Parks in Gruppen
-      const g = stadtGruen(x, z); if (!g || (g === 'park' && waldFleck(x * 2.3, z * 2.3) < 0.25) || (g === 'garten' && wirr(a * 3, b - 5) > 0.35)) continue;
+      const g = stadtGruen(x, z);
+      if (g === 'rest') {      // freie Flächen zwischen den Vierteln: Baumgruppen und Gebüsch statt leerer Wiese
+        const dicht = waldFleck(x * 1.7, z * 1.7), q = wirr(a - 7, b * 3); if (dicht < 0.05 && q > 0.14) continue;
+        if (seeBei(x, z) || amPlatz(x, z, 60)) continue;
+        B.baum(q > 0.8 ? 'busch' : q < 0.12 ? 'birke' : 'laub', x, bodenHoehe(x, z) - 0.8, z, q > 0.8 ? 5 : 10 + 9 * wirr(b, a), TOENE[Math.floor(wirr(a, b * 2) * 5)], q * 60); continue;
+      }
+      if (!g || (g === 'park' && waldFleck(x * 2.3, z * 2.3) < 0.25) || (g === 'garten' && wirr(a * 3, b - 5) > 0.35)) continue;
       B.baum('laub', x, bodenHoehe(x, z) - 1, z, (g === 'platz' ? 9 : 12) + 7 * wirr(b, a), TOENE[Math.floor(wirr(a, b * 2) * 5)], wirr(-a, b) * 6.28); continue;
     }
     B.baum('laub', x, bodenHoehe(x, z) - 1, z, 14 + 9 * wirr(b, a), TOENE[Math.floor(wirr(a, b * 2) * 5)], wirr(-a, b) * 6.28);
@@ -394,7 +409,7 @@ class Kacheln {
   eine(materialien) {
     const naechste = this.liste.shift(); if (!naechste) return false;
     const [key, k] = naechste, formen = this.bauen(k.i, k.j, k.stufe), teile = [];
-    for (const [name, geo] of Object.entries(formen)) if (geo) { const m = new THREE.Mesh(geo, materialien[name]); m.matrixAutoUpdate = false; this.gruppe.add(m); teile.push(m); }
+    for (const [name, geo] of Object.entries(formen)) if (geo) { const m = new THREE.Mesh(geo, materialien[name]); m.matrixAutoUpdate = false; m.castShadow = name !== 'strasse' && name !== 'boden' && name !== 'stadtBoden'; m.receiveShadow = name !== 'baum'; this.gruppe.add(m); teile.push(m); }
     this.da.set(key, { i: k.i, j: k.j, stufe: k.stufe, teile });
     for (const st of STUFEN) if (st !== k.stufe) this.weg(k.i + ':' + k.j + st);
     return true;
@@ -403,13 +418,21 @@ class Kacheln {
   neu() { this.da.forEach((k, key) => { if (k.stufe === 'n') this.weg(key); }); }
 }
 
+let BAUM_MAT = null;
+export function baumMaterial() {
+  if (BAUM_MAT) return BAUM_MAT;
+  const m = new THREE.MeshLambertMaterial({ map: baumBild(), vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide });
+  // three.js dreht bei der Rückseite einer Tafel das Licht um – dann wäre jede zweite Tafel fast schwarz. Hier zählt immer „oben“.
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); };
+  return (BAUM_MAT = mitWolkenSchatten(m, 'baum'));
+}
+
 export class Landschaft {
   constructor(szene) {
     this.gruppe = new THREE.Group(); szene.add(this.gruppe);
     const haus = new THREE.MeshLambertMaterial({ vertexColors: true });
     const strasse = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    const bild = new THREE.TextureLoader().load(new URL('../bilder/baeume.webp', import.meta.url).href); bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 4;
-    const baum = new THREE.MeshLambertMaterial({ map: bild, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide });
+    const baum = baumMaterial(); mitWolkenSchatten(haus, 'haus'); mitWolkenSchatten(strasse, 'strasse');
     this.mat = { haus, strasse, baum, stadt: fassadenMaterial(), stadtBoden: stadtBodenMaterial() };
     // Städte (js/stadt.js): eigene, größere Kacheln, nur dort, wo eine Stadt liegt
     stadtBereit();

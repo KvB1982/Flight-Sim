@@ -290,6 +290,11 @@ function stockwerk(x, z) {
   const u = clamp((x - GRENZE.x0) / STOCK, 0, ST.nx - 1.001), v = clamp((z - GRENZE.z0) / STOCK, 0, ST.nz - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * ST.nx + i, H = ST.H;
   return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + ST.nx] * (1 - a) + H[k + ST.nx + 1] * a) * b;
 }
+// Form eines Gipfels (1 = Spitze): ein Zelt, kein Hügel. Drei bis fünf Grate laufen herunter, dazwischen fällt der Berg steiler ab.
+function gipfelForm(dx, dz, nr) {
+  const w = Math.atan2(dz, dx), d = Math.hypot(dx, dz), s = 180, eng = 1 + Math.min(1, d / 600) * (0.30 * Math.sin(3 * w + nr) + 0.18 * Math.sin(5 * w + nr * 1.7));
+  return Math.exp(-(Math.sqrt(d * d + s * s) - s) * eng / 2100) * (1 - sanft(d, 2200, 6300));
+}
 function grundHoehe(x, z, ohneGipfel, taeler = TAL) {
   let h = stockwerk(x, z);
   // 2. Berge: südlich vom Alpenrand, in den Flusstälern bleibt der Talboden
@@ -302,7 +307,7 @@ function grundHoehe(x, z, ohneGipfel, taeler = TAL) {
     rau = berg * frei;
   }
   // 3. Gipfel: Jeder echte Gipfel bekommt einen Buckel, der genau bis zu seiner Höhe reicht
-  if (!ohneGipfel) for (const g of GIPFEL) { const d2 = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z); if (d2 < 1.2e8 && g.plus > 0) h += g.plus * Math.exp(-d2 / 6.5e6); }
+  if (!ohneGipfel) for (const g of GIPFEL) { const d2 = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z); if (d2 < 8e7 && g.plus > 0) h += g.plus * gipfelForm(x - g.x, z - g.z, g.meer); }
   return [h, rau];
 }
 
@@ -314,6 +319,8 @@ function tabelle() {
   if (TAB) return TAB;
   for (const g of GIPFEL) g.plus = 0;
   for (const g of GIPFEL) g.plus = g.meer - grundHoehe(g.x, g.z, true)[0];
+  // Nachbarn heben sich gegenseitig an (die Alpspitze steht auf dem Fuß der Zugspitze). Deshalb fünfmal nachbessern, bis jeder Gipfel stimmt.
+  for (let n = 0; n < 5; n++) for (const g of GIPFEL) g.plus = Math.max(1, g.plus + g.meer - grundHoehe(g.x, g.z, false)[0]);
   const nx = Math.ceil((GRENZE.x1 - GRENZE.x0) / ZELLE) + 1, nz = Math.ceil((GRENZE.z1 - GRENZE.z0) / ZELLE) + 1;
   const H = new Float32Array(nx * nz), B = new Float32Array(nx * nz), F = new Float32Array(nx * nz), O = new Uint8Array(nx * nz);
   // Die Gegend ist groß: Für Blöcke von 16 × 16 Kästchen wird zuerst nachgesehen, welche Flüsse und Orte überhaupt in der Nähe sind.
@@ -345,12 +352,18 @@ export function bodenHoehe(x, z) {
   tabelle();
   const berg = lies(TAB.B, x, z);
   // Direkt an einem echten Gipfel werden Buckel und Grate nach oben leiser, damit er seine echte Höhe behält
-  let still = 1;
-  if (berg > 0.05) for (const g of GIPFEL) { const d2 = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z); if (d2 < 2.5e7) still = Math.min(still, 1 - Math.exp(-d2 / 3e6)); }
+  let still = 1, stillTief = 1;
+  if (berg > 0.05) for (const g of GIPFEL) { const d2 = (x - g.x) * (x - g.x) + (z - g.z) * (z - g.z); if (d2 < 2.5e7) { still = Math.min(still, 1 - Math.exp(-d2 / 3e6)); stillTief = Math.min(stillTief, 1 - Math.exp(-d2 / 2.5e5)); } }
   let h = lies(TAB.H, x, z) + (9 + 120 * berg * still) * buckel(x, z) - NN;
   // scharfe Grate und Rinnen in den Bergen, je höher, desto wilder (oben im Hochgebirge bis 900 m Unterschied).
   // Am Gipfel heben die Grate nichts an (sonst wäre er zu hoch), sie graben nur Rinnen hinein.
   if (berg > 0.05) { const g = grat(x, z) - 0.25; h += berg * berg * (220 + 680 * sanft(h + NN, 1200, 2300)) * (g > 0 ? g * still : g); }
+  // Täler und Schluchten zwischen spitzen Graten: verbogene „umgeklappte“ Wellen in zwei Größen. Sie graben nur, sie heben nichts an.
+  if (berg > 0.05) {
+    const vx = x + 900 * (rausch(x / 2700, z / 2700) - 0.5), vz = z + 900 * (rausch(x / 2700 + 9, z / 2700 + 4) - 0.5);
+    const g1 = Math.abs(2 * rausch(vx / 2300, vz / 2300) - 1), g2 = Math.abs(2 * rausch(vx / 880 + 3, vz / 880 + 8) - 1);
+    h -= berg * berg * stillTief * (90 + 420 * sanft(h + NN, 1000, 2100)) * (0.72 * g1 + 0.28 * g2);
+  }
   for (const P of PLAETZE) { const d = Math.hypot(x - P.mx, z - P.mz); if (d < P.rand) h = P.hoehe + (h - P.hoehe) * sanft(d, P.flach, P.rand); }
   for (const S of SEEN) {
     if (Math.abs(x - S.x) > 1.5 * (S.a + S.b) || Math.abs(z - S.z) > 1.5 * (S.a + S.b)) continue;
@@ -370,6 +383,16 @@ export const DORF_RASTER = 2400;
 const DOERFER_LISTE = [], STRASSEN_LISTE = [];
 const wirr2 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 // Liegt hier ein Flugplatz oder seine Anflug-Schneise? Dort wächst kein Wald und steht kein Haus.
+// Gehört dieser Ort zum gemähten Rasen eines Flugplatzes? (rund um Bahn, Rollwege und Vorfeld, nicht die ganze Anflug-Schneise)
+export function imRasen(x, z) {
+  for (const P of PLAETZE) {
+    const dx = x - P.mx, dz = z - P.mz; if (dx * dx + dz * dz > (P.lang + 3000) ** 2) continue;
+    const [lx, lz] = platzLokal(P, x, z), k = P.gross ? 1 : 0.45, um = 40 * Math.sin(lz * 0.011 + P.x) + 25 * Math.sin(lx * 0.017);
+    if (lx > -(P.gross ? 1100 : 230) + um && lx < 420 * k + um && lz > -480 * k + um && lz < P.lang + 480 * k + um) return true;
+    const Z = P.bahn2; if (Z && lx > Z.x - 380 + um && lx < 300 + um && lz > Math.min(0, Z.z) - 450 + um && lz < Math.max(P.lang, Z.z + Z.lang) + 450 + um) return true;
+  }
+  return false;
+}
 export function amPlatz(x, z, mehr = 0) {
   for (const P of PLAETZE) {
     const dx = x - P.mx, dz = z - P.mz; if (dx * dx + dz * dz > (P.lang + 7600) ** 2) continue;
@@ -443,6 +466,16 @@ export function waldFleck(x, z) {
   return 0.55 * f + 1.2 * (rausch(x / 3100, z / 3100) - 0.5) + 0.7 * (rausch(x / 950 + 5, z / 950 + 5) - 0.5) + 0.3 * (rausch(x / 300, z / 300) - 0.5) + 0.12 * (rausch(x / 75, z / 75) - 0.5);
 }
 export const WALD_AB = 0.3;
+// Abstand zur Grenze des Flurstücks in Metern (dieselbe Rechnung wie flurstueck in gelaende3d.js): dort wachsen die Hecken.
+export const heckeHier = (x, z) => rausch(x / 380 + 4, z / 380 + 4) > 0.64;
+export function flurRand(x, z) {
+  const S = 470, px = (x + 170 * (rausch(x / 1100, z / 1100) - 0.5) + 45 * (rausch(x / 190, z / 190) - 0.5)) / S, pz = (z + 170 * (rausch(x / 1100 + 13, z / 1100 + 71) - 0.5) + 45 * (rausch(x / 190 + 3, z / 190 + 17) - 0.5)) / S;
+  const i = Math.floor(px), j = Math.floor(pz), R = []; let d1 = 9, r1 = null;
+  for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const u = i + a + 0.12 + 0.76 * h21(i + a, j + b) - px, v = j + b + 0.12 + 0.76 * h21(i + a + 5.3, j + b + 9.1) - pz, d = u * u + v * v; R.push([u, v]); if (d < d1) { d1 = d; r1 = [u, v]; } }
+  let rand = 9;
+  for (const [u, v] of R) { const du = u - r1[0], dv = v - r1[1], l = Math.hypot(du, dv); if (l > 0.01) rand = Math.min(rand, (0.5 * (r1[0] + u) * du + 0.5 * (r1[1] + v) * dv) / l); }
+  return rand * S;
+}
 
 // Was liegt hier genau? Für das Bild des Bodens:
 // 'see', 'fluss', 'ort' (Stadt), 'dorf', 'schnee', 'fels', 'alm', 'bergwald', 'bergwiese',
@@ -467,7 +500,7 @@ export function bodenArt(x, z, h = bodenHoehe(x, z)) {
 }
 export function artVon(a, x, z) {
   if (a === 'land') return waldFleck(x, z) > WALD_AB ? 'wald' : 'feld';
-  return a === 'bergwald' ? 'wald' : a === 'bergwiese' || a === 'frei' ? 'feld' : a;
+  return a === 'bergwald' ? 'wald' : a === 'bergwiese' || a === 'frei' || a === 'rasen' ? 'feld' : a;
 }
 // Wie nah ist der nächste Fluss? (Meter, höchstens 3000; kleiner als 0 = im Fluss)
 export const flussNah = (x, z) => (tabelle(), lies(TAB.F, x, z));
