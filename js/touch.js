@@ -46,7 +46,7 @@ export function baueTouch(eingabe, tu) {
   const links = el('div', 't-links', '', wurzel), rechts = el('div', 't-rechts', '', wurzel), unten = el('div', 't-unten', '', wurzel), oben = el('div', 't-oben', '', wurzel);
   const hebel = schubhebel(links, v => { eingabe.e.gas = v; }, () => eingabe.e.gas);
   const spalteL = el('div', 't-spalte', '', links);
-  knopf(spalteL, 'Klappen ▼', 'blau', () => eingabe.druecke('klappenAus'));
+  knopf(spalteL, 'Klappen ▼', 'blau klappenKnopf', () => eingabe.druecke('klappenAus'));
   knopf(spalteL, 'Klappen ▲', 'blau', () => eingabe.druecke('klappenEin'));
   knopf(spalteL, 'Bremse', 'rot', () => { eingabe.bremsKnopf = 1; }, () => { eingabe.bremsKnopf = 0; });
   const spalteR = el('div', 't-spalte', '', rechts);
@@ -67,7 +67,7 @@ export function baueTouch(eingabe, tu) {
   knopf(oben, 'Flugweg', 'klein', () => tu.weg());
   knopf(oben, 'Hilfen', 'klein', () => eingabe.druecke('hilfe'));
   knopf(oben, '❗ Marke', 'klein', () => eingabe.druecke('marke'));      // Flugrekorder: „Hier war es komisch“
-  knopf(oben, 'Menü', 'klein', () => tu.menue());
+  knopf(oben, 'Menü', 'klein menueKnopf', () => tu.menue());
   return {
     wurzel,
     // jedes Bild: Schubhebel nachführen; beim Neigen oder mit dem Handy braucht man den Knüppel auf dem Bildschirm nicht

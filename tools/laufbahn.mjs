@@ -9,6 +9,7 @@ import { WETTER } from '../js/atmosphaere.js';
 import { STARTS } from '../js/starts.js';
 import { PLAETZE, platzVon } from '../js/region.js';
 import { schreibeEintrag, ladeBuch } from '../js/checklisten.js';
+import { FLUEGE, merkeGefuehrt } from '../js/gefuehrt.js';
 import { landeNote } from '../js/flug.js';
 
 let schlecht = 0;
@@ -19,11 +20,12 @@ const note = (sterne, platz = 'lerchenfeld', sink = 150, aufBahn = true) => ({ s
 // ---- 1. Der Weg: immer den nächsten Schritt tun
 {
   const s = neu(), weg = []; let schritte = 0, letzter = '';
-  ok('Am Anfang: Flugschüler, erster Schritt ist die erste Lektion', rangVon(lies(s)) === 0 && naechster(lies(s)).id === LEKTIONEN[0].id);
+  ok('Am Anfang: Flugschüler, erster Schritt ist die geführte Platzrunde', rangVon(lies(s)) === 0 && naechster(lies(s)).art === 'gefuehrt');
   for (; schritte < 300; schritte++) {
     const D = lies(s); if (rangVon(D) === RAENGE.length - 1) break;
     const N = naechster(D), vorher = anteil(RAENGE[rangVon(D) + 1], D);
-    if (N.art === 'lektion') { if (!LEKTIONEN.find(l => l.id === N.id)) { ok('Lektion gibt es', false, N.id); break; } merkeStand(s, N.id, 2); buche(s, { zeit: 200, landungen: [] }); }
+    if (N.art === 'gefuehrt') { if (!FLUEGE[N.id]) { ok('Geführten Flug gibt es', false, N.id); break; } merkeGefuehrt(s, N.id, {}, true); buche(s, { zeit: 280, landungen: [note(3)] }); }
+    else if (N.art === 'lektion') { if (!LEKTIONEN.find(l => l.id === N.id)) { ok('Lektion gibt es', false, N.id); break; } merkeStand(s, N.id, 2); buche(s, { zeit: 200, landungen: [] }); }
     else if (N.art === 'herausforderung') { if (!HERAUSFORDERUNGEN.find(h => h.id === N.id)) { ok('Herausforderung gibt es', false, N.id); break; } merkeBeste(s, N.id, 2); buche(s, { zeit: 180, landungen: [note(4)] }); }
     else if (N.art === 'frei') { if (!STARTS[N.id]) { ok('Start gibt es', false, N.id); break; } buche(s, { zeit: 150, landungen: [note(3)] }); }
     else {

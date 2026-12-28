@@ -138,6 +138,11 @@ export function steigZeigt(f) {
   return z.steig;
 }
 
+// Wo die Uhren im gemalten Brett liegen (Mitte in Bildpunkten, r = Halbmesser) – auch für den Rahmen im geführten Flug
+export function brettOrte(W, H) {
+  const hoch = H * BRETT_ANTEIL, r = Math.min(hoch * 0.19, W * 0.085), dx = r * 2.32, dy = r * 2.1, cx = W * 0.5 - dx * 0.55, cy = H - hoch + hoch * 0.1 + r;
+  return { r, fahrt: [cx - dx, cy], horizont: [cx, cy], hoehe: [cx + dx, cy], wende: [cx - dx, cy + dy], kurs: [cx, cy + dy], vario: [cx + dx, cy + dy] };
+}
 export function maleBrett(g, W, H, f) {
   const hoch = H * BRETT_ANTEIL, oben = H - hoch;
   g.fillStyle = '#23262b'; g.beginPath(); g.moveTo(0, H); g.lineTo(0, oben + hoch * 0.1); g.quadraticCurveTo(W / 2, oben - hoch * 0.07, W, oben + hoch * 0.1); g.lineTo(W, H); g.closePath(); g.fill();

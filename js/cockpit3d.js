@@ -718,6 +718,11 @@ export function baueCockpit3d(eltern) {
   });
 
   const C = { gruppe, da: true, zeit: 0, auge: K.auge };
+  // Wo ist eine Uhr oder ein Hebel in der Welt? Vier Punkte rundherum (für den Rahmen im geführten Flug, js/gefuehrtansicht.js)
+  C.ort = name => {
+    const u = UHR_LISTE.find(x => x[0] === name), h = { gas, klappen: klappe }[name], [x, y, z, r] = u ? [u[1], u[2], V, u[3]] : [h.position.x, h.position.y, h.position.z, 0.012];
+    return [[r, r], [-r, r], [r, -r], [-r, -r]].map(([a, b]) => (u ? brettG : h.parent).localToWorld(new THREE.Vector3(x + a, y + b, z)).toArray());
+  };
   C.zeige = an => { gruppe.visible = an; };
   // jedes Bild: Teile bewegen, Uhren und Funk neu malen. mehr = { ils, ap } aus main.js
   C.male = (f, dt, mehr) => {
