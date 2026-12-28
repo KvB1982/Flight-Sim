@@ -265,7 +265,7 @@ export function baueLerche(lack = 'schule') {
   for (const x of [1.3, -1.3]) for (const z of [-0.08, -0.62]) teil(new THREE.BoxGeometry(0.3, 0.14, 0.16), gelb, x, -1.03, z, keile);
   const dreheUm = (gel, w) => { if (gel) gel.setRotationFromAxisAngle(gel.userData.achse, w); };
   let dreh = 0, uhr = 0;
-  // Das fertige 3D-Modell (modelle/lerche_meshy.glb) wird nachgeladen und genau auf unsere selbst gebaute Lerche gelegt.
+  // Das fertige 3D-Modell (modelle/lerche_teile.glb) wird nachgeladen und genau auf unsere selbst gebaute Lerche gelegt.
   // modell = ob es zu sehen sein soll (Einstellung), innen = Kamera sitzt im Cockpit (dort bleibt die selbst gebaute,
   // weil das Modell innen hohl ist und keine Sitze und kein Brett hat).
   // kabine = Kamera sitzt im 3D-Cockpit (js/cockpit3d.js): Dann ist das fertige Modell zu sehen, aber alles, was in der Kabine
@@ -285,7 +285,7 @@ export function baueLerche(lack = 'schule') {
     for (const k in L) L[k].position.copy(an && T.lampen[k] ? T.lampen[k] : ortSelbst.lampen[k]);
     huelle.position.copy(an ? T.huelle : NULL3); keile.position.copy(an ? T.keile : NULL3);
   };
-  ladeLercheModell().then(m => { if (!m) return; const T = zerlege(passeAn(m, selbst, g)); zustand.form = T.gruppe; zustand.teile = T; T.gruppe.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(T.gruppe); zeige(); });
+  ladeLercheModell().then(m => { if (!m) return; const T = teileVon(m); zustand.form = T.gruppe; zustand.teile = T; T.gruppe.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(T.gruppe); zeige(); });
   return {
     gruppe: g,
     // Fertiges Modell zeigen (an) oder die selbst gebaute Lerche; innen = Kamera im Cockpit
@@ -310,7 +310,7 @@ export function baueLerche(lack = 'schule') {
       // Das fertige Modell bewegt sich genauso (eigene Gelenke, weil seine Ruder etwas anders liegen)
       const T = zustand.teile;
       if (T && zustand.zeigt) {
-        dreheUm(T.hoehe, wH); dreheUm(T.querR, wQ); dreheUm(T.querL, -wQ); dreheUm(T.seite, wS);
+        dreheUm(T.hoeheL, wH); dreheUm(T.hoeheR, wH); dreheUm(T.querR, wQ); dreheUm(T.querL, -wQ); dreheUm(T.seite, wS);
         dreheUm(T.klappeL, wK); dreheUm(T.klappeR, wK);
         T.raeder.forEach((r, i) => { r.position.y = Math.min(0.2, f.rad[i]); });
         T.prop.rotation.z = prop.rotation.z; T.blaetter.visible = f.drehzahl < 500;
@@ -332,10 +332,10 @@ export function baueLerche(lack = 'schule') {
 
 // ---------------------------------------------------------------- Das fertige Modell aus Meshy
 // Erzeugt mit Meshy 7 (über 3D AI Studio) aus einem gemalten Vorlage-Bild, siehe modelle/QUELLEN.md.
-// In der Datei schaut die Nase nach −x, die Flügel liegen entlang z, und es ist nur etwa 1 m groß.
+// Für das Spiel in Blender zerlegt (siehe teileVon weiter unten).
 let MODELL = null;
 export function ladeLercheModell() {
-  if (!MODELL) MODELL = new Promise(ok => new GLTFLoader().load(new URL('../modelle/lerche_meshy.glb', import.meta.url).href, gltf => {
+  if (!MODELL) MODELL = new Promise(ok => new GLTFLoader().load(new URL('../modelle/lerche_teile.glb', import.meta.url).href, gltf => {
     const szene = gltf.scene;
     szene.traverse(o => {
       if (!o.isMesh) return;
@@ -349,24 +349,6 @@ export function ladeLercheModell() {
   }, undefined, f => { console.warn('Lerche-Modell nicht geladen', f); ok(null); }));
   return MODELL;
 }
-// Legt das Modell genau auf die selbst gebaute Lerche: gleich lang, gleiche Mitte, Räder auf derselben Höhe.
-function passeAn(modell, selbst, g) {
-  const huelle = new THREE.Group(), innen = modell.clone();
-  innen.rotation.y = Math.PI / 2;                       // Nase von −x nach +z drehen
-  huelle.add(innen); huelle.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(innen), soll = new THREE.Box3();
-  g.updateMatrixWorld(true); const gInv = new THREE.Matrix4().copy(g.matrixWorld).invert();
-  for (const o of selbst) { o.geometry.computeBoundingBox(); soll.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(gInv, o.matrixWorld))); }
-  const mal = (soll.max.z - soll.min.z) / (b.max.z - b.min.z);
-  innen.scale.setScalar(mal);
-  innen.position.set((soll.min.x + soll.max.x) / 2 - (b.min.x + b.max.x) / 2 * mal, soll.min.y - b.min.y * mal, (soll.min.z + soll.max.z) / 2 - (b.min.z + b.max.z) / 2 * mal);
-  return huelle;
-}
-
-// ---------------------------------------------------------------- Das Modell in bewegliche Teile zerschneiden
-// Meshy liefert das Flugzeug als EINE starre Form. Damit Ruder, Klappen, Räder und Propeller sich bewegen, sortieren wir
-// jedes Dreieck nach der Stelle, an der es liegt, in ein Teil. Jedes Teil hängt an seinem Gelenk (wie bei der selbst gebauten Lerche).
-// Die Zahlen sind am Modell abgemessen (in Lerche-Metern, nachdem passeAn es hingelegt hat): Wer ein neues Modell nimmt, misst neu.
 const NULL3 = new THREE.Vector3();
 // Der Kasten um die Kabine (Lerche-Meter), in dem das fertige Modell im 3D-Cockpit weggeschnitten wird.
 // Sechs Ebenen, deren Pfeile nach außen zeigen; weggeschnitten wird nur, was hinter ALLEN sechs liegt (also im Kasten).
@@ -374,111 +356,19 @@ const NULL3 = new THREE.Vector3();
 const KABINE = [[1, 0, 0, -0.66], [-1, 0, 0, -0.66], [0, 1, 0, -0.93], [0, -1, 0, -0.56], [0, 0, 1, -0.93], [0, 0, -1, -1.32]]
   .map(([a, b, c, d]) => new THREE.Plane(new THREE.Vector3(a, b, c), d));
 const KABINE_WELT = KABINE.map(e => e.clone());
-const M_HINTERKANTE = a => -1.25 + (a - 0.8) * 0.058;   // Hinterkante des Flügels je Abstand a von der Mitte
-const M_RUDERTIEFE = 0.3;                               // Klappen und Querruder: die hinteren 30 cm des Flügels
-const M_KLAPPE = [0.72, 2.9], M_QUER = [2.9, 4.95];      // von … bis (Abstand von der Mitte)
-const M_HOEHE_GELENK = -4.475;                          // Höhenruder: alles hinter dieser Linie
-const M_SEITE = [[0.13, -4.57], [1.51, -5.07]];          // Seitenruder: Gelenk-Linie von unten [y, z] nach oben [y, z]
-const M_PROP_AB = 2.1, M_SPINNER = 0.19;                // Propeller: alles vor z = 2,1; die Haube ist 19 cm dick
-const M_FLUEGEL_Y = 0.6;                                // der Flügel liegt höher als das (am Gelenk sind es nur 0,73 bis 0,93 m)
-function zerlege(huelle) {
-  huelle.updateMatrixWorld(true);
-  let quelle = null; huelle.traverse(o => { if (o.isMesh && !quelle) quelle = o; });
-  let geo = quelle.geometry.clone().applyMatrix4(quelle.matrixWorld); const mat = quelle.material;
-  if (geo.index) geo = geo.toNonIndexed();
-  // Jede Ecke als Liste aller Werte (Ort, Richtung, Bild-Stelle …), jedes Dreieck als drei Ecken
-  const namen = Object.keys(geo.attributes), groesse = namen.map(n => geo.attributes[n].itemSize);
-  const ecke = i => namen.map(n => { const A = geo.attributes[n], w = []; for (let k = 0; k < A.itemSize; k++) w.push(A.array[i * A.itemSize + k]); return w; });
-  const ip = namen.indexOf('position');
-  let dreiecke = []; for (let i = 0; i < geo.attributes.position.count; i += 3) dreiecke.push([ecke(i), ecke(i + 1), ecke(i + 2)]);
-  const ort = e => e[ip], mitte = D => [0, 1, 2].map(k => (ort(D[0])[k] + ort(D[1])[k] + ort(D[2])[k]) / 3);
-  const misch = (u, v, t) => u.map((w, j) => w.map((x, k) => x + (v[j][k] - x) * t));
-  // Schnitt: Dreiecke in der Nähe (wo(x, y, z)), die über die Linie d = 0 reichen, werden an der Linie in drei Dreiecke geteilt.
-  // So entsteht eine glatte Kante statt einer Zickzack-Kante aus ganzen Dreiecken.
-  const schneide = (d, wo) => {
-    const neu = [];
-    for (const D of dreiecke) {
-      const m = mitte(D);
-      if (!wo(m[0], m[1], m[2])) { neu.push(D); continue; }
-      const w = D.map(e => d(...ort(e))), plus = w.map(x => x >= 0);
-      if (plus[0] === plus[1] && plus[1] === plus[2]) { neu.push(D); continue; }
-      const i = plus[0] !== plus[1] && plus[0] !== plus[2] ? 0 : plus[1] !== plus[0] && plus[1] !== plus[2] ? 1 : 2;   // die Ecke allein auf ihrer Seite
-      const A = D[i], B = D[(i + 1) % 3], C = D[(i + 2) % 3], wa = w[i], wb = w[(i + 1) % 3], wc = w[(i + 2) % 3];
-      const AB = misch(A, B, wa / (wa - wb)), AC = misch(A, C, wa / (wa - wc));
-      neu.push([A, AB, AC], [AB, B, C], [AB, C, AC]);
-    }
-    dreiecke = neu;
-  };
-  const seiteZ = y => M_SEITE[0][1] + (y - M_SEITE[0][0]) / (M_SEITE[1][0] - M_SEITE[0][0]) * (M_SEITE[1][1] - M_SEITE[0][1]);
-  const gelenkZ = a => M_HINTERKANTE(a) + M_RUDERTIEFE;
-  // Nabe des Propellers: Mitte der Haubenspitze
-  let nx = 0, ny = 0, nn = 0;
-  for (const D of dreiecke) for (const e of D) if (ort(e)[2] > 2.35) { nx += ort(e)[0]; ny += ort(e)[1]; nn++; }
-  const nabe = new THREE.Vector3(nn ? nx / nn : 0, nn ? ny / nn : 0, 2.19);
-  // Die Schnitte: Flügel-Ruder (Gelenk-Linie und Enden), Höhenruder, Seitenruder, Propeller, Räder
-  const amFluegel = (x, y, z) => y > M_FLUEGEL_Y && Math.abs(x) > 0.5 && Math.abs(x) < 5.2 && z < -0.4;
-  schneide((x, y, z) => z - gelenkZ(Math.abs(x)), amFluegel);
-  for (const a of [M_KLAPPE[0], M_KLAPPE[1], M_QUER[1]]) schneide((x, y, z) => Math.abs(x) - a, (x, y, z) => amFluegel(x, y, z) && z < gelenkZ(Math.abs(x)) + 0.1);
-  const amHeck = (x, y, z) => z < -4.2 && y < 0.3 && y > -0.3;
-  schneide((x, y, z) => z - M_HOEHE_GELENK, (x, y, z) => amHeck(x, y, z) && Math.abs(x) > 0.05);
-  schneide((x, y, z) => Math.abs(x) - 0.1, (x, y, z) => amHeck(x, y, z) && z < M_HOEHE_GELENK + 0.1);
-  schneide((x, y, z) => z - seiteZ(y), (x, y, z) => Math.abs(x) < 0.15 && y > 0.05 && z < -4.3);
-  schneide((x, y, z) => y - 0.14, (x, y, z) => Math.abs(x) < 0.15 && z < -4.4 && y < 0.3);
-  schneide((x, y, z) => z - M_PROP_AB, (x, y, z) => z > 1.95);
-  schneide((x, y, z) => y + 0.6, (x, y, z) => y < -0.45 && y > -0.75);
-  // Jedes Dreieck bekommt eine Schublade
-  const art = (x, y, z) => {
-    const a = Math.abs(x), s = x > 0 ? 'L' : 'R';
-    if (z > M_PROP_AB) return Math.hypot(x - nabe.x, y - nabe.y) < M_SPINNER ? 'spinner' : 'blatt';
-    if (y < -0.6) { if (a < 0.4 && z > 0.6) return 'rad0'; if (a > 0.7) return x > 0 ? 'rad1' : 'rad2'; }
-    if (y > M_FLUEGEL_Y && z < gelenkZ(a)) {
-      if (a > M_KLAPPE[0] && a <= M_KLAPPE[1]) return 'klappe' + s;
-      if (a > M_QUER[0] && a <= M_QUER[1]) return 'quer' + s;
-    }
-    if (a > 0.1 && z < M_HOEHE_GELENK && y < 0.14 && y > -0.25) return 'hoehe';
-    if (a < 0.1 && y > 0.14 && z < seiteZ(y)) return 'seite';
-    return 'fest';
-  };
-  const fach = {};
-  for (const D of dreiecke) { const m = mitte(D); (fach[art(...m)] || (fach[art(...m)] = [])).push(D); }
-  // Eine Form aus einer Schublade
-  const form = name => {
-    const L = fach[name] || [], g = new THREE.BufferGeometry();
-    namen.forEach((n, j) => {
-      const A = new Float32Array(L.length * 3 * groesse[j]); let k = 0;
-      for (const D of L) for (const e of D) for (const x of e[j]) A[k++] = x;
-      g.setAttribute(n, new THREE.BufferAttribute(A, groesse[j]));
-    });
-    g.computeBoundingSphere(); return new THREE.Mesh(g, mat);
-  };
-  // Mittlere Höhe der Ecken eines Teils in der Nähe von a (für die Gelenk-Linie der Flügel-Ruder)
-  const hoeheBei = (name, a) => {
-    let sy = 0, n = 0;
-    for (const D of fach[name] || []) for (const e of D) if (Math.abs(Math.abs(ort(e)[0]) - a) < 0.15) { sy += ort(e)[1]; n++; }
-    return n ? sy / n : 0.8;
-  };
-  const gruppe = new THREE.Group();
-  gruppe.add(form('fest'));
-  // Teil an ein Gelenk hängen: Gruppe am Gelenk-Punkt, die Form darin zurückgeschoben
-  const amGelenk = (name, ort, achse, eltern = gruppe) => {
-    const gel = new THREE.Group(); gel.position.copy(ort); gel.userData.achse = achse.clone().normalize();
-    const m = form(name); m.position.copy(ort).negate(); gel.add(m); eltern.add(gel); return gel;
-  };
-  const fluegelRuder = (name, [a0, a1]) => {
-    const sg = name.endsWith('L') ? 1 : -1, ecke = a => new THREE.Vector3(sg * a, hoeheBei(name, a), M_HINTERKANTE(a) + M_RUDERTIEFE);
-    const p0 = ecke(a0 + 0.1), p1 = ecke(a1 - 0.1), achse = p1.clone().sub(p0); if (achse.x < 0) achse.negate();
-    return amGelenk(name, p0, achse);
-  };
-  const T = { gruppe, nabe, propRadius: 0.58 };
-  T.klappeL = fluegelRuder('klappeL', M_KLAPPE); T.klappeR = fluegelRuder('klappeR', M_KLAPPE);
-  T.querL = fluegelRuder('querL', M_QUER); T.querR = fluegelRuder('querR', M_QUER);
-  T.hoehe = amGelenk('hoehe', new THREE.Vector3(0, 0.04, M_HOEHE_GELENK), new THREE.Vector3(1, 0, 0));
-  T.seite = amGelenk('seite', new THREE.Vector3(0, M_SEITE[0][0], M_SEITE[0][1]), new THREE.Vector3(0, M_SEITE[1][0] - M_SEITE[0][0], M_SEITE[1][1] - M_SEITE[0][1]));
+// ---------------------------------------------------------------- Die beweglichen Teile
+// Die Datei modelle/lerche_teile.glb kommt schon zerlegt aus Blender (tools/blender/beweglich.py): Jedes Ruder, jedes Rad und der Propeller
+// ist ein eigenes, rundum geschlossenes Teil. Der Ort eines Teils ist sein Drehpunkt, in userData.achse steht seine Dreh-Achse.
+// Maße, Lage und Achsen stimmen schon (Lerche-Meter, Nase nach +z); wo geschnitten wird, steht im Blender-Skript.
+function teileVon(szene) {
+  const gruppe = szene.clone(), T = { gruppe, propRadius: 0.58 }, hol = n => gruppe.getObjectByName(n);
+  for (const n of ['klappeL', 'klappeR', 'querL', 'querR', 'hoeheL', 'hoeheR', 'seite']) { const o = hol(n); o.userData.achse = new THREE.Vector3(...o.userData.achse).normalize(); T[n] = o; }
   // Räder mit Verkleidung federn nur hoch und runter (wie bei der selbst gebauten Lerche)
-  T.raeder = ['rad0', 'rad1', 'rad2'].map(n => { const g = new THREE.Group(); g.add(form(n)); gruppe.add(g); return g; });
+  T.raeder = ['rad0', 'rad1', 'rad2'].map(hol);
   // Propeller: Haube und Blätter drehen sich um die Nabe; bei schnellem Motor sieht man statt der Blätter die Scheibe
-  T.prop = new THREE.Group(); T.prop.position.copy(nabe); gruppe.add(T.prop);
-  for (const n of ['spinner', 'blatt']) { const m = form(n); m.position.copy(nabe).negate(); T.prop.add(m); if (n === 'blatt') T.blaetter = m; }
+  T.blaetter = hol('blatt'); T.nabe = T.blaetter.position.clone();
+  T.prop = new THREE.Group(); T.prop.position.copy(T.nabe); gruppe.add(T.prop);
+  for (const o of [hol('haube'), T.blaetter]) { o.position.set(0, 0, 0); T.prop.add(o); }
   // Lampen, Staurohr-Hülle und Bremskeile an die Stellen des Modells
   T.lampen = {
     rot: new THREE.Vector3(5.28, 1.0, 0.0), gruen: new THREE.Vector3(-5.28, 1.0, 0.0),
@@ -486,7 +376,6 @@ function zerlege(huelle) {
     dreh: new THREE.Vector3(0, 1.64, -5.1), lande: new THREE.Vector3(1.6, 0.98, 0.33), heck: new THREE.Vector3(0, 0.12, -5.12)
   };
   T.huelle = new THREE.Vector3(0, 0.25, -0.65); T.keile = new THREE.Vector3(0, 0, -0.12);
-  T.zahl = Object.fromEntries(Object.entries(fach).map(([k, v]) => [k, v.length]));
   return T;
 }
 

@@ -1,0 +1,229 @@
+# Schneidet Flugzeuge in Blender in bewegliche Teile – mit geschlossenen Schnittflächen.
+#
+# Meshy liefert ein Flugzeug als EINE hohle Schale. Früher zerschnitt das Spiel sie beim Laden selbst: Schlug ein Ruder aus, sah man an der
+# Kante ins hohle Innere. Hier schneidet Blender mit „Boolean“ (Körper minus Körper). Dabei entstehen neue Flächen genau am Schnitt, jedes
+# Teil ist danach rundum zu, und zwischen Flügel und Ruder bleibt ein schmaler Spalt wie bei einem echten Flugzeug.
+#
+#   lerche(ordner)     : modelle/lerche_meshy.glb   → modelle/lerche_teile.glb (Rumpf, 4 Flügel-Ruder, Höhen- und Seitenruder, 3 Räder, Haube, Blätter)
+#   propeller(ordner)  : modelle/sperber_leicht.glb, reiher_leicht.glb bekommen die Propellerblätter als eigene Teile
+#
+# Läuft über den Blender-Konnektor in einer offenen Sitzung (eigene Szene, alles andere bleibt, wie es ist; danach wird aufgeräumt):
+#   ns = {}; exec(compile(open('…/tools/blender/beweglich.py').read(), 'beweglich', 'exec'), ns); print(ns['lerche']('…/Flight-Sim'), ns['propeller']('…/Flight-Sim'))
+# oder ohne Fenster:  python tools/blender/beweglich.py <Ordner Flight-Sim> [lerche|propeller]
+#
+# Alle Orte sind in Spiel-Achsen angegeben: x = zur linken Fläche, y = oben, z = vorn. Blender hat z oben: (x, y, z) → (x, −z, y).
+# Vorlage der Lerche: das ganze Modell von Meshy, nur noch in der Git-Geschichte:  git checkout f071b97 -- modelle/lerche_meshy.glb   (nicht wieder einchecken)
+import bpy, bmesh, os, sys
+from math import cos, sin, pi
+from mathutils import Matrix, Vector
+
+SPIEL = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))      # Spiel → Blender
+SPALT = 0.006                                                                  # so viele Meter Luft an jeder Schnittkante
+
+
+def B(x, y, z):
+    return Vector((x, -z, y))
+
+
+# ---------------------------------------------------------------- eigene Szene auf und wieder zu
+class Werkstatt:
+    """Eine leere Szene zum Arbeiten. Am Ende verschwindet nur, was hier dazugekommen ist."""
+    ARTEN = ('objects', 'meshes', 'materials', 'images')
+
+    def __enter__(self):
+        self.alt = {k: {x.session_uid for x in getattr(bpy.data, k)} for k in self.ARTEN}      # Nummern statt Verweise: sonst stürzt Blender beim Löschen ab
+        self.fenster = bpy.context.window
+        if self.fenster:
+            self.vorher = self.fenster.scene; self.S = bpy.data.scenes.new('Flugsim Werkstatt'); self.fenster.scene = self.S
+        else:
+            self.S = bpy.context.scene
+            for o in list(self.S.objects):
+                bpy.data.objects.remove(o)
+        return self
+
+    def __exit__(self, *_):
+        for k in self.ARTEN:
+            neu = [x for x in getattr(bpy.data, k) if x.session_uid not in self.alt[k]]
+            if neu:
+                bpy.data.batch_remove(neu)
+        if self.fenster:
+            self.fenster.scene = self.vorher; bpy.data.scenes.remove(self.S)
+
+    def lade(self, datei):
+        bpy.ops.import_scene.gltf(filepath=datei)
+        o = next(x for x in self.S.objects if x.type == 'MESH')
+        o.data.transform(o.matrix_world); o.parent = None; o.matrix_world = Matrix()
+        for x in [x for x in self.S.objects if x is not o]:
+            bpy.data.objects.remove(x)
+        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5); bm.to_mesh(o.data); bm.free()
+        return o
+
+    def koerper(self, punkte, flaechen, uv):
+        """Ein Schneide-Körper aus Punkten (Spiel-Achsen). Alle Ecken zeigen auf dieselbe Stelle im Farbbild (uv): So werden die Schnittflächen einfarbig."""
+        me = bpy.data.meshes.new('schnitt'); me.from_pydata([B(*p) for p in punkte], [], flaechen)
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+        l = me.uv_layers.new(name='UVMap'); [setattr(d, 'uv', uv) for d in l.data]
+        o = bpy.data.objects.new('schnitt', me); self.S.collection.objects.link(o); return o
+
+    def prisma(self, ecken, tief, uv):
+        """Vieleck `ecken` (Liste von Punkten) um den Vektor `tief` in die Länge gezogen"""
+        n = len(ecken); p = list(ecken) + [tuple(a + b for a, b in zip(e, tief)) for e in ecken]
+        return self.koerper(p, [list(range(n))[::-1], list(range(n, 2 * n))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)], uv)
+
+    def rechne(self, o, schnitt, art, name=None):
+        """art = 'INTERSECT' (nur was im Schneide-Körper liegt, als neues Teil) oder 'DIFFERENCE' (alles andere, am Teil selbst)"""
+        if art == 'INTERSECT':
+            k = o.copy(); k.data = o.data.copy(); self.S.collection.objects.link(k); o = k
+        if name:
+            o.name = o.data.name = name
+        m = o.modifiers.new('schnitt', 'BOOLEAN'); m.object = schnitt; m.operation = art; m.solver = 'EXACT'; m.material_mode = 'INDEX'
+        self.S.view_layers[0].objects.active = o; bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.clear(); alt = o.data; o.data = me; me.name = o.name; bpy.data.meshes.remove(alt)
+        return o
+
+    def weich(self, o, grad):
+        for x in self.S.objects:
+            x.select_set(x is o)
+        self.S.view_layers[0].objects.active = o
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        bpy.ops.object.shade_smooth_by_angle(angle=grad * pi / 180)
+        # „nach Winkel“ hängt sonst als Modifier am Objekt; der Export wendet ihn an
+
+    def gelenk(self, o, ort, achse=None):
+        """Drehpunkt in die Mitte des Teils legen und die Achse dazuschreiben (kommt im Spiel als userData.achse an)"""
+        p = B(*ort); o.data.transform(Matrix.Translation(-p)); o.location = p
+        if achse:
+            o['achse'] = [float(a) for a in achse]
+
+    def schreibe(self, ziel, teile, **mehr):
+        for x in self.S.objects:
+            x.select_set(x in teile)
+        bpy.ops.export_scene.gltf(filepath=ziel, export_format='GLB', use_selection=True, export_image_format='AUTO', export_animations=False, export_extras=True, export_apply=True, **mehr)
+
+
+def dreiecke(o):
+    o.data.calc_loop_triangles(); return len(o.data.loop_triangles)
+
+
+def zu(o):
+    """Ist das Teil rundum geschlossen? Zahl der offenen Kanten"""
+    bm = bmesh.new(); bm.from_mesh(o.data); n = sum(1 for e in bm.edges if e.is_boundary); bm.free(); return n
+
+
+# ---------------------------------------------------------------- die Lerche
+# So wird das Modell von Meshy zur Lerche in Metern (am Spiel abgelesen: gleiche Länge und Mitte wie die selbst gebaute Lerche)
+MAL, SCHIEB = 5.515274161, (0.0032288, 0.2159585, -1.5080630)
+KANTE = lambda a: -1.25 + (a - 0.8) * 0.058           # Hinterkante des Flügels je Abstand a von der Mitte
+TIEF = 0.3                                            # Klappen und Querruder: die hinteren 30 cm
+GELENK = lambda a: KANTE(a) + TIEF
+KLAPPE, QUER = (0.72, 2.9), (2.9, 4.95)               # von … bis (Abstand von der Mitte)
+HOEHE_Z = -4.475                                      # Gelenk des Höhenruders
+SEITE = ((0.13, -4.57), (1.51, -5.07))                # Gelenk des Seitenruders, von unten (y, z) nach oben
+PROP_AB, NABE, HAUBE = 2.1, (0.0018, 0.334, 2.19), 0.19
+
+
+def lerche(ordner, ziel=None):
+    with Werkstatt() as w:
+        o = w.lade(os.path.join(ordner, 'modelle', 'lerche_meshy.glb'))
+        # Datei (Blender-Achsen) → Spiel-Achsen → Nase nach vorn drehen (x, y, z) → (z, y, −x) → Meter → Blender
+        dreh = Matrix(((0, 0, 1, 0), (0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 0, 1)))
+        o.data.transform(SPIEL @ Matrix.Translation(SCHIEB) @ Matrix.Scale(MAL, 4) @ dreh @ SPIEL.inverted())
+        vorher = dreiecke(o); uvs = o.data.uv_layers.active.data
+        # die Farbe der Schnittflächen: eine Stelle mitten auf dem weißen Flügel (Oberseite, Spiel-Ort 3 | oben | −0,4)
+        f = min((p for p in o.data.polygons if p.normal.z > 0.8), key=lambda p: (p.center - B(3.4, 1.0, -0.4)).length); weiss = uvs[f.loop_start].uv.copy()
+        # die drei Räder mit Verkleidung sind schon eigene Inseln
+        bm = bmesh.new(); bm.from_mesh(o.data); inseln, offen = [], set(bm.verts)
+        while offen:
+            a = offen.pop(); st, c = [a], [a]
+            while st:
+                for e in st.pop().link_edges:
+                    for b in e.verts:
+                        if b in offen:
+                            offen.discard(b); st.append(b); c.append(b)
+            inseln.append([v.index for v in c])
+        bm.free(); inseln.sort(key=len, reverse=True)
+        teile = []
+        for ids in inseln[1:]:
+            k = o.copy(); k.data = o.data.copy(); w.S.collection.objects.link(k); s = set(ids)
+            bm = bmesh.new(); bm.from_mesh(k.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in s], context='VERTS'); bm.to_mesh(k.data); bm.free()
+            m = sum((v.co for v in k.data.vertices), Vector()) / len(k.data.vertices); k.name = 'rad0' if m.y < -0.6 else 'rad1' if m.x > 0 else 'rad2'; teile.append(k)
+        s = set(inseln[0]); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in s], context='VERTS'); bm.to_mesh(o.data); bm.free()
+        o.name = 'fest'
+        # Schneide-Körper: g = Luft. Beim Teil selbst ist er etwas kleiner (−SPALT), am Rumpf etwas größer (+SPALT)
+        def fluegel(sg, a0, a1, g):
+            a0, a1 = a0 - g, a1 + g
+            return w.prisma([(sg * a0, 0.6, GELENK(a0) + g), (sg * a1, 0.6, GELENK(a1) + g), (sg * a1, 0.6, -2.2), (sg * a0, 0.6, -2.2)], (0, 0.9, 0), weiss)
+        def hoehe(sg, g):
+            return w.prisma([(sg * (0.1 - g), -0.25, HOEHE_Z + g), (sg * 2.6, -0.25, HOEHE_Z + g), (sg * 2.6, -0.25, -6.2), (sg * (0.1 - g), -0.25, -6.2)], (0, 0.42, 0), weiss)
+        def seite(g):
+            z = lambda y: SEITE[0][1] + (y - SEITE[0][0]) / (SEITE[1][0] - SEITE[0][0]) * (SEITE[1][1] - SEITE[0][1]) + g
+            return w.prisma([(-0.3, 0.2 - g, z(0.2 - g)), (-0.3, 1.9, z(1.9)), (-0.3, 1.9, -6.5), (-0.3, 0.2 - g, -6.5)], (0.6, 0, 0), weiss)
+        def nabe(r, z0, z1, n=40):
+            return w.prisma([(NABE[0] + r * cos(2 * pi * i / n), NABE[1] + r * sin(2 * pi * i / n), z0) for i in range(n)], (0, 0, z1 - z0), weiss)
+        schnitte = [(f'{n}{"L" if sg > 0 else "R"}', (lambda g, sg=sg, v=v: fluegel(sg, *v, g))) for sg in (1, -1) for n, v in (('klappe', KLAPPE), ('quer', QUER))]
+        schnitte += [('hoeheL', lambda g: hoehe(1, g)), ('hoeheR', lambda g: hoehe(-1, g)), ('seite', seite), ('prop', lambda g: nabe(1.2, PROP_AB - g, 3.0))]
+        fertig = {}
+        for name, form in schnitte:
+            fertig[name] = w.rechne(o, form(-SPALT if name != 'prop' else 0), 'INTERSECT', name)
+        for name, form in schnitte:
+            w.rechne(o, form(SPALT if name != 'prop' else 0), 'DIFFERENCE')
+        # Propeller: Haube und Blätter trennen (die Blätter verschwinden bei schnellem Motor)
+        fertig['blatt'] = w.rechne(fertig['prop'], nabe(HAUBE, 1.9, 3.2), 'INTERSECT', 'haube'); fertig['haube'] = fertig.pop('blatt')
+        w.rechne(fertig['prop'], nabe(HAUBE, 1.9, 3.2), 'DIFFERENCE', 'blatt'); fertig['blatt'] = fertig.pop('prop')
+        # Gelenke
+        mitte_y = lambda t, a: (lambda ys: sum(ys) / len(ys))([v.co.z for v in t.data.vertices if abs(abs(v.co.x) - a) < 0.15])
+        for sg, s in ((1, 'L'), (-1, 'R')):
+            for n, (a0, a1) in (('klappe', KLAPPE), ('quer', QUER)):
+                t = fertig[n + s]; p = [(sg * a, mitte_y(t, a), GELENK(a)) for a in (a0 + 0.1, a1 - 0.1)]
+                achse = [b - a for a, b in zip(*p)]; achse = [-x for x in achse] if achse[0] < 0 else achse
+                w.gelenk(t, p[0], achse)
+        for n in ('hoeheL', 'hoeheR'):
+            w.gelenk(fertig[n], (0, 0.04, HOEHE_Z), (1, 0, 0))
+        w.gelenk(fertig['seite'], (0, SEITE[0][0], SEITE[0][1]), (0, SEITE[1][0] - SEITE[0][0], SEITE[1][1] - SEITE[0][1]))
+        w.gelenk(fertig['haube'], NABE); w.gelenk(fertig['blatt'], NABE)
+        teile = [o] + teile + list(fertig.values())
+        for t in teile:
+            w.weich(t, 40)
+        bericht = {t.name: (dreiecke(t), zu(t)) for t in teile}
+        w.schreibe(ziel or os.path.join(ordner, 'modelle', 'lerche_teile.glb'), teile)
+    return f'Lerche: vorher {vorher} Dreiecke; Teile (Dreiecke, offene Kanten): {bericht}'
+
+
+# ---------------------------------------------------------------- Propellerblätter der anderen Flugzeuge
+# In den Achsen und Maßen der Datei (Spiel-Achsen, Nase nach −x): von … bis in x, Naben (y, z), Halbmesser der Blätter und der Haube
+PROPELLER = {
+    'sperber': dict(x=(-0.737, -0.694), naben=[(-0.006, 0.0)], aussen=0.25, haube=0.034),
+    'reiher': dict(x=(-0.312, -0.266), naben=[(-0.040, 0.276), (-0.040, -0.276)], aussen=0.136, haube=0.026),
+}
+
+
+def propeller(ordner, nur=None, nach=None):
+    aus = []
+    for name, P in PROPELLER.items():
+        if nur and name not in nur:
+            continue
+        with Werkstatt() as w:
+            o = w.lade(os.path.join(ordner, 'modelle', name + '_leicht.glb')); o.name = 'fest'
+            if len(w.S.objects) != 1:
+                raise RuntimeError(name + ' ist schon zerlegt')
+            uv = (0.002, 0.002); x0, x1 = P['x']; teile = [o]
+            rohr = lambda n, r, a, b, k=32: w.prisma([(a, n[0] + r * cos(2 * pi * i / k), n[1] + r * sin(2 * pi * i / k)) for i in range(k)], (b - a, 0, 0), uv)
+            for i, n in enumerate(P['naben']):
+                ring = w.rechne(rohr(n, P['aussen'], x0, x1), rohr(n, P['haube'], x0 - 0.1, x1 + 0.1), 'DIFFERENCE')
+                t = w.rechne(o, ring, 'INTERSECT', f'blatt{i}'); w.rechne(o, ring, 'DIFFERENCE')
+                w.gelenk(t, ((x0 + x1) / 2, *n), (-1, 0, 0)); teile.append(t)
+            for t in teile:
+                w.S.view_layers[0].objects.active = t
+                for p in t.data.polygons:
+                    p.use_smooth = True
+            aus.append(f'{name}: ' + str({t.name: (dreiecke(t), zu(t)) for t in teile}))
+            w.schreibe(os.path.join(nach or os.path.join(ordner, 'modelle'), name + '_leicht.glb'), teile)
+    return aus
+
+
+if __name__ == '__main__' and bpy.app.background:
+    werte = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    if not werte[1:] or 'lerche' in werte:
+        print(lerche(werte[0]))
+    if not werte[1:] or 'propeller' in werte:
+        print(propeller(werte[0]))

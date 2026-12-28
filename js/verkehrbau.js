@@ -11,7 +11,7 @@
 // damit das Fahrwerk im Flug verschwinden kann.
 // Achsen: x = zur linken Fläche, y = oben, z = vorn. Der Nullpunkt liegt am Boden unter dem Flugzeug (Räder stehen auf y = 0).
 import { Teil, Ansicht, rumpf, flaeche, spitze, dreh, strebe, feld, einfarbig, leinwand, farbFelder, schrift, vieleck, glasMalen, lackMaterial, BILD } from './flugzeugteile.js';
-import { MODELLE, NAH, ladeModell, aufMass } from './verkehrmodelle.js';
+import { MODELLE, NAH, ladeModell, aufMass, geladen } from './verkehrmodelle.js';
 const THREE = window.THREE;
 const GRAD = Math.PI / 180;
 const M4 = () => new THREE.Matrix4();
@@ -445,11 +445,14 @@ export function baueVerkehr(typ, lack) {
     for (const f of [F.fest, F.fahrwerk]) { f.computeBoundingBox(); b.copy(f.boundingBox); soll.union(b); }
     const teile = aufMass(typ, soll, T.fahrwerk.fest, T.triebwerke);
     if (!teile) return;
-    echt = { fest: new THREE.Mesh(teile.fest, fertig.stoff), fw: teile.fahrwerk ? new THREE.Mesh(teile.fahrwerk, fertig.stoff) : null };
+    echt = { fest: new THREE.Mesh(teile.fest, fertig.stoff), fw: teile.fahrwerk ? new THREE.Mesh(teile.fahrwerk, fertig.stoff) : null,
+      blaetter: teile.blaetter.map(t => { const m = new THREE.Mesh(t.geo, fertig.stoff); m.position.copy(t.nabe); m.visible = false; g.add(m); return m; }) };
+    // Bei laufendem Motor sieht man die Blätter nur verwischt: dasselbe Material, aber durchscheinend
+    if (echt.blaetter.length) { echt.schnell = fertig.stoff.clone(); echt.schnell.transparent = true; echt.schnell.opacity = 0.35; echt.schnell.depthWrite = false; }
     echt.fest.visible = false; g.add(echt.fest);
     if (echt.fw) { echt.fw.visible = false; g.add(echt.fw); }
   });
-  const scheiben = Te.scheiben.map(([x, y, z, R]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(R, 24), SCHEIBE); m.position.set(x, y, z); g.add(m); return m; });
+  const scheiben = Te.scheiben.map(([x, y, z, R]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(R, 24), SCHEIBE); m.position.set(x, y, z); m.userData.ort = m.position.clone(); g.add(m); return m; });
   const lampe = (farbe, x, y, z, gross) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: scheinBild(), color: farbe, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     s.position.set(x, y, z); s.scale.set(gross, gross, 1); s.userData.gross = gross; g.add(s); return s;
@@ -471,6 +474,9 @@ export function baueVerkehr(typ, lack) {
       const laeuft = a.motor !== false && T.triebwerke.length > 0;
       if (prop) prop.visible = !laeuft && !nah; for (const s of scheiben) s.visible = laeuft;
       uhr += dt;
+      if (echt) for (const m of echt.blaetter) { m.visible = nah; m.material = laeuft ? echt.schnell : geladen(typ).stoff; if (laeuft) m.rotation.z += 19 * dt; }
+      // Die verwischte Scheibe sitzt an der Nabe des Modells, das man gerade sieht (die Triebwerke liegen dort etwas anders)
+      for (const s of scheiben) { const m = nah && echt.blaetter.find(b => Math.sign(Math.round(b.position.x)) === Math.sign(Math.round(s.userData.ort.x))); s.position.copy(m ? m.position : s.userData.ort); }
       // Lichter wachsen mit dem Abstand ein wenig mit, damit man andere Flugzeuge von weitem blinken sieht
       const mal = Math.max(1, abstand / 350), an = a.licht !== false && T.art !== 'segler';
       for (const n in L) { const s = L[n]; s.scale.setScalar(s.userData.gross * (n.startsWith('blitz') || n === 'dreh' || n === 'lande' ? mal : Math.sqrt(mal))); }

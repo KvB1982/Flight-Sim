@@ -14,6 +14,7 @@
 # NICHT in ein offenes Blender-Fenster laden (auch nicht über den Blender-Konnektor): Das Programm räumt die Datei leer.
 # Die Vorlagen sind die schweren Dateien modelle/<name>_meshy.glb. Sie liegen nur noch in der Git-Geschichte; zurückholen:
 #   git checkout 280a20d -- modelle/cockpit_tuer_meshy.glb        (danach nicht mit einchecken)
+# Danach für Sperber und Reiher `beweglich.py … propeller` laufen lassen: Es macht die Propellerblätter wieder zu eigenen Teilen.
 import bpy, os, sys, time
 
 # Name der Datei ohne _meshy.glb → so viele Dreiecke, Kantenlänge der Bilder

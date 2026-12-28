@@ -7,7 +7,7 @@ Alle Maße in Metern, Lerche-Maße: x = links, y = oben, z = vorn, Nullpunkt = S
 
 ## Grundsatz: innen folgt außen
 
-Die Kabine sitzt im Meshy-Außenmodell (`modelle/lerche_meshy.glb`). Von innen wird das Modell in der Kiste
+Die Kabine sitzt im Meshy-Außenmodell (`modelle/lerche_teile.glb`, bis 28.12.2026 `lerche_meshy.glb`). Von innen wird das Modell in der Kiste
 |x| < 0,66, y −0,56 … 0,93, z −1,32 … 0,93 aufgeschnitten (`KABINE` in `js/flugzeugbau.js`); alles außerhalb
 (Haube, Flügel, Streben) sieht man durch die Scheiben. Deshalb wird innen nichts geschätzt, sondern am Außenmodell gemessen:
 

@@ -24,13 +24,14 @@ export function ladeModell(typ) {
   if (!M) return Promise.resolve(null);
   if (!LADEN[typ]) LADEN[typ] = new Promise(ok => new GLTFLoader().load(new URL('../modelle/' + M.datei, import.meta.url).href, gltf => {
     gltf.scene.updateMatrixWorld(true);
-    let geo = null, map = null, rund = null;
-    gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; rund = o.material.normalMap; } });
+    let geo = null, map = null, rund = null; const blaetter = [];      // blaetter = Propeller als eigene Teile (tools/blender/beweglich.py), Drehpunkt = Nabe
+    gltf.scene.traverse(o => { if (o.isMesh && o.name.startsWith('blatt')) { const n = new THREE.Vector3(); o.matrixWorld.decompose(n, new THREE.Quaternion(), new THREE.Vector3()); blaetter.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld).translate(-n.x, -n.y, -n.z), nabe: n }); }
+      else if (o.isMesh && !geo) { geo = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; rund = o.material.normalMap; } });
     if (!geo) { ok(null); return; }
     // Das Spiel rechnet ohne sRGB-Umwandlung und mit Lambert-Licht wie alles andere
     if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
-    nachVorn(geo);
-    ok(FERTIG[typ] = { geo, stoff: new THREE.MeshPhongMaterial({ map, normalMap: rund || null, color: 0xd6d8dc, specular: 0x3a3a38, shininess: 40, side: THREE.DoubleSide }) });
+    const w = nachVorn(geo); for (const t of blaetter) { t.geo.rotateY(w); t.nabe.applyAxisAngle(new THREE.Vector3(0, 1, 0), w); }
+    ok(FERTIG[typ] = { geo, blaetter, stoff: new THREE.MeshPhongMaterial({ map, normalMap: rund || null, color: 0xd6d8dc, specular: 0x3a3a38, shininess: 40, side: THREE.DoubleSide }) });
   }, undefined, f => { console.warn('Modell nicht geladen: ' + typ, f); ok(null); }));
   return LADEN[typ];
 }
@@ -45,7 +46,7 @@ function nachVorn(geo) {
   const dx = p.getX(top) - m.x, dz = p.getZ(top) - m.z;
   // Richtung zur Nase = weg vom Leitwerk; wir drehen um y, bis sie auf +z zeigt
   const nase = Math.abs(dx) > Math.abs(dz) ? [-Math.sign(dx), 0] : [0, -Math.sign(dz)];
-  geo.rotateY(Math.atan2(-nase[0], nase[1]));
+  const w = Math.atan2(-nase[0], nase[1]); geo.rotateY(w); return w;
 }
 
 // Legt das Modell genau auf das selbst gebaute Muster: gleich lang, gleiche Mitte, Räder auf derselben Höhe.
@@ -55,10 +56,12 @@ export function aufMass(typ, soll, festesFahrwerk, triebwerke = []) {
   const F = FERTIG[typ];
   if (!F) return null;
   const g = F.geo.clone(), b = new THREE.Box3().setFromBufferAttribute(g.attributes.position);
+  for (const t of F.blaetter) { t.geo.computeBoundingBox(); b.union(t.geo.boundingBox.clone().translate(t.nabe)); }
   const mal = (soll.max.z - soll.min.z) / (b.max.z - b.min.z);
   g.scale(mal, mal, mal);
-  g.translate((soll.min.x + soll.max.x) / 2 - (b.min.x + b.max.x) / 2 * mal, soll.min.y - b.min.y * mal, (soll.min.z + soll.max.z) / 2 - (b.min.z + b.max.z) / 2 * mal);
-  if (festesFahrwerk) return { fest: g, fahrwerk: null };
+  const hin = new THREE.Vector3((soll.min.x + soll.max.x) / 2 - (b.min.x + b.max.x) / 2 * mal, soll.min.y - b.min.y * mal, (soll.min.z + soll.max.z) / 2 - (b.min.z + b.max.z) / 2 * mal); g.translate(hin.x, hin.y, hin.z);
+  const blaetter = F.blaetter.map(t => ({ geo: t.geo.clone().scale(mal, mal, mal), nabe: t.nabe.clone().multiplyScalar(mal).add(hin) }));
+  if (festesFahrwerk) return { fest: g, fahrwerk: null, blaetter };
   // Fahrwerk = alle Dreiecke, deren Mitte unter dem Bauch liegt, aber nicht in einem Triebwerk unter dem Flügel
   const festUnten = soll.min.y + (MODELLE[typ].fwBis || 0.8);
   const gondeln = triebwerke.filter(t => t.art === 'jet' && t.x).map(t => [t.x - t.r * 1.3, t.x + t.r * 1.3]);
@@ -72,5 +75,5 @@ export function aufMass(typ, soll, festesFahrwerk, triebwerke = []) {
     for (const k in p) { const a = p[k], s = a.itemSize; for (let j = 0; j < 3; j++) for (let c = 0; c < s; c++) ziel[k].push(a.array[(t + j) * s + c]); }
   }
   const form = L => { const f = new THREE.BufferGeometry(); for (const k in L) f.setAttribute(k, new THREE.Float32BufferAttribute(L[k], p[k].itemSize)); f.computeBoundingSphere(); return f; };
-  return { fest: form(oben), fahrwerk: form(unten) };
+  return { fest: form(oben), fahrwerk: form(unten), blaetter };
 }

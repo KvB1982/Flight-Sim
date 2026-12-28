@@ -20,7 +20,7 @@ const TAKT = 1 / 30;                  // so oft werden Uhren und Funkgeräte neu
 
 // ---------------------------------------------------------------- Bauplan: Maße der Kabine
 // Seit 07.12.2026 abends nach Kristians Vorbild-Fotos neu vermessen (Bauplan: docs/cockpit_bauplan.md). Die Kabine passt jetzt genau
-// in das fertige Modell von außen (modelle/lerche_meshy.glb): Außen liegt der Fuß der Frontscheibe bei y 0,58, das Dach bei 0,95,
+// in das fertige Modell von außen (modelle/lerche_teile.glb): Außen liegt der Fuß der Frontscheibe bei y 0,58, das Dach bei 0,95,
 // der Flügel ab 0,73, der Bauch bei −0,48, die Seitenwand bei ±0,57. Vorher saß das Cockpit 25–30 cm zu tief und war zu schmal.
 const K = {
   wand: 0.55,            // Innenseite der Seitenwand (außen ist der Rumpf 0,57–0,60 breit)
@@ -387,7 +387,7 @@ function einpassen(T, dreh, ziel) {
 // Die Frontscheibe selbst baut das Cockpit nicht: Durch sie sieht man das fertige Modell von außen (Motorhaube, Flügel, Streben),
 // das in der Kabine abgeschnitten wird (js/flugzeugbau.js, KABINE). Deshalb passen innen und außen genau zusammen.
 const OBEN = x => BR.oben - 0.02 * (x / 0.40) ** 2;                 // Oberkante des Bretts (Brett-Maße), in der Mitte am höchsten
-// ---- Maße vom Modell von außen (modelle/lerche_meshy.glb), mit Strahlen gemessen – Bauplan: docs/cockpit_bauplan.md
+// ---- Maße vom Modell von außen (modelle/lerche_teile.glb), mit Strahlen gemessen – Bauplan: docs/cockpit_bauplan.md
 // Höhe der Motorhaube kurz vor der Schnittkante (z 0,95) für x = 0, 0,02, 0,04 … 0,52
 const HAUBE = [0.576, 0.576, 0.576, 0.576, 0.576, 0.575, 0.574, 0.574, 0.573, 0.572, 0.570, 0.568, 0.567, 0.565, 0.564, 0.563, 0.561, 0.559, 0.555, 0.550, 0.547, 0.539, 0.52, 0.516, 0.487, 0.443, 0.34];
 const cowlY = x => { const a = Math.min(Math.abs(x), 0.52) / 0.02, i = Math.min(Math.floor(a), HAUBE.length - 2); return HAUBE[i] + (HAUBE[i + 1] - HAUBE[i]) * (a - i); };
