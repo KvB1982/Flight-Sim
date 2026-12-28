@@ -100,7 +100,7 @@ export class Kamera {
     if (C) C.zeige(blick.d3);
     lerche.gruppe.visible = E.kamera !== 'cockpit' || blick.brettWeg || blick.d3;
     // Im gemalten Cockpit die selbst gebaute Lerche; im 3D-Cockpit das fertige Modell, in der Kabine abgeschnitten (man sieht Haube, Flügel, Streben)
-    lerche.sicht(E.modell !== false, E.kamera === 'cockpit', blick.d3 && E.modell !== false);
+    lerche.sicht(E.modell !== false, E.kamera === 'cockpit', blick.d3);
     if (E.kamera === 'cockpit') {
       // Der Kopf des Piloten. Das Instrumentenbrett verdeckt unten das Bild, deshalb liegt der Horizont weiter oben.
       Q.set(f.q[0], f.q[1], f.q[2], f.q[3]);

@@ -277,7 +277,8 @@ export function baueLerche(lack = 'schule') {
     const m = zustand.form, T = zustand.teile, an = !!(m && (zustand.kabine || (zustand.modell && !zustand.innen)));
     if (m) m.visible = an; zustand.zeigt = an;
     if (m) m.traverse(o => { if (o.isMesh) o.material.clippingPlanes = zustand.kabine ? KABINE_WELT : null; });
-    for (const o of selbst) o.visible = !an;
+    // Solange das fertige Modell noch lädt, bleibt die selbst gebaute Lerche im 3D-Cockpit unsichtbar: Ihre Motorhaube ragte sonst als weiße Fläche ins Bild
+    for (const o of selbst) o.visible = !an && !zustand.kabine;
     // Scheibe, Lampen, Hülle und Keile an die Stellen des Modells schieben (oder zurück)
     prop.position.copy(an ? T.nabe : ortSelbst.prop);
     scheibe.scale.setScalar(an ? T.propRadius / 0.95 : 1); scheibe.material.opacity = zustand.kabine || zustand.innen ? 0.55 : 1;      // innen noch zarter

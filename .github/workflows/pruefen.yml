@@ -1,4 +1,4 @@
-# Bei jedem Pull Request und jedem Stand auf main laufen die sieben Prüfwerkzeuge von allein.
+# Bei jedem Pull Request und jedem Stand auf main laufen die Prüfwerkzeuge von allein.
 # Sie brauchen nur Node, keine Pakete und keinen Browser.
 name: Prüfwerkzeuge
 on:
@@ -40,3 +40,5 @@ jobs:
         run: node tools/herausforderungen.mjs
       - name: Springen im Flug
         run: node tools/sprung.mjs
+      - name: Pilotenakte
+        run: node tools/laufbahn.mjs

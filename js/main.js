@@ -19,8 +19,10 @@ import { maleNachflug } from './nachflug.js';
 import { SCHALTER, neueSysteme, schalte, anlassen, sysSchritt, sysRuder, liter } from './systeme.js';
 import { Ablauf, MODI, ladeBuch, ladeZustand, schreibeBuch, schreibeEintrag, minuten } from './checklisten.js';
 import { STELLEN, Geher, weltOrt } from './rundgang.js';
+import { buche, pruefe, lies, naechster } from './laufbahn.js';
+import { maleKopf, maleAkte, maleLohn } from './akteansicht.js';
 import { Pilot } from './pilot.js';
-import { Flug } from './flug.js';
+import { Flug, BRUCH_TEXT } from './flug.js';
 import { STARTS } from './starts.js';
 import { Eingabe, TASTEN_HILFE } from './eingabe.js';
 import { Neigung } from './neigung.js';
@@ -62,6 +64,10 @@ let f = neuesFlugzeug('lerche'), luft = neueLuft(WETTER[E.wetter]), flug = new F
 let pause = true, imMenue = true, rest = 0, zuletzt = 0, infoZeit = 0;
 // Flugschule: die Lektion, die gerade läuft (oder null im freien Flug), und die Spur des Flugs für die Nachbesprechung
 let pruefung = null, notfallStand = '';      // Stufe 6: die Herausforderung, die gerade läuft (js/herausforderungen.js)
+// Die Pilotenakte (js/laufbahn.js): was von diesem Flug schon eingetragen ist, und neue Ränge und Abzeichen, die man noch nicht gesehen hat
+let gebucht = null, ilsGut = false, lohnOffen = { rang: null, abzeichen: [] };
+// Der freie Flug: Wie lange steht man schon nach einer Landung (oder liegt nach einem Bruch da)? Danach kommt die Nachbesprechung.
+let freiLand = 0;
 let unterricht = null, spur = [], spurZeit = 0, marken = [], endeZeit = 0, lehrerZeit = 0, ergebnisAuf = false;
 // Der ganze Flug (Stufe 3): der Ablauf mit den Checklisten und, solange man draußen ist, der Mensch zu Fuß
 let ablauf = null, geher = null, brettAuf = false, listeAuf = true, panelStand = '';
@@ -139,7 +145,8 @@ function los(lektion, sofort) {
   ansicht.neu(reise, f); ansicht.planUm(E.plankurz);
   eingabe.e.gas = s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true);
-  $('menue').classList.add('zu'); $('meldungen').innerHTML = '';
+  gebucht = { zeit: 0, noten: 0, neu: true, bruch: false, datum: new Date().toISOString() }; ilsGut = false; freiLand = 0; lohnOffen = { rang: null, abzeichen: [] };
+  $('menue').classList.add('zu'); $('meldungen').innerHTML = ''; $('eLohn').innerHTML = '';
   $('ergebnis').classList.remove('an'); $('pause').classList.remove('an'); $('schule').classList.toggle('an', !!l || !!H); document.body.classList.toggle('in-schule', !!l || !!H);
   $('eBild').style.display = ''; $('eNochmal').style.display = ''; $('sNeu').style.display = H ? 'block' : 'none'; $('notfall').classList.remove('an');
   if (l) {
@@ -181,13 +188,64 @@ function los(lektion, sofort) {
 }
 // Flug zu Ende (Menü, Ergebnis, neuer Flug): Aufzeichnung auf dem Gerät merken. Zu kurze Flüge fallen weg.
 function rekEnde(grund, mehr) {
+  buchen();
   if (!rek.an) return;
   const a = rek.ende(f, grund, { funk: { verloren: eingabe.funk.verloren, alt: eingabe.funk.alt, nachrichten: eingabe.funk.zahl }, ...mehr });
   if (a) merkeFlug(a).then(maleRekorder).catch(() => { /* kein Speicher (z. B. privates Fenster): dann gibt es den Flug nur bis zum nächsten */ });
   window.__flugsim.aufzeichnung = a;
 }
+// In die Pilotenakte eintragen, was seit dem letzten Eintragen dazugekommen ist (im freien Flug darf man nach der Landung weiterfliegen).
+// Lektion, Herausforderung und freier Flug bekommen auch eine Zeile im Flugbuch; der ganze und der geplante Flug schreiben ihre eigene.
+function buchen(mehr = {}) {
+  const g = gebucht; if (!g) return;
+  const zeit = flug.flugZeit - g.zeit, landungen = flug.noten.slice(g.noten), bruch = !!f.bruch && !g.bruch;
+  if (!landungen.length && zeit < (g.neu ? 10 : 1) && !Object.keys(mehr).length) return;
+  buche(localStorage, { neu: g.neu, zeit, landungen, bruch, nacht: zeitJetzt === 'nacht', ils: ilsGut, ...mehr });
+  g.zeit = flug.flugZeit; g.noten = flug.noten.length; g.neu = false; g.bruch = !!f.bruch; ilsGut = false;
+  if (!ablauf && !reise && flug.flugZeit > 10) schreibeEintrag(localStorage, { datum: g.datum, art: rekWas, dauer: Math.round(f.t), flugZeit: Math.round(flug.flugZeit), landung: flug.note ? flug.note.sterne : 0, bruch: !!f.bruch, vergessen: [] });
+}
+// Nach jedem Flug: neuer Rang, neue Abzeichen? weiter = true: ist der Knopf „Weiter“ noch frei, führt er zum nächsten Schritt
+function zeigeLohn(weiter) {
+  const n = pruefe(localStorage); lohnOffen = { rang: n.rang || lohnOffen.rang, abzeichen: [...lohnOffen.abzeichen, ...n.abzeichen] };
+  maleLohn($('eLohn'), lohnOffen); if (n.rang || n.abzeichen.length) klang.fanfare(!!n.rang);
+  if (!weiter || $('eWeiter').style.display !== 'none') return;
+  const N = naechster(lies(localStorage));
+  $('eWeiter').style.display = ''; $('eWeiter').textContent = 'Nächster Schritt: ' + N.titel; $('eWeiter').onclick = () => schrittTun(N);
+}
+// Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug (letzte Seite des Planers)
+function schrittTun(N) {
+  if (N.art === 'lektion') los(LEKTIONEN.find(l => l.id === N.id));
+  else if (N.art === 'herausforderung') los(herausforderungVon(N.id));
+  else if (N.art === 'frei') { E.start = N.id; merke(); los(null); }
+  else { const A = AUSFLUEGE[N.id]; E.plan = { ids: [...A.punkte], hoehe: A.hoehe, sprit: 90 }; merke(); menue(); planer.auf(6); }
+}
+// ---------------------------------------------------------------- Freier Flug: Er endet, wenn man nach einer Landung steht (oder nach einem Bruch)
+function freiSchritt(sek) {
+  spurZeit -= sek;
+  if (spurZeit <= 0) { spurZeit = 0.5; spur.push({ t: f.t, x: f.p[0], y: f.p[1], z: f.p[2], h: f.hoeheGrund, v: f.ias, boden: f.amBoden }); }
+  const steht = f.bruch || (f.amBoden && flug.landungen > freiLand && Math.hypot(f.v[0], f.v[2]) < 0.5);
+  endeZeit = steht ? endeZeit + sek : 0;
+  if (endeZeit > 2.5) zeigeFrei();
+}
+function zeigeFrei() {
+  buchen(); if (f.bruch) rekEnde('bruch');
+  ergebnisAuf = true; pause = true; freiLand = flug.landungen; endeZeit = 0;
+  const n = flug.note, nah = naechsterPlatz(f.p[0], f.p[2]), P = n && n.aufBahn ? platzVon(n.platz) : nah.weit < 8000 ? nah.platz : null;
+  $('eTitel').textContent = f.bruch ? 'Freier Flug – das ging schief' : `Freier Flug – gelandet${P ? ' in ' + P.name : ''}`;
+  $('eSterne').textContent = n ? sterne(n.sterne) : '';
+  $('eText').textContent = `${minuten(flug.flugZeit)} Minuten in der Luft` + (f.bruch ? '. ' + (BRUCH_TEXT[f.bruch] || f.bruch + ' hat den Boden berührt.') : `, ${flug.landungen} ${flug.landungen === 1 ? 'Landung' : 'Landungen'}.`);
+  $('eLandung').textContent = n ? n.text : ''; $('eFehler').innerHTML = ''; $('eFehlerTitel').style.display = 'none';
+  // Die Zeichnung: so gedreht, dass die Bahn nach oben zeigt. In Lerchenfeld auf der 36 mit dem Soll-Weg der Platzrunde.
+  const R = rahmen(P ? { platz: P.id, ende: n && n.aufBahn ? n.ende : 0 } : {}), daheim = P && !R.bahn;
+  $('eBild').style.display = ''; $('eBild').style.height = ''; $('eLeg').style.display = ''; $('eLegRot').style.display = 'none';
+  maleNachflug($('eBild'), spur.map(R.um), daheim ? platzrunde() : null, [], !!P && !!n, R.bahn);
+  $('eWeiter').style.display = f.bruch ? 'none' : ''; $('eWeiter').textContent = 'Weiterfliegen';
+  $('eWeiter').onclick = () => { $('ergebnis').classList.remove('an'); $('eLohn').innerHTML = ''; lohnOffen = { rang: null, abzeichen: [] }; ergebnisAuf = false; pause = false; };
+  $('eNochmal').style.display = ''; $('eNochmal').textContent = 'Noch einmal'; $('eNochmal').onclick = () => los(null);
+  zeigeLohn(false); $('ergebnis').classList.add('an');
+}
 function menue() {
-  rekEnde('menü');
+  rekEnde('menü'); if (gebucht) { const n = pruefe(localStorage); lohnOffen = { rang: n.rang || lohnOffen.rang, abzeichen: [...lohnOffen.abzeichen, ...n.abzeichen] }; gebucht = null; }
   ap.neu(); pause = true; imMenue = true; reise = null; pruefung = null; $('notfall').classList.remove('an'); verkehr = null; ansicht.neu(null, null); unterricht = null; ablauf = null; geher = null; brettAuf = false; ergebnisAuf = false;
   malePanels(); stimmeAus();
   $('ergebnis').classList.remove('an'); $('schule').classList.remove('an'); document.body.classList.remove('in-schule'); $('menue').classList.remove('zu');
@@ -233,6 +291,7 @@ function zeigeErgebnis() {
   const weiter = r.geschafft && LEKTIONEN[nr + 1];
   $('eWeiter').style.display = weiter ? '' : 'none'; if (weiter) { $('eWeiter').textContent = 'Nächste Lektion: ' + weiter.name; $('eWeiter').onclick = () => los(weiter); }
   $('eFehlerTitel').textContent = 'Das hat die Fluglehrerin angemerkt'; $('eNochmal').textContent = 'Noch einmal'; $('eNochmal').onclick = () => los(u.l);
+  zeigeLohn(r.geschafft);
   $('ergebnis').classList.add('an');
 }
 
@@ -300,7 +359,7 @@ function zeigePruefung() {
   ergebnisAuf = true; pause = true; $('schule').classList.remove('an'); maleNotfall();
   $('eTitel').textContent = H.name + (r.sterne ? ' – geschafft!' : ' – noch nicht geschafft');
   $('eSterne').textContent = sterne(r.sterne, 3);
-  $('eText').textContent = r.text + (r.sterne > vorher && vorher ? ' Neuer Bestwert!' : '') + ` (Flugzeit ${zeitText(r.zeit)})`;
+  $('eText').textContent = r.text + (p.m.landung && r.sterne < 3 ? ' Landung: ' + p.m.landung.note.text : '') + (r.sterne > vorher && vorher ? ' Neuer Bestwert!' : '') + ` (Flugzeit ${zeitText(r.zeit)})`;
   $('eLandung').textContent = '💡 ' + H.tipp;
   $('eFehlerTitel').style.display = ''; $('eFehlerTitel').textContent = 'Deine Ziele';
   $('eFehler').innerHTML = '';
@@ -317,6 +376,7 @@ function zeigePruefung() {
   const nr = HERAUSFORDERUNGEN.indexOf(H), weiter = r.sterne && HERAUSFORDERUNGEN[nr + 1];
   $('eWeiter').style.display = weiter ? '' : 'none'; if (weiter) { $('eWeiter').textContent = 'Nächste: ' + weiter.name; $('eWeiter').onclick = () => los(weiter); }
   $('eNochmal').style.display = ''; $('eNochmal').textContent = '↻ Gleich nochmal'; $('eNochmal').onclick = () => los(H, true);
+  zeigeLohn(r.sterne > 0);
   $('ergebnis').classList.add('an');
 }
 // Vogelschlag: ein Riss in der Frontscheibe (nur im Cockpit)
@@ -449,6 +509,7 @@ function ganzSchritt(sek) {
   for (const m of ablauf.meldungen.splice(0)) melde(m.text, m.art, m.art === 'gut' ? 7 : 6);
   // eingestiegen: ab jetzt sitzt man im Cockpit
   if (geher && s.drin) { geher = null; kam.mitte(true); melde('Du sitzt im Cockpit. Schalterbrett: Taste X oder Knopf „Schalter“.' + (reise ? ' Karte: Taste M.' : ''), 'info', 8); }
+  if (f.bruch && !reise && !ergebnisAuf) { endeZeit += sek; if (endeZeit > 4) { schreibeFlugbuch(); return; } }      // nach einem Bruch kommt das Flugbuch von allein
   spurZeit -= sek;
   if (spurZeit <= 0 && !geher && !ablauf.fertig) { spurZeit = 0.5; spur.push({ t: ablauf.t, x: f.p[0], y: f.p[1], z: f.p[2], h: f.hoeheGrund, v: f.ias, boden: f.amBoden }); }
   malePanels();
@@ -497,15 +558,15 @@ $('lBuch').onclick = () => schreibeFlugbuch();
 const sterne = (n, von = 5) => '★'.repeat(n) + '☆'.repeat(von - n);
 // Eine Zeile im Flugbuch. Überlandflüge haben eine Strecke; ganze Überlandflüge (b.ganz) haben Sterne für die Reise und für die Regeln.
 const buchZeile = b => [
-  new Date(b.datum).toLocaleDateString('de-DE'), b.strecke ? `${b.strecke} (${b.nm} NM)` : null, `${minuten(b.dauer)} min (in der Luft ${minuten(b.flugZeit)})`,
-  `Landung ${b.landung ? sterne(b.landung) : '–'}`, b.strecke ? `Überlandflug ${sterne(b.ueberland ?? b.regeln)}` : null, !b.strecke || b.ganz ? `Regeln ${sterne(b.regeln)}` : null,
+  new Date(b.datum).toLocaleDateString('de-DE'), b.art || null, b.strecke ? `${b.strecke} (${b.nm} NM)` : null, `${minuten(b.dauer)} min (in der Luft ${minuten(b.flugZeit)})`,
+  `Landung ${b.landung ? sterne(b.landung) : '–'}`, b.strecke ? `Überlandflug ${sterne(b.ueberland ?? b.regeln)}` : null, !b.art && (!b.strecke || b.ganz) ? `Regeln ${sterne(b.regeln)}` : null,
   b.bruch ? 'Bruch' : null, b.vergessen.length ? 'vergessen: ' + b.vergessen.map(v => v.text).join(', ') : null
 ].filter(Boolean).join('  ·  ');
 // Flug beenden: Eintrag ins Flugbuch und die Nachbesprechung zeigen
 function schreibeFlugbuch() {
   if (!ablauf || !ablauf.kannEnden(f)) return;
   if (reise) { zeigeReise(); return; }                    // ganzer Überlandflug: Die Auswertung der Reise zeigt auch die Checklisten
-  const b = ablauf.ende(f, flug); schreibeBuch(localStorage, b, f); rekEnde('flugbuch');
+  const b = ablauf.ende(f, flug); schreibeBuch(localStorage, b, f); buchen({ sauber: !b.bruch && b.regeln === 5 }); rekEnde('flugbuch');
   ergebnisAuf = true; pause = true; malePanels(); $('eBild').style.height = ''; $('eLeg').style.display = '';
   $('eTitel').textContent = b.bruch ? 'Flugbuch – das ging schief' : 'Flugbuch – Flug eingetragen';
   $('eSterne').textContent = '';
@@ -516,6 +577,7 @@ function schreibeFlugbuch() {
   $('eFehlerTitel').textContent = 'Das hast du vergessen'; $('eFehlerTitel').style.display = b.vergessen.length ? '' : 'none';
   maleNachflug($('eBild'), spur, platzrunde(), [], b.landungen > 0); $('eLegRot').style.display = 'none';
   $('eWeiter').style.display = 'none'; $('eNochmal').textContent = 'Neuer Flug'; $('eNochmal').onclick = () => los('ganz');
+  zeigeLohn(true);
   $('ergebnis').classList.add('an');
 }
 // Die gelben Kreise am Boden, an denen es beim Rundgang etwas zu tun gibt (grün = erledigt)
@@ -550,9 +612,10 @@ function zeigeReise() {
   const R = reise, r = R.ergebnis(f), b = ablauf ? ablauf.ende(f, flug) : null;
   const eintrag = { datum: r.datum, dauer: b ? b.dauer : r.dauer, flugZeit: r.flugZeit, landung: r.landung, regeln: b ? b.regeln : r.sterne, ueberland: r.sterne, ganz: !!b, bruch: !!r.bruch, vergessen: b ? b.vergessen : [], strecke: `${r.von} → ${r.nach}`, nm: Math.round(r.strecke) };
   if (b) schreibeBuch(localStorage, eintrag, f); else schreibeEintrag(localStorage, eintrag);
-  rekEnde('überland', { sterne: r.sterne });
+  buchen({ sauber: !!b && !b.bruch && b.regeln === 5, geplant: r.sterne >= 3, nm: r.amZiel && !R.gesprungen ? r.strecke : 0 }); rekEnde('überland', { sterne: r.sterne });
   ergebnisAuf = true; pause = true; malePanels();
   ansicht.auswertung(f, r, b, () => los(R.plan), () => { menue(); planer.auf(); });
+  zeigeLohn(false);
 }
 
 // ---------------------------------------------------------------- Kameras (js/kamera.js)
@@ -652,7 +715,7 @@ function bild(sek, ohneBild) {
       const erg = ilsErg = ils.schritt(f, weit => bahnInSicht(f.p[1], weit, wetterJetzt, deckeJetzt), !!ap.an.anflug);
       for (const m of ils.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'warn' ? 9 : 6); rek.ereignis(f, 'meldung', { text: m.text, was: m.art }); }
       if (ils.ruf) { klang.sprich(ils.ruf, 'ansage'); ils.ruf = null; }
-      if (erg) { melde(erg.text, erg.sterne >= 2 ? 'gut' : 'warn', 16); rek.ereignis(f, 'ils', { wie: erg.wie, sterne: erg.sterne }); window.__flugsim.ilsErgebnis = erg; }
+      if (erg) { if (erg.wie === 'gelandet' && erg.sterne === 3) ilsGut = true; melde(erg.text, erg.sterne >= 2 ? 'gut' : 'warn', 16); rek.ereignis(f, 'ils', { wie: erg.wie, sterne: erg.sterne }); window.__flugsim.ilsErgebnis = erg; }
     }
     if (verkehr) {                                          // der andere Verkehr fliegt und rollt weiter; ein Zusammenstoß ist ein Bruch
       verkehr.schritt(sek * mal, f.bruch ? null : spieler());
@@ -670,6 +733,7 @@ function bild(sek, ohneBild) {
     if (unterricht) schuleSchritt(sek);
     if (pruefung) pruefSchritt(sek * mal, ilsErg);
     if (ablauf) ganzSchritt(sek);
+    if (!unterricht && !pruefung && !ablauf && !reise) freiSchritt(sek);
     if (reise) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.schritt(f, sek * mal, flug, ablauf); }
     else if (!geher) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.freiSchritt(f, sek); }      // ohne Plan: nur die Karte (Taste M) mitführen
   }
@@ -760,9 +824,11 @@ function maleMenue() {
   $('kSchule').textContent = geschafft ? `${geschafft} von ${LEKTIONEN.length} Lektionen geschafft` : 'Fang mit „Rollen“ an';
   $('kFrei').textContent = `${STARTS[E.start].name} · ${WETTER[E.wetter].name}`;
   const ids = E.plan && Array.isArray(E.plan.ids) ? E.plan.ids : [], pn = id => (punktVon(id) || { name: id }).name;
-  $('kUeberland').textContent = ids.length > 1 ? `Dein Plan: ${pn(ids[0])} → ${pn(ids[ids.length - 1])}` : 'Noch kein Flug geplant';
+  $('kUeberland').textContent = ids.length > 1 ? (ids[0] === ids[ids.length - 1] ? `Dein Plan: Rundflug über ${ids.slice(1, -1).map(pn).join(', ')}` : `Dein Plan: ${pn(ids[0])} → ${pn(ids[ids.length - 1])}`) : 'Noch kein Flug geplant';
   $('kGanz').textContent = `${MODI[E.liste].split(':')[0]} · ${Math.round(z.sprit / 0.72)} Liter im Tank`;
-  $('kBuch').textContent = `${buch.length} ${buch.length === 1 ? 'Eintrag' : 'Einträge'} im Flugbuch`;
+  const D = lies(localStorage);
+  maleKopf(D, lohnOffen, () => schrittTun(naechster(lies(localStorage))), () => zeigeSeite('buch')); maleAkte($('akteSeite'), D);
+  $('kBuch').textContent = `${Object.keys(D.a.abzeichen).length} Abzeichen · ${buch.length} ${buch.length === 1 ? 'Flug' : 'Flüge'}`;
   $('kEinst').textContent = `Hilfen: ${STUFEN_TEXT[E.hilfe].split(':')[0]}` + (eingabe.handyAn || empfang.nahVerbunden ? ' · Handy verbunden' : '');
   $('freiEinst').innerHTML = `Hilfen: <b>${STUFEN_TEXT[E.hilfe].split(':')[0]}</b> · Ansicht: <b>${{ cockpit: 'Cockpit', hinten: 'hinter dem Flugzeug', turm: 'vom Turm' }[E.kamera] || E.kamera}</b> · Flugweg ${E.weg ? 'an' : 'aus'} · Verkehr ${E.verkehr !== false ? 'an' : 'aus'} – ändern unter <button class="klein" data-zu2="einst">⚙️ Einstellungen</button>`;
   for (const b of $('freiEinst').querySelectorAll('[data-zu2]')) b.onclick = () => zeigeSeite(b.dataset.zu2);
@@ -895,7 +961,7 @@ const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('kart
 document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
-window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
+window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, schrittTun, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
   }, planer, ansicht, unterlagen, zeigeReise, springe, sprungSchritt, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 maleMenue();

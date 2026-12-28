@@ -26,7 +26,7 @@
 <div id="notfall"></div>
 <div id="ergebnis">
   <div class="karte">
-    <h1 id="eTitel"></h1><div id="eSterne"></div>
+    <h1 id="eTitel"></h1><div id="eSterne"></div><div id="eLohn"></div>
     <p id="eText" class="hinweis"></p><p id="eLandung" class="hinweis"></p>
     <canvas id="eBild"></canvas>
     <p class="legende" id="eLeg"><span class="gelb">━━</span> so bist du geflogen &nbsp; <span class="blau">┅┅</span> der Soll-Weg &nbsp; <span id="eLegRot"><span class="rot">●</span> Anmerkung der Fluglehrerin</span></p>
@@ -142,13 +142,15 @@
       <button id="bNahKnueppel">📱 Dieses Gerät ist der Steuerknüppel</button></div>
     <!-- Startseite: Kacheln für die Module. Jede Kachel öffnet eine Unterseite (data-zu), dort führt „← Zurück“ wieder hierher. -->
     <div class="mSeite" data-seite="start">
+      <!-- Pilotenakte: links der Rang, rechts der nächste Schritt (gefüllt von js/akteansicht.js) -->
+      <div id="akteKopf"></div>
       <div class="kacheln">
         <button class="kachel" data-zu="schule"><i>🎓</i><b>Flugschule</b><span>Acht Lektionen mit Fluglehrerin Jule</span><em id="kSchule"></em></button>
         <button class="kachel" data-zu="frei"><i>🛩️</i><b>Freier Flug</b><span>Einfach losfliegen in Lerchenfeld</span><em id="kFrei"></em></button>
         <button class="kachel" data-zu="ueberland"><i>🗺️</i><b>Geplanter Flug</b><span>Von Platz zu Platz durchs Alpenvorland</span><em id="kUeberland"></em></button>
         <button class="kachel" data-zu="ganz"><i>🧰</i><b>Der ganze Flug</b><span>Außencheck, Checklisten, Platzrunde, Flugbuch</span><em id="kGanz"></em></button>
         <button class="kachel" data-zu="herausforderungen"><i>🏅</i><b>Herausforderungen</b><span>30 kurze Flüge mit Wetter und Ausfällen</span><em id="kHerausf"></em></button>
-        <button class="kachel" data-zu="buch"><i>📒</i><b>Flugbuch &amp; Rekorder</b><span>Deine Flüge und Aufzeichnungen</span><em id="kBuch"></em></button>
+        <button class="kachel" data-zu="buch"><i>📒</i><b>Pilotenakte</b><span>Rang, Abzeichen, Flugbuch, Rekorder</span><em id="kBuch"></em></button>
         <button class="kachel" data-zu="einst"><i>⚙️</i><b>Einstellungen</b><span>Steuerung, Hilfen, Ansicht, Ton</span><em id="kEinst"></em></button>
       </div>
     </div>
@@ -199,9 +201,10 @@
     </div>
     <div class="mSeite" data-seite="buch">
       <button class="zurueck" data-zu="start">← Zurück</button>
-      <h2 class="titel">📒 Flugbuch &amp; Rekorder</h2>
-      <details open><summary id="buchKopf">Flugbuch</summary><div id="buchListe"></div></details>
-      <details id="rekKasten" open><summary id="rekKopf">Flugrekorder</summary>
+      <h2 class="titel">📒 Pilotenakte</h2>
+      <div id="akteSeite"></div>
+      <details><summary id="buchKopf">Flugbuch</summary><div id="buchListe"></div></details>
+      <details id="rekKasten"><summary id="rekKopf">Flugrekorder</summary>
         <p class="hinweis">Der Flugrekorder schreibt bei jedem Flug mit: was du steuerst, was die Hilfe dazugibt, was das Flugzeug macht und wie gut der Funk zum Handy ist.
           Im Flug setzt ❗ (Taste F2) eine Marke: „Hier war es komisch“. Mit „Teilen“ verschickst du die Aufzeichnung als Datei – daraus lässt sich ablesen, was an Steuerung und Flugverhalten besser werden kann.</p>
         <div id="rekListe"></div></details>
