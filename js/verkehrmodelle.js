@@ -4,14 +4,15 @@
 // Nähe (NAH), weil ein Modell etwa zehnmal so viele Dreiecke hat wie das selbst gebaute.
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
+// Die Dateien sind die leichten Fassungen aus Blender (tools/blender/leicht.py): 7.000 bis 10.000 statt 30.000 Dreiecke, feine Rundungen als Normal-Map.
 // Muster → Datei und die Lackierung, die das Modell trägt
 export const MODELLE = {
-  sperber: { datei: 'sperber_meshy.glb', lack: 'rot' },
-  milan: { datei: 'milan_meshy.glb', lack: 'segelweiss' },
-  falke: { datei: 'falke_meshy.glb', lack: 'weiss', fwBis: 0.95 },
-  reiher: { datei: 'reiher_meshy.glb', lack: 'seeadler', fwBis: 0.95 },
-  kranich: { datei: 'kranich_meshy.glb', lack: 'alpenflug', fwBis: 1.75 },
-  albatros: { datei: 'albatros_meshy.glb', lack: 'nordstern', fwBis: 2.4 }
+  sperber: { datei: 'sperber_leicht.glb', lack: 'rot' },
+  milan: { datei: 'milan_leicht.glb', lack: 'segelweiss' },
+  falke: { datei: 'falke_leicht.glb', lack: 'weiss', fwBis: 0.95 },
+  reiher: { datei: 'reiher_leicht.glb', lack: 'seeadler', fwBis: 0.95 },
+  kranich: { datei: 'kranich_leicht.glb', lack: 'alpenflug', fwBis: 1.75 },
+  albatros: { datei: 'albatros_leicht.glb', lack: 'nordstern', fwBis: 2.4 }
 };
 // fwBis = bis zu dieser Höhe über der Unterkante der Räder (Meter) gehört alles zum Fahrwerk – außer bei den Triebwerken unter dem Flügel
 export const NAH = { klein: 2500, gross: 6000 };     // bis hierhin (Meter) das fertige Modell, weiter weg das selbst gebaute
@@ -23,13 +24,13 @@ export function ladeModell(typ) {
   if (!M) return Promise.resolve(null);
   if (!LADEN[typ]) LADEN[typ] = new Promise(ok => new GLTFLoader().load(new URL('../modelle/' + M.datei, import.meta.url).href, gltf => {
     gltf.scene.updateMatrixWorld(true);
-    let geo = null, map = null;
-    gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; } });
+    let geo = null, map = null, rund = null;
+    gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; rund = o.material.normalMap; } });
     if (!geo) { ok(null); return; }
     // Das Spiel rechnet ohne sRGB-Umwandlung und mit Lambert-Licht wie alles andere
     if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
     nachVorn(geo);
-    ok(FERTIG[typ] = { geo, stoff: new THREE.MeshPhongMaterial({ map, color: 0xd6d8dc, specular: 0x3a3a38, shininess: 40, side: THREE.DoubleSide }) });
+    ok(FERTIG[typ] = { geo, stoff: new THREE.MeshPhongMaterial({ map, normalMap: rund || null, color: 0xd6d8dc, specular: 0x3a3a38, shininess: 40, side: THREE.DoubleSide }) });
   }, undefined, f => { console.warn('Modell nicht geladen: ' + typ, f); ok(null); }));
   return LADEN[typ];
 }

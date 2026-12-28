@@ -2,7 +2,7 @@
 // Kristian zum ersten Versuch aus Meshy: „das Cockpit auf den Bildern sieht ja fürchterlich aus“ – Meshy macht aus einem ganzen Innenraum
 // eine weiche, verwaschene Form. Deshalb ist der Raum aus scharfen Formen gebaut, wie bei einem kleinen Schulflugzeug dieser Art.
 // Einzelne Teile kann Meshy aber gut (so wie die Flugzeuge von außen): Sitze, Türverkleidungen, Steuerhörner, Mittelkonsole und Pedale sind fertige Modelle
-// (modelle/cockpit_*_meshy.glb, „Fertige Teile aus Meshy“ unten); bis sie geladen sind, stehen die selbst gebauten Formen da.
+// (modelle/cockpit_*_leicht.glb, „Fertige Teile aus Meshy“ unten); bis sie geladen sind, stehen die selbst gebauten Formen da.
 // Selbst gebaut:
 // Instrumentenbrett mit echten Löchern für die Uhren, Blendschutz, Funkgeräte, Steuerhörner, Pedale, Gas, Gemisch, Klappenhebel,
 // Trimmrad, Sitze, Türverkleidung mit Armlehne, Fensterrahmen, Himmel mit Sonnenblenden und Kompass.
@@ -328,17 +328,18 @@ const HELL_GLUT = 0x2b2a27, HIMMEL_GLUT = 0x4a4844, HELL_FARBE = 0xb4b1aa;   // 
 const HORN = { breit: 0.27, hinten: 0.21 };                                       // Horn so breit, Gummimanschette endet bei z (an der Säule gemessen)
 const KONSOLE = { dreh: Math.PI, kasten: [[-0.075, 0.075], [K.boden, BRETT_LAGE[1] + BR.unten + 0.01], [K.brett - 0.23, K.brett + 0.02]] };   // Konsole zwischen den Füßen
 const PEDAL = { dreh: Math.PI / 2, hoch: 0.2, unten: -0.04, hinten: -0.08, y: K.boden + 0.01, z: 0.74 };               // Pedal so hoch; Gelenk unten (an der Gruppe des Pedals gemessen)
-const TEILE = { sitz: 'cockpit_sitz_meshy.glb', tuer: 'cockpit_tuer_meshy.glb', horn: 'cockpit_horn_meshy.glb', konsole: 'cockpit_konsole_meshy.glb', pedal: 'cockpit_pedal_meshy.glb' };
+// Leichte Fassungen aus Blender (tools/blender/leicht.py): zusammen rund 55.000 statt 320.000 Dreiecke, die Rundungen stecken in der Normal-Map
+const TEILE = { sitz: 'cockpit_sitz', tuer: 'cockpit_tuer', horn: 'cockpit_horn', konsole: 'cockpit_konsole', pedal: 'cockpit_pedal' };
 const GELADEN = {};
 // Lädt ein Teil einmal und macht daraus EINE Form (alle Teile des Modells zusammen, Drehungen schon eingerechnet)
 function ladeTeil(name) {
   if (!GELADEN[name]) GELADEN[name] = new Promise(ok => {
-    new GLTFLoader().load(new URL('../modelle/' + TEILE[name], import.meta.url).href, gltf => {
-      let form = null, map = null;
+    new GLTFLoader().load(new URL('../modelle/' + TEILE[name] + '_leicht.glb', import.meta.url).href, gltf => {
+      let form = null, map = null, rund = null;
       gltf.scene.updateMatrixWorld(true);
-      gltf.scene.traverse(o => { if (o.isMesh && !form) { form = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; } });
+      gltf.scene.traverse(o => { if (o.isMesh && !form) { form = o.geometry.clone().applyMatrix4(o.matrixWorld); map = o.material.map; rund = o.material.normalMap; } });
       if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 8; map.needsUpdate = true; }
-      ok(form ? { form, stoff: new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, color: HELL[name], emissive: GLUT[name] || 0, emissiveMap: GLUT[name] ? map : null }) } : null);
+      ok(form ? { form, stoff: new THREE.MeshLambertMaterial({ map, normalMap: rund || null, side: THREE.DoubleSide, color: HELL[name], emissive: GLUT[name] || 0, emissiveMap: GLUT[name] ? map : null }) } : null);
     }, undefined, f => { console.warn('Cockpit-Teil nicht geladen', name, f); ok(null); });
   });
   return GELADEN[name];
