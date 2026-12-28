@@ -9,6 +9,7 @@
 // Die Ränge sind der Anfang der Karriere aus dem Konzept (Abschnitt 13). Berufspilot und Kapitän kommen mit den neuen Flugzeugen dazu.
 import { LEKTIONEN, ladeStand } from './schule.js';
 import { HERAUSFORDERUNGEN, ladeBeste } from './herausforderungen.js';
+import { ladeGefuehrt } from './gefuehrt.js';
 import { ladeBuch } from './checklisten.js';
 import { AUSFLUEGE } from './navigation.js';
 import { PLAETZE, platzVon } from './region.js';
@@ -61,11 +62,12 @@ export function buche(speicher, flug) {
 export function lies(speicher) {
   const a = ladeAkte(speicher), schule = ladeStand(speicher), beste = ladeBeste(speicher);
   const st = id => beste[id] || 0;
-  return { a, schule, st, lektionen: LEKTIONEN.filter(l => schule[l.id]).length, sterne: HERAUSFORDERUNGEN.reduce((s, H) => s + st(H.id), 0), plaetze: Object.keys(a.plaetze).length };
+  const gef = ladeGefuehrt(speicher).runde;
+  return { a, schule, st, gefuehrt: !!(gef && gef.ganz), lektionen: LEKTIONEN.filter(l => schule[l.id]).length, sterne: HERAUSFORDERUNGEN.reduce((s, H) => s + st(H.id), 0), plaetze: Object.keys(a.plaetze).length };
 }
 
 // ---------------------------------------------------------------- Ränge
-// Eine Bedingung: { text, ist(D), soll, tu(D) } – tu sagt, womit man ihr näher kommt: { art, id, titel, text } (art: lektion, frei, ausflug, herausforderung)
+// Eine Bedingung: { text, ist(D), soll, tu(D) } – tu sagt, womit man ihr näher kommt: { art, id, titel, text } (art: gefuehrt, lektion, frei, ausflug, herausforderung)
 const alsLektion = D => { const l = LEKTIONEN.find(x => !D.schule[x.id]) || LEKTIONEN[LEKTIONEN.length - 1]; return { art: 'lektion', id: l.id, titel: 'Lektion ' + l.name.replace(' · ', ': '), text: l.kurz }; };
 const alsHerausforderung = id => () => { const H = HERAUSFORDERUNGEN.find(x => x.id === id); return { art: 'herausforderung', id, titel: H.name, text: H.kurz }; };
 // Der erste Ausflug, der zu einem Platz führt, an dem man noch nie gelandet ist – die kurzen und leichten zuerst
@@ -81,7 +83,10 @@ const kann = (id, text) => ({ text, ist: D => Math.min(1, D.st(id)), soll: 1, tu
 export const RAENGE = [
   { id: 'schueler', name: 'Flugschüler', bild: '🎒', text: 'Alles beginnt am Boden.', bedingungen: [] },
   { id: 'allein', name: 'Alleinflieger', bild: '🧢', text: 'Du kannst ein Flugzeug ganz allein starten und landen.',
-    bedingungen: [{ text: 'Alle acht Lektionen der Flugschule', ist: D => D.lektionen, soll: LEKTIONEN.length, tu: alsLektion }] },
+    bedingungen: [
+      { text: 'Die geführte Platzrunde mit Jule', ist: D => D.gefuehrt || D.schule.allein ? 1 : 0, soll: 1, tu: () => ({ art: 'gefuehrt', id: 'runde', titel: 'Geführte Platzrunde', text: 'Jule fliegt mit, hält das Spiel an und erklärt jeden Handgriff.' }) },
+      { text: 'Alle acht Lektionen der Flugschule', ist: D => D.lektionen, soll: LEKTIONEN.length, tu: alsLektion }
+    ] },
   { id: 'privat', name: 'Privatpilot', bild: '🕶️', text: 'Du findest fremde Plätze und bringst Leute sicher ans Ziel.',
     bedingungen: [
       { text: 'Fünf gute Landungen (mindestens 3 Sterne)', ist: D => D.a.gut, soll: 5, tu: landeUebung },

@@ -22,7 +22,8 @@
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
 <div id="meldungen"></div>
-<div id="schule"><div id="sKopf"><span id="sName"></span></div><div id="sLehrer"></div><div id="sAufgabe"></div><div id="sTipp"></div><div id="sLeiste"><div id="sBalken"></div></div><button id="sNeu" class="klein">↻ Neu anfangen</button></div>
+<div id="schule"><div id="sKopf"><span id="sName"></span></div><div id="sLehrer"></div><div id="sAufgabe"></div><div id="sTipp"></div><div id="sLeiste"><div id="sBalken"></div></div><button id="sNeu" class="klein">↻ Neu anfangen</button><div id="sGef"><button id="sNochmal" class="klein">↺ Schritt nochmal</button><button id="sZehn" class="klein">⏪ 10 Sekunden</button></div></div>
+<canvas id="gefRahmen"></canvas><div id="gef"></div>
 <div id="notfall"></div>
 <div id="ergebnis">
   <div class="karte">
@@ -157,6 +158,8 @@
     <div class="mSeite" data-seite="schule">
       <button class="zurueck" data-zu="start">← Zurück</button>
       <h2 class="titel">🎓 Flugschule mit Fluglehrerin Jule</h2>
+      <button id="bGefuehrt"><b>🧑‍✈️ Geführte Platzrunde</b><span>Zum Verstehen: Jule fliegt mit, hält das Spiel an und erklärt jeden Handgriff. Etwa 20 Minuten.</span><em id="kGefuehrt"></em></button>
+      <h2>Lektionen zum Üben</h2>
       <div class="lektionen" id="wSchule"></div>
       <p class="hinweis">Acht Lektionen vom Rollen bis zum Alleinflug. Jule sagt dir, was zu tun ist. Die nächste Lektion geht auf, wenn du die davor geschafft hast. <button id="bAlles" class="klein"></button></p>
       <details><summary>So gelingt die erste Landung</summary>
