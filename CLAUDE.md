@@ -169,6 +169,15 @@ Review mit zehn Befunden und Plan (Claude Doc): https://claude.ai/artifact/LKBEN
 - Der Blender-Konnektor auf Kristians Mac antwortet (über Remote Control, Blender 5.3.1). Gerechnet wurde trotzdem mit Blender 5.3.1 ohne Fenster (Paket `bpy`): In der offenen Sitzung lagen ungespeicherte Modelle aus dem Reitturnier, und ein früher Stand des Skripts ließ Blender abstürzen. **Nie in einer offenen Blender-Sitzung mit fremden, ungespeicherten Sachen ausprobieren.**
 - **Geprüft:** Cockpit vorher und nachher aus zwei Blicken, alle sechs Flugzeuge schwer und leicht nebeneinander, Start in München, als Standbilder im Test-Browser. **Nicht geprüft:** Tempo auf dem echten iPad, die Flugzeuge aus nächster Nähe im Spiel, das Fahrwerk-Einziehen.
 
+## Bewegliche Teile aus Blender (seit 29.12.2026, Kristian: „habe die blender datei gespeichert, du kannst das jetzt nutzen“)
+
+**Gilt vor der Zeile `modelle/lerche_meshy.glb` in der Tabelle** (Abschnitt „Bewegliche Teile“ und „Grenzen“ dort: `zerlege`, `passeAn` und alle `M_…` gibt es nicht mehr).
+
+- `tools/blender/beweglich.py` schneidet die Lerche mit Boolean in 13 rundum geschlossene Teile (`modelle/lerche_teile.glb`: `fest`, `klappeL/R`, `querL/R`, `hoeheL/R`, `seite`, `rad0…2`, `haube`, `blatt`). Man sieht an einem ausgeschlagenen Ruder nicht mehr ins hohle Innere, und zwischen Flügel und Ruder ist ein schmaler Spalt (`SPALT`). Der Ort eines Teils ist sein Drehpunkt, die Achse steht in `userData.achse`. Wo geschnitten wird, steht im Skript (`KLAPPE`, `QUER`, `HOEHE_Z`, `SEITE` …). `teileVon` in `js/flugzeugbau.js` hängt nur noch alles zusammen, das Zerschneiden beim Laden ist weg.
+- Sperber und Reiher haben ihre Propellerblätter als eigene Teile (`blatt0`, `blatt1`, Drehpunkt = Nabe). Bei laufendem Motor drehen sie sich durchscheinend (`echt.schnell` in `js/verkehrbau.js`), steht der Motor, stehen sie fest. Die Scheibe sitzt jetzt an der Nabe des Modells.
+- Das Skript läuft auch über den Blender-Konnektor in einer offenen Sitzung: Es arbeitet in einer eigenen Szene und räumt nur seine eigenen Sachen weg (`Werkstatt`).
+- **Geprüft:** jedes Teil ohne offene Kanten, Standbilder mit vollem Ausschlag (Heck, Flügel, ganzes Flugzeug), Cockpit, Sperber und Reiher mit laufendem und stehendem Motor. **Nicht geprüft:** Bewegung, echtes iPad. Die Schnittflächen sind glatt und einfarbig, die Räder rollen weiter nicht.
+
 ## Anzeigen in jedem Flug gleich (seit 11.12.2026)
 
 Kristian: „in den herausforderungen sind die anzeigen im cockpit nicht komplett da wie beim einem geplanten flug. bitte überall einheitlich einbauen“.
