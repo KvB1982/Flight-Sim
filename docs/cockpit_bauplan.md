@@ -55,7 +55,7 @@ Kugel-Düsen (`DUESE`: 0,42 vom Scheitel, z 0,14), flache helle Sonnenblenden an
 ## Fertige Teile aus Meshy
 
 Regel bleibt: Meshy für einzelne Teile, nie für den ganzen Raum. Sitze, Türverkleidungen, Steuerhörner, Mittelkonsole, Pedale
-(`modelle/cockpit_*_meshy.glb`). Die Türverkleidung wird über y 0,345 abgeschnitten (`TUER.bisY`, `kappe`), weil darüber unser
+(`modelle/cockpit_*_leicht.glb`). Die Türverkleidung wird über y 0,345 abgeschnitten (`TUER.bisY`, `kappe`), weil darüber unser
 eigenes Fenster mit Gummi sitzt, das zum Außenmodell passt.
 
 ## Prüfen

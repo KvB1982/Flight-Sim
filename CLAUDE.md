@@ -160,6 +160,15 @@ Review mit zehn Befunden und Plan (Claude Doc): https://claude.ai/artifact/LKBEN
 - **Geprüft:** `node tools/gefuehrt.mjs` (läuft auf GitHub mit) und im Test-Browser im iPad- und iPhone-Format als Standbilder mit angetippten Knöpfen (Karten, Rahmen um Uhr, Gashebel, PAPI und Bahn, 10 Sekunden zurück, Landung und Liste mit einem künstlichen Piloten ab dem Endanflug). **Nicht geprüft:** von einem Menschen geflogen – ob die Texte zu lang sind, die Halte stören und die Grenzen für ein Kind passen, ist offen; echtes iPad. Auf dem iPhone füllt die Karte die Hälfte des Bilds, lässt sich schieben und zeigt das „Warum“ nicht. Alle Zahlen geschätzt.
 - Es fehlt aus Abschnitt 17: der geführte Flug von Lerchenfeld nach Königsdorf, die Vertonung.
 
+## Leichte Modelle aus Blender (seit 29.12.2026, Kristian: „versuche den konnektor zu blender zu nutzen um das spiel sinnvoll zu verbessern“)
+
+**Gilt vor den älteren Angaben in der Tabelle** (Dateinamen `cockpit_*_meshy.glb` und `<typ>_meshy.glb`, „je etwa 45.000 Dreiecke“; nachgemessen waren es 30.000).
+
+- Nachgemessen: Im Cockpit standen elf Meshy-Teile mit zusammen über 300.000 Dreiecken. `tools/blender/leicht.py` macht aus jedem Modell eine Fassung mit 1.200 bis 10.000 Dreiecken und malt die feinen Rundungen als Normal-Map vom schweren Modell ab (`modelle/<name>_leicht.glb`). Betrifft Sitze, Türen, Hörner, Konsole, Pedale und die sechs anderen Flugzeuge. Die Lerche selbst (`lerche_meshy.glb`) ist unverändert, weil sie beim Laden zerschnitten wird.
+- Cockpit 343.000 → 78.000 Dreiecke, Bild auf der Bahn in Lerchenfeld 587.000 → 464.000, die elf Dateien zusammen 14,1 → 6,6 MB. Neue Modelle von Meshy gleich mit diesem Werkzeug verkleinern (Eintrag in `LISTE`).
+- Der Blender-Konnektor auf Kristians Mac antwortet (über Remote Control, Blender 5.3.1). Gerechnet wurde trotzdem mit Blender 5.3.1 ohne Fenster (Paket `bpy`): In der offenen Sitzung lagen ungespeicherte Modelle aus dem Reitturnier, und ein früher Stand des Skripts ließ Blender abstürzen. **Nie in einer offenen Blender-Sitzung mit fremden, ungespeicherten Sachen ausprobieren.**
+- **Geprüft:** Cockpit vorher und nachher aus zwei Blicken, alle sechs Flugzeuge schwer und leicht nebeneinander, Start in München, als Standbilder im Test-Browser. **Nicht geprüft:** Tempo auf dem echten iPad, die Flugzeuge aus nächster Nähe im Spiel, das Fahrwerk-Einziehen.
+
 ## Anzeigen in jedem Flug gleich (seit 11.12.2026)
 
 Kristian: „in den herausforderungen sind die anzeigen im cockpit nicht komplett da wie beim einem geplanten flug. bitte überall einheitlich einbauen“.
