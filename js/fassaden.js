@@ -8,6 +8,7 @@
 // Damit sich ein Feld wiederholen kann, obwohl daneben andere Felder liegen, rechnet die Grafikkarte selbst:
 // Jede Ecke trägt `zelle` (wo das Feld im großen Bild liegt) und `uv` (wie oft das Bild schon wiederholt ist).
 // Im Malprogramm wird daraus mit fract() die Stelle im Feld (siehe fassadenMaterial).
+import { mitWolkenSchatten } from './himmel.js';
 const THREE = window.THREE;
 
 export const FELD = 3, STOCK = 3.05, EG = 3.6;      // Fensterfeld 3 m, Stockwerk 3,05 m, Erdgeschoss 3,6 m hoch
@@ -129,7 +130,7 @@ function maleAlles() {
   dachZiegel(k, Z.kupfer, '#6fa58c', 32);
   dachZiegel(k, Z.schiefer, '#4c5157', 12);
   flaeche(k, Z.pflaster, '#8b8d90', 6000);
-  flaeche(k, Z.gras, '#5f8a45', 6000);
+  flaeche(k, Z.gras, '#70855a', 6000);
   return c;
 }
 
@@ -143,7 +144,6 @@ function bild() {
 }
 function baueMaterial(name, mehr = {}) {
   const m = new THREE.MeshLambertMaterial({ map: bild(), vertexColors: true, ...mehr });
-  m.customProgramCacheKey = () => name;
   m.onBeforeCompile = s => {
     s.vertexShader = 'attribute vec4 zelle;\nvarying vec4 vZelle;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vZelle = zelle;');
     s.fragmentShader = 'varying vec4 vZelle;\n' + s.fragmentShader.replace('#include <map_fragment>', `
@@ -153,7 +153,7 @@ function baueMaterial(name, mehr = {}) {
       diffuseColor *= sampledDiffuseColor;
     #endif`);
   };
-  return m;
+  return mitWolkenSchatten(m, name);
 }
 export function fassadenMaterial() { return MAT || (MAT = baueMaterial('fassade')); }
 // Dasselbe Bild für den Boden der Städte (Straßen, Gehwege, Plätze, Parks): wird vor das Gelände geschoben,

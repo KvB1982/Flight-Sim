@@ -6,6 +6,7 @@
 //
 // Hier werden sie geladen. Danach kann man mit `ModellEimer` beliebig viele Häuser in eine Form schütten:
 // jedes gedreht, gestreckt, ein bisschen heller oder dunkler – und am Ende ist es trotzdem nur EIN Zeichenaufruf.
+import { mitWolkenSchatten } from './himmel.js';
 const THREE = window.THREE;
 
 export const DORF = { bereit: false, modelle: null, material: null };
@@ -26,7 +27,7 @@ export function ladeDorfModelle(wenn) {
     const bild = new THREE.TextureLoader().load(basis + json.bild, () => { DORF.bereit = true; wenn && wenn(); });
     bild.flipY = false; bild.colorSpace = THREE.SRGBColorSpace; bild.anisotropy = 4;
     DORF.modelle = M;
-    DORF.material = new THREE.MeshLambertMaterial({ map: bild, vertexColors: true });
+    DORF.material = mitWolkenSchatten(new THREE.MeshLambertMaterial({ map: bild, vertexColors: true }), 'dorf');
   }).catch(e => console.warn('Dorf-Häuser fehlen, es bleibt bei den einfachen Häusern', e));
 }
 
