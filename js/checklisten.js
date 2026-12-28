@@ -173,17 +173,19 @@ export class Ablauf {
 }
 
 // ---------------------------------------------------------------- Flugbuch und der Zustand des Flugzeugs zwischen zwei Flügen
+const BUCH_MAX = 100;      // so viele Flüge stehen im Flugbuch, die ältesten fallen heraus (gezählt bleiben sie in der Pilotenakte)
 const BUCH = 'flugsim.flugbuch.v1', ZUSTAND = 'flugsim.zustand.v1';
 const lies = (speicher, name, leer) => { try { return JSON.parse(speicher.getItem(name)) || leer; } catch (e) { return leer; } };
 export const ladeBuch = speicher => lies(speicher, BUCH, []);
 // Was vom letzten Flug übrig ist: Benzin im Tank (kg) und ob die Batterie leer ist. Beim allerersten Flug: 20 kg (knapp 30 Liter).
 export const ladeZustand = speicher => ({ sprit: 20, batterieLeer: false, ...lies(speicher, ZUSTAND, {}) });
 export function schreibeBuch(speicher, eintrag, f) {
-  const buch = ladeBuch(speicher); buch.unshift(eintrag); buch.length = Math.min(buch.length, 40);
+  const buch = ladeBuch(speicher); buch.unshift(eintrag); buch.length = Math.min(buch.length, BUCH_MAX);
   try { speicher.setItem(BUCH, JSON.stringify(buch)); speicher.setItem(ZUSTAND, JSON.stringify({ sprit: +f.sprit.toFixed(1), batterieLeer: !!f.sys.haupt })); } catch (e) { /* egal */ }
   return buch;
 }
 // Ein Eintrag ohne den Zustand des Flugzeugs (für den Überlandflug)
-export function schreibeEintrag(speicher, eintrag) { const buch = ladeBuch(speicher); buch.unshift(eintrag); buch.length = Math.min(buch.length, 40); try { speicher.setItem(BUCH, JSON.stringify(buch)); } catch (e) { /* egal */ } return buch; }
+// (steht schon einer mit derselben Zeit ganz oben, wird er erneuert: Im freien Flug darf man nach der Landung weiterfliegen)
+export function schreibeEintrag(speicher, eintrag) { const buch = ladeBuch(speicher); if (buch[0] && buch[0].datum === eintrag.datum) buch.shift(); buch.unshift(eintrag); buch.length = Math.min(buch.length, BUCH_MAX); try { speicher.setItem(BUCH, JSON.stringify(buch)); } catch (e) { /* egal */ } return buch; }
 // Zeiten schön schreiben: 372 → „6:12“
 export const minuten = sek => `${Math.floor(sek / 60)}:${String(Math.round(sek % 60)).padStart(2, '0')}`;

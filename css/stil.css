@@ -293,3 +293,24 @@ body.in-schule #meldungen, body.in-schule.mit-touch #meldungen, body.in-schule.m
 body.mit-touch #notfall { top: max(58%, calc(var(--feuer-unten, 0px) + 8px)); }
 @media (max-height: 500px) { #notfall { top: max(30%, calc(var(--feuer-unten, 0px) + 6px)); font-size: 11px; max-width: 170px; padding: 6px; } body.mit-touch #notfall { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); } #notfall button { padding: 5px 8px; font-size: 12px; } }
 h3.gruppe { margin: 18px 0 6px; font-size: 16px; } h3.gruppe b { color: #ffc43c; } h3.gruppe span { font-weight: normal; font-size: 13px; color: #b7c4cf; margin-left: 8px; }
+
+/* ---- Pilotenakte: Kopf der Startseite, Seite mit Rängen und Abzeichen, Belohnung in der Nachbesprechung */
+.akReihe { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; margin-top: 14px; }
+.akReihe button { text-align: left; border-radius: 12px; padding: 12px 16px; margin: 0; }
+.akRang { display: flex; gap: 12px; align-items: center; } .akRang i { font-style: normal; font-size: 34px; line-height: 1; } .akRang > div { flex: 1; min-width: 0; }
+.akRang b { display: block; font-size: 18px; } .akRang span { display: block; font-size: 13px; color: #b7c4cf; }
+.akBalken { height: 7px; margin-top: 7px; border-radius: 4px; background: #0f161d; overflow: hidden; } .akBalken i { display: block; height: 100%; background: #5fd07a; }
+.akWeiter { display: flex; flex-direction: column; gap: 2px; background: #2a8a4a; border-color: #5fd07a; }
+.akWeiter small { font-size: 12px; color: #d8f5df; } .akWeiter b { font-size: 20px; } .akWeiter span { font-size: 13px; color: #e4f6e8; line-height: 1.25; }
+.akNeu { margin-top: 12px; }
+.lohn { display: flex; gap: 12px; align-items: center; margin-top: 8px; padding: 9px 14px; border-radius: 10px; background: #3a3215; border: 2px solid #ffc43c; }
+.lohn i { font-style: normal; font-size: 28px; line-height: 1; } .lohn b { display: block; } .lohn span { font-size: 13px; color: #f0e2b8; } .lohn.rang { background: #1d4a2b; border-color: #5fd07a; } .lohn.rang b { font-size: 20px; } .lohn.rang span { color: #d8f5df; }
+.akZahlen { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+.akZahlen div { background: #0f161d; border-radius: 10px; padding: 9px 12px; } .akZahlen b { display: block; font-size: 20px; } .akZahlen span { font-size: 13px; color: #9fb0bd; }
+.akStufe { display: flex; gap: 14px; padding: 9px 12px; border-left: 4px solid #33475a; margin-left: 4px; color: #9fb0bd; } .akStufe > i { font-style: normal; font-size: 26px; line-height: 1.1; opacity: 0.55; }
+.akStufe b { display: block; font-size: 16px; } .akStufe span { font-size: 13px; } .akStufe p { margin: 3px 0 0; font-size: 14px; } .akStufe p.ok { color: #7fd694; }
+.akStufe.da { border-color: #5fd07a; color: #e9eef2; } .akStufe.da > i, .akStufe.jetzt > i { opacity: 1; } .akStufe.jetzt { border-color: #ffc43c; color: #e9eef2; background: #1c2733; border-radius: 0 10px 10px 0; }
+.akAbzeichen { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.akAbzeichen > div { display: flex; gap: 10px; align-items: center; background: #0f161d; border-radius: 10px; padding: 8px 12px; color: #9fb0bd; } .akAbzeichen i { font-style: normal; font-size: 24px; }
+.akAbzeichen b { display: block; font-size: 14px; } .akAbzeichen span { font-size: 12px; line-height: 1.2; display: block; } .akAbzeichen .da { background: #3a3215; color: #f7ecc9; }
+@media (max-width: 620px) { .akReihe { grid-template-columns: 1fr; } }

@@ -11,8 +11,8 @@ export function landeNote(e) {
   const sink = fpm(e.sink), quer = Math.abs(a.quer), schraeg = Math.abs(e.schraeg) / GRAD, roll = Math.abs(e.roll) / GRAD;
   const aufBahn = quer < P.breit / 2 && a.laengs > 0 && a.laengs < P.lang, spaet = Math.min(450, P.lang * 0.45);
   const teile = [];
-  let punkte = 100;
-  const ab = (n, text) => { punkte -= n; if (text) teile.push(text); };
+  let punkte = 100, meist = 0, kurz = '';               // kurz = der eine Satz, der am meisten Punkte gekostet hat (den liest man auch beim Ausrollen)
+  const ab = (n, text) => { punkte -= n; if (text) teile.push(text); if (text && n > meist) { meist = n; kurz = text; } };
   if (!aufBahn) ab(60, 'Du bist neben der Bahn aufgekommen.');
   if (sink > 600) ab(45, `Sehr hart aufgesetzt (${sink} ft/min). Früher abfangen: kurz über der Bahn die Nase langsam hochnehmen.`);
   else if (sink > 350) ab(25, `Hart aufgesetzt (${sink} ft/min). Beim Abfangen etwas mehr ziehen.`);
@@ -30,7 +30,7 @@ export function landeNote(e) {
   else if (!teile.length && tempo <= 52 && e.nick > 3 * GRAD) teile.push(sink < 120 ? 'Schön ausgeschwebt und butterweich aufgesetzt!' : 'Schön ausgeschwebt: langsam und mit der Nase oben aufgesetzt.');
   const sterne = Math.max(1, Math.min(5, Math.round(punkte / 20)));
   if (!teile.length) teile.push(sink < 120 ? 'Butterweich und mitten auf der Bahn!' : 'Saubere Landung.');
-  return { sterne, punkte: Math.max(0, punkte), sink, quer, laengs: a.laengs, aufBahn, platz: P.id, ende, text: teile.join(' ') };
+  return { sterne, punkte: Math.max(0, punkte), sink, quer, laengs: a.laengs, aufBahn, platz: P.id, ende, text: teile.join(' '), kurz: kurz || teile[0] };
 }
 
 // Was bei welchem Bruch passiert ist
@@ -43,18 +43,19 @@ export const BRUCH_TEXT = {
 };
 
 export class Flug {
-  constructor() { this.meldungen = []; this.note = null; this.gelandet = false; this.warnZeit = 0; this.landungen = 0; this.ansage = 999; }
+  constructor() { this.meldungen = []; this.note = null; this.gelandet = false; this.warnZeit = 0; this.landungen = 0; this.ansage = 999;
+    this.noten = []; this.flugZeit = 0; }      // alle Landungen dieses Flugs und die Sekunden in der Luft (für die Pilotenakte)
   sag(text, art = 'info') { this.meldungen.push({ text, art }); }
   // nach jedem Bild: Ereignisse aus der Physik lesen, warnen, bewerten
   schritt(f, dt) {
-    this.warnZeit -= dt;
+    this.warnZeit -= dt; if (!f.amBoden && !f.bruch) this.flugZeit += dt;
     for (const e of f.ereignisse.splice(0)) {
       if (e.art === 'heck') { this.heck = (this.heck || 0) + 1; if (!f.bruch) this.sag('Das Heck hat die Bahn berührt! Nicht so steil ziehen.', 'warn'); continue; }
       if (e.art !== 'aufsetzen' || e.flugZeit < 3) continue;       // kleine Hüpfer zählen nicht als neue Landung
-      this.note = landeNote(e); this.landungen++; this.gelandet = true;
-      this.sag('★'.repeat(this.note.sterne) + '☆'.repeat(5 - this.note.sterne) + '  ' + this.note.text, this.note.sterne >= 4 ? 'gut' : 'warn');
+      this.note = landeNote(e); this.landungen++; this.gelandet = true; this.noten.push(this.note);
+      this.sag('★'.repeat(this.note.sterne) + '☆'.repeat(5 - this.note.sterne) + '  ' + this.note.kurz, this.note.sterne >= 4 ? 'gut' : 'warn');
     }
-    if (f.bruch && !this.bruchGemeldet) { this.bruchGemeldet = true; this.sag(`Bruch! ${BRUCH_TEXT[f.bruch] || f.bruch + ' hat den Boden berührt.'} Taste N oder „Neu“ für einen neuen Versuch.`, 'schlimm'); }
+    if (f.bruch && !this.bruchGemeldet) { this.bruchGemeldet = true; this.sag(`Bruch! ${BRUCH_TEXT[f.bruch] || f.bruch + ' hat den Boden berührt.'}`, 'schlimm'); }
     if (!f.amBoden && f.hoeheGrund > 30) this.gelandet = false;
     if (this.warnZeit <= 0 && !f.bruch) {
       const v = f.T.v;

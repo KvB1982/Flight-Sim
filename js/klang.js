@@ -64,6 +64,13 @@ export class Klang {
     for (const [ab, hz] of [[0, 880], [0.16, 660]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = hz;
       g.gain.setValueAtTime(0.0001, t + ab); g.gain.linearRampToValueAtTime(0.08, t + ab + 0.01); g.gain.linearRampToValueAtTime(0.0001, t + ab + 0.13); o.connect(g); g.connect(this.aus); o.start(t + ab); o.stop(t + ab + 0.15); }
   }
+  // Ein paar helle Töne nach oben: neues Abzeichen (drei) oder neuer Rang (fünf)
+  fanfare(gross) {
+    if (!this.ctx || this.stumm) return;
+    const c = this.ctx, t = c.currentTime + 0.1;
+    (gross ? [523, 659, 784, 1047, 1319] : [659, 784, 1047]).forEach((hz, i) => { const o = c.createOscillator(), g = c.createGain(), ab = t + i * 0.13; o.type = 'triangle'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, ab); g.gain.linearRampToValueAtTime(0.16, ab + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ab + 0.5); o.connect(g); g.connect(this.aus); o.start(ab); o.stop(ab + 0.55); });
+  }
   // kurzer dumpfer Schlag beim Aufsetzen, lauter bei harter Landung
   rumms(stark) {
     if (!this.ctx || this.stumm) return;
