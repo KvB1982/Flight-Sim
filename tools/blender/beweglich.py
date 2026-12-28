@@ -35,6 +35,8 @@ class Werkstatt:
         self.fenster = bpy.context.window
         if self.fenster:
             self.vorher = self.fenster.scene; self.S = bpy.data.scenes.new('Flugsim Werkstatt'); self.fenster.scene = self.S
+        elif not bpy.app.background:
+            raise RuntimeError('Kein Blender-Fenster gefunden: lieber aufhören, als in einer offenen Datei etwas zu löschen')
         else:
             self.S = bpy.context.scene
             for o in list(self.S.objects):
@@ -96,9 +98,10 @@ class Werkstatt:
             o['achse'] = [float(a) for a in achse]
 
     def schreibe(self, ziel, teile, **mehr):
+        # use_active_scene: sonst kommt auch mit, was in anderen Szenen der offenen Datei ausgewählt ist
         for x in self.S.objects:
             x.select_set(x in teile)
-        bpy.ops.export_scene.gltf(filepath=ziel, export_format='GLB', use_selection=True, export_image_format='AUTO', export_animations=False, export_extras=True, export_apply=True, **mehr)
+        bpy.ops.export_scene.gltf(filepath=ziel, export_format='GLB', use_selection=True, use_active_scene=True, export_image_format='AUTO', export_animations=False, export_extras=True, export_apply=True, **mehr)
 
 
 def dreiecke(o):
