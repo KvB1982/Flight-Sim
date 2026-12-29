@@ -11,13 +11,14 @@ import { flugplan } from './flugplan.js';
 import { routen } from './routen.js';
 import { WETTER } from './atmosphaere.js';
 import { BITTEN } from './auftraege.js';
+import { LACKIERUNGEN, AUSBAUTEN, hatLack, hatAusbau } from './hangar.js';
 
 export const SPEICHER = 'flugsim.karriere.v1';
-export const PREIS = { liter: 2.2, bruch: 150, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60, suche: 15 };
-const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [] };
+export const PREIS = { liter: 2.2, bruch: 150, bruchVersichert: 50, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60, suche: 15 };
+const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [], lacke: {}, lack: 'werk', ausbau: {} };
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [] }; }
+export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k, lacke: { ...k.lacke }, ausbau: { ...k.ausbau } }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [], lacke: {}, ausbau: {} }; }
 export const merke = (speicher, K) => { try { speicher.setItem(SPEICHER, JSON.stringify(K)); } catch (e) { /* dann nur bis zum Schließen */ } return K; };
 export const hat = (K, id) => !id || K.lizenzen[id] === 'da';
 
@@ -61,6 +62,18 @@ const bucht = (K, text, betrag) => { const vor = K.geld; K.geld = Math.max(0, Ma
 export function anmelden(K, id) { const L = lizenzVon(id); if (!L || !kannAnmelden(K, L)) return false; bucht(K, 'Prüfungsgebühr ' + L.name, -L.kosten); K.lizenzen[id] = 'angemeldet'; return true; }
 export function bestanden(K, id) { if (K.lizenzen[id] !== 'angemeldet') return false; K.lizenzen[id] = 'da'; K.ruf = klemme(K.ruf + 5, 0, 100); K.buch.unshift({ text: 'Neue Lizenz: ' + lizenzVon(id).name, betrag: 0 }); neuesBrett(K); return true; }
 
+// ---------------------------------------------------------------- Der Hangar (Angebot und Preise: js/hangar.js)
+// Eine Lackierung kaufen oder, wenn man sie schon hat, umlackieren (kostet dann nichts). Zurück: hat es geklappt?
+export function lackiere(K, id) {
+  const L = LACKIERUNGEN.find(x => x.id === id); if (!L) return false;
+  if (!hatLack(K, id)) { if (K.geld < L.preis) return false; bucht(K, 'Neue Lackierung: ' + L.name, -L.preis); K.lacke[id] = 1; }
+  K.lack = id; return true;
+}
+export function baueAus(K, id) {
+  const A = AUSBAUTEN.find(x => x.id === id); if (!A || hatAusbau(K, id) || K.geld < A.preis) return false;
+  bucht(K, A.name, -A.preis); K.ausbau[id] = 1; if (id === 'anzeige' || id === 'sitze') neuesBrett(K); return true;      // die neuen Angebote rechnen gleich damit
+}
+
 // ---------------------------------------------------------------- Das Schwarze Brett
 const wuerfel = saat => () => { saat = (saat * 1664525 + 1013904223) % 4294967296; return saat / 4294967296; };
 const nimm = (liste, w) => liste[Math.floor(w() * liste.length)];
@@ -86,13 +99,13 @@ export function baueJob(K, typ, w) {
   }
   const P = planFuer(ids, wetter, T.flugzeug); if (!P) return null;
   const [bild, name, text] = nimm(T.texte, w), fuell = t => t.replace('{ziel}', wo.ziel).replace('{motiv}', wo.motiv);
-  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), min: Math.round(P.R.zeit), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (1 + K.ruf / 200) / 5) * 5 };
+  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), min: Math.round(P.R.zeit), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (T.gast && hatAusbau(K, 'sitze') ? 1.15 : 1) * (1 + K.ruf / 200) / 5) * 5 };
 }
-// Vier neue Angebote. Von jeder Art, die man fliegen darf, hängt möglichst eins da; ein Botenflug ist immer dabei
+// Vier neue Angebote (mit der Anzeige in der Zeitung fünf). Von jeder Art, die man fliegen darf, hängt möglichst eins da; ein Botenflug ist immer dabei
 export function neuesBrett(K) {
-  const w = wuerfel(K.saat = (K.saat * 31 + 17) % 1000003), arten = Object.keys(JOBS).filter(t => hat(K, JOBS[t].brauch)), brett = [];
+  const w = wuerfel(K.saat = (K.saat * 31 + 17) % 1000003), arten = Object.keys(JOBS).filter(t => hat(K, JOBS[t].brauch)), brett = [], platz = hatAusbau(K, 'anzeige') ? 5 : 4;
   const reihe = ['bote', ...arten.filter(t => t !== 'bote').reverse(), ...Array.from({ length: 24 }, () => nimm(arten, w))];
-  for (const t of reihe) { if (brett.length >= 4) break; for (let i = 0; i < 4; i++) { const j = baueJob(K, t, w); if (j && !brett.some(b => b.name === j.name || b.punkte.join() === j.punkte.join())) { brett.push(j); break; } } }
+  for (const t of reihe) { if (brett.length >= platz) break; for (let i = 0; i < 4; i++) { const j = baueJob(K, t, w); if (j && !brett.some(b => b.name === j.name || b.punkte.join() === j.punkte.join())) { brett.push(j); break; } } }
   K.brett = brett; return K;
 }
 
@@ -114,8 +127,8 @@ export function rechneAb(K, job, r, bitteOk, gelandetIn) {
   const gesehen = !motive || r.motive, da = r.amZiel && !r.gesprungen && gesehen, ex = job.typ === 'pruefung'; let ruf = 0, lizenz = null;
   if (da && !ex) { bu(job.name, job.lohn); if (bitteOk) bu(`Bonus: ${BITTEN[job.bitte].kurz}`, Math.round(job.lohn * PREIS.bonus / 5) * 5); }
   if (r.liter > 0.5) bu(`${Math.round(r.liter)} Liter Sprit`, -Math.round(r.liter * PREIS.liter));
-  if (gelandetIn) bu(`Landegebühr ${platzVon(gelandetIn).name}`, -PREIS.gebuehr(platzVon(gelandetIn)));
-  if (r.bruch) bu('Werkstatt: dein Anteil', -PREIS.bruch);
+  if (gelandetIn) bu(`Landegebühr ${platzVon(gelandetIn).name}`, -Math.ceil(PREIS.gebuehr(platzVon(gelandetIn)) * (hatAusbau(K, 'karte') ? 0.5 : 1)));
+  if (r.bruch) bu('Werkstatt: dein Anteil', -(hatAusbau(K, 'schutz') ? PREIS.bruchVersichert : PREIS.bruch));
   if (da) { ruf = 1 + (r.landung >= 4 ? 1 : 0) + (bitteOk ? 1 : 0); if (!ex) { K.jobs++; K.je[job.typ] = (K.je[job.typ] || 0) + 1; } } else ruf = r.bruch ? -3 : r.gesprungen ? 0 : -1;
   if (ex && da && r.sterne >= 3 && bitteOk) lizenz = job.lizenz;
   const vor = K.ruf; K.ruf = klemme(K.ruf + ruf, 0, 100);

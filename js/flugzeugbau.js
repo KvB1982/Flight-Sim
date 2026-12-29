@@ -270,7 +270,7 @@ export function baueLerche(lack = 'schule') {
   // weil das Modell innen hohl ist und keine Sitze und kein Brett hat).
   // kabine = Kamera sitzt im 3D-Cockpit (js/cockpit3d.js): Dann ist das fertige Modell zu sehen, aber alles, was in der Kabine
   // liegt, wird weggeschnitten (KABINE unten) – so passen Motorhaube, Flügel und Streben vor den Fenstern genau zu dem, was man von außen sieht.
-  const zustand = { modell: true, innen: false, kabine: false, form: null, teile: null };
+  const zustand = { lack: null, modell: true, innen: false, kabine: false, form: null, teile: null };
   // Wo Propeller-Scheibe, Lampen, Hülle und Keile bei der selbst gebauten Lerche sitzen (das Modell hat andere Maße)
   const ortSelbst = { prop: prop.position.clone(), lampen: Object.fromEntries(Object.entries(L).map(([k, m]) => [k, m.position.clone()])) };
   const zeige = () => {
@@ -285,9 +285,10 @@ export function baueLerche(lack = 'schule') {
     for (const k in L) L[k].position.copy(an && T.lampen[k] ? T.lampen[k] : ortSelbst.lampen[k]);
     huelle.position.copy(an ? T.huelle : NULL3); keile.position.copy(an ? T.keile : NULL3);
   };
-  ladeLercheModell().then(m => { if (!m) return; const T = teileVon(m); zustand.form = T.gruppe; zustand.teile = T; T.gruppe.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(T.gruppe); zeige(); });
+  ladeLercheModell().then(m => { if (!m) return; const T = teileVon(m); zustand.form = T.gruppe; zustand.teile = T; T.gruppe.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(T.gruppe); if (zustand.lack) lackiereModell(T.gruppe, zustand.lack); zeige(); });
   return {
     gruppe: g,
+    lackiere(L) { zustand.lack = L; if (zustand.form) lackiereModell(zustand.form, L); },
     // Fertiges Modell zeigen (an) oder die selbst gebaute Lerche; innen = Kamera im Cockpit
     // kabine = im 3D-Cockpit (dann immer das fertige Modell, innen weggeschnitten)
     sicht(modell, innen, kabine = false) { if (modell !== zustand.modell || innen !== zustand.innen || kabine !== zustand.kabine) { zustand.modell = modell; zustand.innen = innen; zustand.kabine = kabine; zeige(); } },
@@ -330,6 +331,28 @@ export function baueLerche(lack = 'schule') {
   };
 }
 
+// ---------------------------------------------------------------- Lackierungen (js/hangar.js)
+// Ein Farbbild umfärben: Weiße Flächen bekommen die Grundfarbe, bunte Streifen die Streifenfarbe (rote Streifen die zweite Farbe).
+// Fenster, Reifen und Fugen sind dunkel oder grau und bleiben, wie sie sind.
+const GEFAERBT = new Map(), rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export function faerbe(map, L) {
+  if (!L || !L.grund) return map;
+  const key = map.uuid + L.id; if (GEFAERBT.has(key)) return GEFAERBT.get(key);
+  for (const [k, t] of GEFAERBT) if (k.startsWith(map.uuid)) { t.dispose(); GEFAERBT.delete(k); }      // nur eine Lackierung je Bild im Speicher
+  const B = map.image, c = document.createElement('canvas'); c.width = B.width; c.height = B.height;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(B, 0, 0); const D = x.getImageData(0, 0, c.width, c.height), d = D.data, G = rgb(L.grund), S = rgb(L.streifen), Z = rgb(L.zweit);
+  const weich = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], hell = Math.max(r, g, b); if (hell < 70) continue;
+    const satt = weich((hell - Math.min(r, g, b)) / hell, 0.12, 0.55), weiss = weich(hell, 90, 200) * (1 - satt), F = map.userData.rotIstZweit && r > b * 1.3 ? Z : S;
+    const glanz = Math.min(1.12, 0.45 + hell / 255 * 0.75);      // die gemalten Schatten in den Streifen bleiben
+    for (let j = 0; j < 3; j++) d[i + j] = d[i + j] * (1 - satt - weiss) + F[j] * glanz * satt + G[j] * hell / 240 * weiss;
+  }
+  x.putImageData(D, 0, 0); const t = new THREE.CanvasTexture(c); t.flipY = map.flipY; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.encoding = map.encoding; t.anisotropy = map.anisotropy; GEFAERBT.set(key, t); return t;
+}
+// Alle Teile eines geladenen Modells lackieren (das Bild ab Werk merkt sich das Material)
+export function lackiereModell(gruppe, L) { gruppe.traverse(o => { const m = o.isMesh && o.material; if (!m || !(m.userData.werk || m.map)) return; const w = m.userData.werk = m.userData.werk || m.map; m.map = faerbe(w, L); m.needsUpdate = true; }); }
+
 // ---------------------------------------------------------------- Das fertige Modell aus Meshy
 // Erzeugt mit Meshy 7 (über 3D AI Studio) aus einem gemalten Vorlage-Bild, siehe modelle/QUELLEN.md.
 // Für das Spiel in Blender zerlegt (siehe teileVon weiter unten).
@@ -341,7 +364,7 @@ export function ladeLercheModell() {
       if (!o.isMesh) return;
       const alt = o.material, map = alt.map;
       // Das Spiel rechnet ohne sRGB-Umwandlung (Bild so nehmen, wie es ist) und mit Lambert-Licht wie alles andere
-      if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
+      if (map) { map.userData.rotIstZweit = true; map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
       // Lack glänzt ein wenig in der Sonne (Phong). Die Farbe ist kein reines Weiß, sonst sähe man auf der Sonnenseite keine Formen mehr
       o.material = new THREE.MeshPhongMaterial({ map, color: 0xd6d8dc, specular: 0x4a4a46, shininess: 45, side: THREE.DoubleSide, clipIntersection: true }); o.castShadow = o.receiveShadow = true;
     });

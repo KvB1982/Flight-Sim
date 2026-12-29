@@ -13,6 +13,7 @@ import { Reise, RAFFER, LITER } from './ueberland.js';
 import { Unterwegs } from './ereignisse.js';
 import { Auftrag, AUFTRAEGE, BITTEN, auftragFuer, tagNr } from './auftraege.js';
 import * as KA from './karriere.js';
+import { lackVon } from './hangar.js';
 import { maleKarriere, maleAbrechnung, euro } from './karriereansicht.js';
 import { baueBallon } from './ballonbild.js';
 import { planVon } from './gefuehrt_flug.js';
@@ -67,10 +68,12 @@ lerche.cockpit = baueCockpit3d(lerche.gruppe, FLUGZEUGE.lerche.auge);   // das 3
 // Das Flugzeug, das gerade zu sehen ist. Bussard und Habicht werden erst geladen, wenn man sie das erste Mal fliegt; das Cockpit ist für alle dasselbe und zieht mit um.
 const flieger = { lerche }; let maschine = lerche;
 function nimmFlugzeug(art) {
-  if (!flieger[art]) { flieger[art] = baueReiseflugzeug(art); welt.szene.add(flieger[art].gruppe); }
+  if (!flieger[art]) { flieger[art] = baueReiseflugzeug(art); flieger[art].lackiere(lackVon(KA.lade(localStorage))); welt.szene.add(flieger[art].gruppe); }
   const neu = flieger[art]; if (neu === maschine) return;
   maschine.gruppe.visible = false; neu.cockpit = lerche.cockpit; neu.gruppe.add(lerche.cockpit.gruppe); maschine = kam.lerche = neu;
 }
+const lackiereAlle = () => { const L = lackVon(KA.lade(localStorage)); for (const a in flieger) flieger[a].lackiere(L); };      // die Lackierung aus dem Hangar (js/hangar.js)
+lackiereAlle();
 const pilot = new Pilot(welt.szene);        // die Figur, die man beim Außencheck um das Flugzeug steuert
 const tempo = new TempoWaechter(welt.renderer);
 const eingabe = new Eingabe(), neigung = eingabe.neigung = new Neigung(), klang = new Klang();
@@ -293,7 +296,7 @@ function losJob(j) {
 function maleKarriereSeite() {
   const K = KA.lade(localStorage), D = lies(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
   $('kKarriere').textContent = offen ? `${K.brett.length} Angebote · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
-  maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
+  maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, lackiere: id => { if (KA.lackiere(K, id)) klang.fanfare(false); neu(); lackiereAlle(); }, baueAus: id => { if (KA.baueAus(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
     pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) }, { rang: RAENGE[rangVon(D)], naechster: naechster(D) });
 }
 // Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug
