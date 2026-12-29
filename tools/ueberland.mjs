@@ -10,7 +10,7 @@ import { neueLuft, WETTER } from '../js/atmosphaere.js';
 import { Flug } from '../js/flug.js';
 import { PLAETZE, platzVon, platzWelt, platzLokal, bahnLage, bahnKurs, bodenHoehe, bodenArt, NN, NM, GIPFEL, ORTE } from '../js/region.js';
 import { rechne, punktVon, AUSFLUEGE, kursVon, feuerAnzeige, FEUER, REISE } from '../js/navigation.js';
-import { Reise, LITER, RAFFER } from '../js/ueberland.js';
+import { Reise, Zeitraffer, LITER, RAFFER } from '../js/ueberland.js';
 import { Funk } from '../js/funk.js';
 import { neueSysteme, sysSchritt, sysRuder, liter } from '../js/systeme.js';
 import { Ablauf, schreibeBuch, ladeZustand } from '../js/checklisten.js';
@@ -258,6 +258,12 @@ if (imKnoten) {
     pruefe('Funk: Die richtige Antwort steht mal an Platz 1, mal 2, mal 3', plaetze.every(n => n > 70), plaetze.join(' / ') + ' von 300');
     const R = new Reise(planAus(a.punkte, a.hoehe), WETTER.ruhig), ff = neuesFlugzeug('lerche'); setze(ff, R.startLage());
     pruefe('Zeitraffer geht nicht am Boden', !R.rafferAn(ff));
+    // Der Zeitraffer im freien Flug: hält Kurs und Höhe, wechselt das Tempo, hört vor einem Berg von allein auf
+    { const los = (x, z, y, kurs) => { const f = neuesFlugzeug('lerche', { sprit: 60 }); setze(f, { x, z, hoehe: y, kurs, tempo: 100 * KN, gas: 0.72, trimm: -0.5 }); f.nn = NN; schritt(f, { hoehe: 0, quer: 0, seite: 0, gas: 0.72, bremse: 0 }, TAKT, weltMit(neueLuft(WETTER.ruhig))); return f; };
+      const flieg = (f, F, sek) => { const w = weltMit(neueLuft(WETTER.ruhig)), y0 = f.p[1]; let ab = 0; for (let t = 0; t < sek && F.raffer; t += TAKT) { schritt(f, mitHilfe(F.steuer(f, { hoehe: 0, quer: 0, seite: 0, gas: 0.72, bremse: 0 }, TAKT), f, 'leicht', TAKT), TAKT, w); F.rafferPruefe(f); ab = Math.max(ab, Math.abs(f.p[1] - y0) / FT); } return ab; };
+      const f = los(0, 0, 800, 0), F = new Zeitraffer(), ok = F.rafferAn(f, 8), ab = flieg(f, F, 240); pruefe('Freier Flug: Zeitraffer ×8 hält 4 Minuten Kurs und Höhe', ok && F.raffer && F.rafferMal === 8 && ab < 150 && Math.abs(wickel(f.kurs)) < 4 * GRAD, `höchstens ${Math.round(ab)} ft daneben`);
+      F.rafferAn(f, 2); pruefe('  Tempo wechseln, ohne neu anzufangen', F.raffer && F.rafferMal === 2); F.steuer(f, { hoehe: 0.5, quer: 0 }, TAKT); pruefe('  Knüppel bewegen = aus', !F.raffer);
+      const O = platzVon('ohlstadt'), g = los(O.mx, O.mz + 9000, 700, Math.PI), G = new Zeitraffer(); const an = G.rafferAn(g, 8); flieg(g, G, 600); pruefe('  Vor den Alpen hört er von allein auf', an && !G.raffer && !g.bruch && g.p[1] - bodenHoehe(g.p[0], g.p[2]) > 120, G.meldungen.at(-1).text + ` Noch ${Math.round(g.p[1] - bodenHoehe(g.p[0], g.p[2]))} m über Grund`); }
     R.funk.schritt(ff, R.lage(ff), 0.1); const fr = R.funk.frage; R.funk.waehle(fr.antworten.findIndex(x => !x.richtig));
     pruefe('Falscher Funkspruch: Der Flugleiter fragt nach, die Frage bleibt', R.funk.falsch === 1 && !!R.funk.frage && R.funk.sagen.some(x => x.tipp));
   }

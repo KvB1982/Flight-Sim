@@ -323,6 +323,12 @@ nur tritt ein Pilot dabei von allein ins Seitenruder, und am Handy hat man keine
   Funk-Zahlen über echtes Multipeer, ein langer Flug auf dem Gerät (Speicher). Die Schwellen im Bericht (was als Schwingung, Zittern, Aufschaukeln gilt) sind geschätzt.
 - Nebenbei gesehen: Der künstliche Pilot in „Echt“ (nur Querruder, 0,2 s Verspätung) schaukelt sich nach einem Tritt ins Pedal bei 70 kn mit dem Flugzeug auf (alle 5,6 s, bis 18° Schieben). Ob das Menschen auch passiert, soll die erste echte Aufzeichnung zeigen.
 
+## Zeitraffer-Menü (seit 29.12.2026, Kristian: „in der standard cockpit ansicht einen button für ein Zeitraffer menü einbauen, ähnlich wie autopilot“)
+
+- Kasten `#zr` unter dem Autopiloten (beide in `#linksKasten`), mit Finger-Steuerung der Knopf „Zeitraffer“ über „Autopilot“ (oben gibt es ihn dafür nicht mehr); er leuchtet mit „Zeit ×8“. Stufen normal, ×2, ×4, ×8 (`RAFFER_STUFEN`), im Überlandflug dazu „Zur nächsten Stelle“ und „Alle Stellen“ (Springen). Taste O schaltet mit dem zuletzt gewählten Tempo an und aus. Code: `maleZr`, `zrWaehle`, `rafferer` in `js/main.js`.
+- Geht jetzt in jedem Flug außer Flugschule, geführten Flügen und Herausforderungen. Die Regeln stehen in der Klasse `Zeitraffer` (`js/ueberland.js`), `Reise` baut darauf auf (dazu Wegpunkte und Funk). Neu: Er hört auch auf, wenn vorn das Gelände zu hoch wird oder ein anderes Flugzeug nah ist.
+- **Geprüft:** `tools/ueberland.mjs` (×8 über vier Minuten, Halt vor den Alpen), im Test-Browser am PC, iPad- und iPhone-Format angetippt und als Standbilder. **Nicht geprüft:** echtes iPad (bei ×8 rechnet die Physik achtmal so viel je Bild).
+
 ## Autopilot (seit 28.11.2026, Kristians Frage: „gibt es schon einen Autopiloten, der optional Höhe, Kurs und Geschwindigkeit hält?“)
 
 - Drei Teile, jedes einzeln an und aus: **Höhe** (Höhenruder), **Kurs** (Querruder), **Tempo** (Gashebel). Beim Einschalten merkt er sich, was das Instrument gerade zeigt (auf 100 ft, 1°, 5 kn genau); mit − und ＋ stellt man ein neues Ziel ein, dann steigt oder sinkt er mit 500 ft/min bzw. dreht mit höchstens 22° Schräglage dorthin. Tempo geht von 60 bis 120 kn.

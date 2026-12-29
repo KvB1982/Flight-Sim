@@ -2,11 +2,10 @@
 // Funk-Kasten, die Karte im Flug und die Auswertung am Ende. Der Ablauf selbst (ohne Bild) steht in ueberland.js.
 import { NM, naechsterPlatz } from './region.js';
 import { grad3, wickel, kursVon, FEUER, feuerAnzeige, punktNah } from './navigation.js';
-import { RAFFER } from './ueberland.js';
 import { RUF, laut } from './funk.js';
 import { Karte } from './karte.js';
 import { bediene } from './planer.js';
-import { maleNavi, maleZettel, maleFeuer, maleRaffer } from './instrumente.js';
+import { maleNavi, maleZettel, maleFeuer } from './instrumente.js';
 import { GRAD } from './flugzeuge.js';
 import { flugplan, planBei, planStelle, uhr, fussMeer, bahnOrt, IST_ANFLUG } from './flugplan.js';
 import { sprungZiele, zielVor } from './sprung.js';
@@ -317,7 +316,6 @@ export class ReiseAnsicht {
     if (R.stufe === 'leicht') y = maleNavi(g, W, H, f, this.naviInfo(), oben, rechts) + 6;
     else if (R.stufe === 'selbst') y = maleZettel(g, W, H, this.zettel(), oben, rechts) + 6;
     if (!R.gefuehrt) y = maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, mitTasten);      // Jule erklärt immer nur eine neue Sache
-    if (R.raffer) maleRaffer(g, W, H, RAFFER);
     return y;
   }
 
@@ -364,7 +362,7 @@ export class ReiseAnsicht {
     if (this.F && R.abhebZeit !== null && !this.selbst) { this.stelleZeit -= sek; if (this.stelleZeit <= 0) { this.stelleZeit = 0.25; this.fortschritt(f); } }
     this.malePlan(f, sek);
     this.spurZeit -= sek; if (this.spurZeit <= 0 && !R.fertig) { this.spurZeit = 2; this.spur.push([f.p[0], f.p[2]]); }
-    this.kartenZeit -= sek; if (this.kartenAuf && this.kartenZeit <= 0) { this.kartenZeit = 0.3 * (R.raffer ? RAFFER : 1); this.maleKarte(); }
+    this.kartenZeit -= sek; if (this.kartenAuf && this.kartenZeit <= 0) { this.kartenZeit = 0.3 * (R.raffer ? R.rafferMal : 1); this.maleKarte(); }
     if (R.fertig && !d.offen()) { this.endeZeit += sek; if (this.endeZeit > 2.5) d.ende(); }
   }
 

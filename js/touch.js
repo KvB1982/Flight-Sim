@@ -68,6 +68,7 @@ export function baueTouch(eingabe, tu) {
   const radKnopf = knopf(spalteL, 'Räder', 'gruen', () => eingabe.druecke('fahrwerk')); radKnopf.style.display = 'none';
   knopf(spalteL, 'Bremse', 'rot', () => { eingabe.bremsKnopf = 1; }, () => { eingabe.bremsKnopf = 0; });
   const spalteR = el('div', 't-spalte', '', rechts);
+  const rafferKnopf = knopf(spalteR, 'Zeitraffer', 'gelb', () => tu.raffer());                          // klappt das Zeitraffer-Menü auf und zu
   const apKnopf = knopf(spalteR, 'Autopilot', 'gruen', () => eingabe.druecke('apKasten'));      // klappt den Autopilot-Kasten auf und zu
   const trimm = el('div', 't-spalte', '', spalteR);
   knopf(trimm, 'Trimm: Nase ▲', '', () => { eingabe.trimmKnopf = 1; }, () => { eingabe.trimmKnopf = 0; });
@@ -77,7 +78,6 @@ export function baueTouch(eingabe, tu) {
   // ---- Oben: das Wichtigste
   const schalterKnopf = knopf(oben, 'Schalter', 'klein blau', () => tu.brett()), listeKnopf = knopf(oben, 'Checkliste', 'klein blau', () => tu.liste());
   knopf(oben, 'Karte', 'klein blau', () => tu.karte());
-  const rafferKnopf = knopf(oben, 'Zeitraffer', 'klein blau', () => tu.raffer());
   knopf(oben, 'Ansicht', 'klein', () => tu.kamera());
   const mehr = el('div', 't-mehr', '', wurzel), mehrKnopf = knopf(oben, 'Mehr', 'klein mehrKnopf', () => auf(!mehr.classList.contains('auf')));
   knopf(oben, 'Menü', 'klein menueKnopf', () => tu.menue());
@@ -105,14 +105,15 @@ export function baueTouch(eingabe, tu) {
     wurzel, zu: () => auf(false),
     // jedes Bild: Schubhebel nachführen; beim Neigen oder mit dem Handy braucht man den Knüppel auf dem Bildschirm nicht
     // raeder: null = festes Fahrwerk (kein Knopf), sonst 0 = drin … 1 = draußen
-    zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot, raeder = null) {
+    zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot, raeder = null, raffer = null) {
       radKnopf.style.display = raeder === null ? 'none' : ''; radKnopf.textContent = raeder > 0.98 ? 'Räder ✓' : raeder < 0.02 ? 'Räder drin' : 'Räder …'; radKnopf.classList.toggle('leuchtet', raeder > 0.98);
       plan = ueberland;
       // autopilot: null = gibt es gerade nicht (Flugschule), sonst true = er fliegt gerade mit
       apKnopf.style.display = autopilot === null ? 'none' : ''; apKnopf.classList.toggle('leuchtet', !!autopilot); apKnopf.textContent = autopilot ? 'Autopilot ✓' : 'Autopilot';
       // Mit der Hilfe „Leicht“ trimmt das Spiel von allein: Die Trimm-Knöpfe stehen dann nur da, wenn man sie unter „Mehr“ einschaltet
       trimm.style.display = tu.stand().leicht && !trimmZeigen ? 'none' : '';
-      rafferKnopf.style.display = ueberland ? '' : 'none';
+      // raffer: null = gibt es gerade nicht, sonst 1 = normale Zeit oder 2, 4, 8
+      rafferKnopf.style.display = raffer === null ? 'none' : ''; rafferKnopf.classList.toggle('leuchtet', raffer > 1); rafferKnopf.textContent = raffer > 1 ? `Zeit ×${raffer}` : 'Zeitraffer';
       schalterKnopf.style.display = ganzerFlug && !zuFuss ? '' : 'none'; listeKnopf.style.display = ganzerFlug ? '' : 'none';
       // zu Fuß (Außencheck) braucht man nur den Knüppel zum Gehen: Gashebel, Klappen, Bremse, Trimmung und Pedale verschwinden
       for (const t of [hebel, spalteL, spalteR]) t.style.display = zuFuss ? 'none' : '';

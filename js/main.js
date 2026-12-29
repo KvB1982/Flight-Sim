@@ -9,7 +9,7 @@ import { HERAUSFORDERUNGEN, GRUPPEN, Pruefung, herausforderungVon, ladeBeste, me
 import { Ils, ilsVon, maleIls } from './ils.js';
 import { ZEITEN, wolkenDecke, bahnInSicht, wetterAnsage } from './wetter.js';
 import { rechne, grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js';
-import { Reise, RAFFER, LITER } from './ueberland.js';
+import { Reise, Zeitraffer, RAFFER, RAFFER_STUFEN, LITER } from './ueberland.js';
 import { Unterwegs } from './ereignisse.js';
 import { Auftrag, AUFTRAEGE, BITTEN, auftragFuer, tagNr } from './auftraege.js';
 import * as KA from './karriere.js';
@@ -45,7 +45,7 @@ import { baueReiseflugzeug } from './reiseflugzeugbau.js';
 import { baueCockpit3d } from './cockpit3d.js';
 import { Verkehr } from './verkehr.js';
 import { VerkehrBild } from './verkehrbild.js';
-import { maleBrett, maleHud, maleWind } from './instrumente.js';
+import { maleBrett, maleHud, maleWind, maleRaffer } from './instrumente.js';
 import { DatenTafel } from './datentafel.js';
 import { baueTouch } from './touch.js';
 import { Klang } from './klang.js';
@@ -99,6 +99,9 @@ let ablauf = null, geher = null, brettAuf = false, listeAuf = true, panelStand =
 const rek = new Rekorder(); let nachHilfe = null, pingZeit = 0, rekWas = '';
 // Der Autopilot (js/autopilot.js): hält auf Wunsch Höhe, Kurs und Tempo, jedes einzeln. apAuf = ist sein Kasten aufgeklappt?
 const ap = new Autopilot(); let apStand = '', apAuf = false;
+// Zeitraffer: Im Überlandflug gehört er zur Reise, sonst gibt es einen eigenen. In Flugschule, geführtem Flug und Herausforderungen gibt es keinen.
+let frei = new Zeitraffer(), zrAuf = false, zrStand = '', zrMal = RAFFER;
+const rafferer = () => gef || unterricht || pruefung ? null : reise || frei;
 // Stufe 5: das ILS im Flugzeug (js/ils.js) und das Wetter dieses Flugs: Wolkendecke (Spiel-Meter) und Tageszeit
 const ils = ap.ils = new Ils(); let wetterJetzt = WETTER.ruhig, deckeJetzt = null, zeitJetzt = 'tag';
 // Die Wetteransage (Kurzform) für einen Platz: Wind, Sicht, Wolken, Bahn in Betrieb, ob Sichtflug erlaubt ist
@@ -149,7 +152,7 @@ function los(lektion, sofort) {
   const park = !!plan && !gp && !plan.bahn && !plan.flugzeug && E.reiseStart !== 'bahn', ganz = lektion === 'ganz' || park;
   // In der Flugschule ist immer ruhiges Wetter. Eine Lektion beginnt an einem der Startorte oder schon in der Luft.
   const s = l ? { lage: l.lage || STARTS[l.start].lage } : H ? { lage: pruefung.lage } : plan ? { lage: {} } : ganz ? STARTS.vorfeld : gp ? STARTS.bahn : STARTS[E.start];
-  ap.neu(); apAuf = false; ils.neu();
+  ap.neu(); apAuf = zrAuf = false; frei = new Zeitraffer(); ils.neu();
   unterricht = l ? new Unterricht(l) : null; spur = []; spurZeit = 0; marken = []; endeZeit = 0; lehrerZeit = 0; ergebnisAuf = false;
   const zustand = ganz ? ladeZustand(localStorage) : null;
   const wName = plan && plan.wetter ? plan.wetter : l || gp ? 'ruhig' : !plan && !ganz && s.wetter ? s.wetter : E.wetter;      // der ILS-Start bringt sein eigenes Wetter mit
@@ -591,11 +594,13 @@ eingabe.wenn = {
     const nein = sprungNein(); if (nein !== null) { if (nein) melde(nein, 'warn', 6); return; }
     spPause = !pause; pause = true; ansicht.sprungAuf(f, !!f.sys);
   },
-  raffer() { if (!reise || gef || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
+  // Zeitraffer: Taste O schaltet ihn mit dem zuletzt gewählten Tempo an und aus, der Knopf klappt das Menü auf
+  raffer() { const R = rafferer(); zrWaehle(R && R.raffer ? 1 : zrMal); },
+  zrKasten() { zrAuf = !zrAuf; if (zrAuf && touch) apAuf = false; },
   // Autopilot: ein Teil an oder aus, Ziel verstellen (für den Teil, den man zuletzt angefasst hat), alles aus
   apHoehe() { apSchalte('hoehe'); }, apKurs() { apSchalte('kurs'); }, apTempo() { apSchalte('tempo'); },
   apMinus() { apStelle(ap.gewaehlt, -1); }, apPlus() { apStelle(ap.gewaehlt, 1); },
-  apKasten() { apAuf = !apAuf; },
+  apKasten() { apAuf = !apAuf; if (apAuf && touch) zrAuf = false; },
   apAnflug() { apSchalte('anflug'); },
   // F4: ILS einstellen (das nächste, nochmal = das übernächste, am Ende aus). F5: Wetteransage am nächsten Platz.
   ils() { if (imMenue || ergebnisAuf || geher || (pruefung && pruefung.ohneStrom)) return; ils.naechste(f.p); },
@@ -660,6 +665,27 @@ function maleAp() {
   $('apAus').style.display = ap.aktiv ? '' : 'none';
   $('apIls').textContent = ils.I ? `ILS: ${ils.I.name} (tippen = nächstes)` : 'ILS einstellen (F4)';
   document.body.classList.toggle('mit-ils', zeigen && !!ils.I);
+}
+
+// ---------------------------------------------------------------- Zeitraffer-Menü: sitzt unter dem Autopiloten, mit Finger-Steuerung geht es in der Mitte auf
+// mal = 1 (normale Zeit), 2, 4 oder 8
+function zrWaehle(mal) {
+  const R = rafferer(); if (!R || !apGeht() || (reise && reise.fertig)) return;
+  if (mal > 1) { zrMal = mal; if (R.rafferAn(f, mal) && touch) zrAuf = false; }      // mit Fingern geht das Menü gleich zu, damit die Sicht frei ist
+  else R.rafferAus('Zeitraffer aus.');
+}
+for (const mal of [1, ...RAFFER_STUFEN]) { const b = document.createElement('button'); b.textContent = mal > 1 ? '×' + mal : 'normal'; b.dataset.mal = mal; b.onclick = () => { b.blur(); zrWaehle(mal); }; $('zrStufen').appendChild(b); }
+$('zrKopf').onclick = () => { $('zrKopf').blur(); eingabe.druecke('zrKasten'); };
+$('zrVor').onclick = () => { $('zrVor').blur(); eingabe.druecke('sprungVor'); };
+$('zrListe').onclick = () => { $('zrListe').blur(); zrAuf = false; eingabe.druecke('sprungListe'); };
+function maleZr() {
+  const R = rafferer(), zeigen = !!R && !imMenue && !geher && !ergebnisAuf, an = zeigen && R.raffer, nein = zeigen && zrAuf && !an ? R.rafferNein(f) : null;
+  const text = !zeigen ? '' : an ? `Hält Kurs ${grad3(R.soll.kurs)}° und ${Math.round((R.soll.y + (f.nn || 0)) / FT / 10) * 10} ft. Knüppel bewegen = aus.` : nein || 'Das Flugzeug hält so lange Kurs und Höhe.';
+  const stand = JSON.stringify([zeigen, zrAuf, an && R.rafferMal, text, !!reise]); if (stand === zrStand) return; zrStand = stand;
+  const k = $('zr'); k.classList.toggle('an', zeigen); k.classList.toggle('auf', zrAuf); k.classList.toggle('aktiv', !!an);
+  $('zrKopf').textContent = (zrAuf ? '▾ ' : '▸ ') + 'Zeitraffer' + (an ? ' ×' + R.rafferMal : '') + (touch && zrAuf ? '  ✕' : '');
+  for (const b of $('zrStufen').children) { b.classList.toggle('an', +b.dataset.mal === (an ? R.rafferMal : 1)); b.disabled = !!nein && +b.dataset.mal > 1; }
+  $('zrText').textContent = text; $('zrSprung').style.display = reise ? '' : 'none';
 }
 
 // ---------------------------------------------------------------- Der ganze Flug: Checkliste am Rand, Schalterbrett, Rundgang, Flugbuch
@@ -821,6 +847,7 @@ function maleAnzeigen() {
   if (reise || (!unterricht && !gef && !(pruefung && pruefung.ohneStrom))) {
     const r = ablauf ? $('liste').getBoundingClientRect() : null, rechts = r && r.width ? W - r.left + 8 : 14;
     feuerUnten = ansicht.male(hg, W, H, obenFrei(W, H, rechts), rechts, !touch && !!reise);
+    { const R = rafferer(); if (R && R.raffer && !(touch && zrAuf)) maleRaffer(hg, W, H, R.rafferMal); }
   }
   setzeVar('--feuer-unten', pruefung ? Math.round(feuerUnten) + 'px' : '0px');
 }
@@ -876,12 +903,12 @@ function bild(sek, ohneBild) {
   if (!friert) {
     f.trimm = Math.max(-1, Math.min(1, f.trimm + eingabe.trimm * 0.25 * sek));
     if (!geher && !unterricht && !gef) ap.pruefe(f, e, sek);        // Autopilot: Fliegt der Pilot wieder selbst? Geht es überhaupt noch?
-    const mal = reise && reise.raffer ? RAFFER : 1;        // im Zeitraffer läuft die Zeit schneller: mehr Rechenschritte je Bild
+    const R = geher ? null : rafferer(), mal = R && R.raffer ? R.rafferMal : 1;        // im Zeitraffer läuft die Zeit schneller: mehr Rechenschritte je Bild
     rest = Math.min(rest + sek * mal, 0.1 * mal);
     while (rest >= TAKT) {
       VOR.p = f.p.slice(); VOR.q = f.q.slice(); VOR.da = true;    // wo das Flugzeug vor dem Schritt war (für das weiche Bild, siehe zeigeVon)
       const warBoden = f.amBoden, n = f.ereignisse.length;
-      nachHilfe = mitHilfe(ap.steuer(f, reise ? reise.steuer(f, e, TAKT) : e, TAKT, hilfeJetzt()), f, hilfeJetzt(), TAKT, true);
+      nachHilfe = mitHilfe(ap.steuer(f, R ? R.steuer(f, e, TAKT) : e, TAKT, hilfeJetzt()), f, hilfeJetzt(), TAKT, true);
       schritt(f, sysRuder(nachHilfe, f), TAKT, umwelt); sysSchritt(f, e, TAKT);
       if (f.ereignisse.length > n) { const a = f.ereignisse[f.ereignisse.length - 1]; klang.rumms(a.sink); empfang.senden({ k: 'r', s: a.sink > 1.8 ? 'schwer' : 'leicht' }); }
       if (warBoden && !f.amBoden && f.hoeheGrund > 0.3 && !flug.abgehoben) { flug.abgehoben = true; }
@@ -899,6 +926,7 @@ function bild(sek, ohneBild) {
     }
     if (verkehr) {                                          // der andere Verkehr fliegt und rollt weiter; ein Zusammenstoß ist ein Bruch
       verkehr.schritt(sek * mal, f.bruch ? null : spieler());
+      if (R && R.raffer && verkehr.meldungen.length) R.rafferAus('Zeitraffer aus: Ein anderes Flugzeug ist in der Nähe.');
       for (const m of verkehr.meldungen.splice(0)) { melde(m.text, m.art, 8); rek.ereignis(f, 'meldung', { text: m.text, was: m.art }); }
       if (verkehr.stoss && !f.bruch) f.bruch = 'Zusammenstoß';
     }
@@ -914,6 +942,7 @@ function bild(sek, ohneBild) {
     if (pruefung) pruefSchritt(sek * mal, ilsErg);
     if (ablauf) ganzSchritt(sek);
     if (gef) gefSchritt(sek, e);
+    if (R === frei) { frei.rafferPruefe(f); for (const m of frei.meldungen.splice(0)) melde(m.text, m.art, m.art === 'warn' ? 7 : 5); }
     if (!gef && !unterricht && !pruefung && !ablauf && !reise) freiSchritt(sek);
     if (reise) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.schritt(f, sek * mal, flug, ablauf); if (unterwegs) unterwegsSchritt(sek * mal); }
     else if (!geher) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.freiSchritt(f, sek); }      // ohne Plan: nur die Karte (Taste M) mitführen
@@ -922,13 +951,13 @@ function bild(sek, ohneBild) {
   maschine.stelle(z, friert ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
     for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
   if (gef && !imMenue) gefBild(sek);
-  maleAp();
+  maleAp(); maleZr();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
   daten.kurz = kurzJetzt && !gef; daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
   messeSchule();
   // Unter dem gemalten Brett ist kein Platz: Dort sitzen Gas und Knüppel über den Uhren, sonst unten in den Ecken bei den Daumen
   document.body.classList.toggle('brett-gemalt', !!touch && E.kamera === 'cockpit' && !geher && !blick.brettWeg && !blick.d3);
-  if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht || gef ? null : ap.aktiv, f.T.fahrwerkEin ? f.fahrwerk : null);
+  if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht || gef ? null : ap.aktiv, f.T.fahrwerkEin ? f.fahrwerk : null, rafferer() ? (rafferer().raffer ? rafferer().rafferMal : 1) : null);
   empfang.pruefen();
   // Einmal pro Sekunde ein „Ping“ ans Handy: Es schickt ihn sofort zurück, daran sieht der Flugrekorder die Verspätung des Funks.
   pingZeit -= sek; if (pingZeit <= 0 && empfang.verbunden) { pingZeit = 1; empfang.senden({ k: 'p', t: performance.now() }); }
@@ -1176,7 +1205,7 @@ $('tasten').innerHTML = TASTEN_HILFE.map(([t, was]) => `<div><b>${t}</b><span>${
     if (!imMenue && E.kamera === 'hinten') { blick.weit = Math.max(6, Math.min(120, blick.weit * Math.exp(ev.deltaY * 0.0012))); ev.preventDefault(); } }, { passive: false });
 }
 
-const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('karte'), unterlagen: () => eingabe.druecke('unterlagen'), raffer: () => eingabe.druecke('raffer'), brett: () => eingabe.druecke('brett'), liste: () => eingabe.druecke('liste'),
+const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('karte'), unterlagen: () => eingabe.druecke('unterlagen'), raffer: () => eingabe.druecke('zrKasten'), brett: () => eingabe.druecke('brett'), liste: () => eingabe.druecke('liste'),
   kamera: () => eingabe.druecke('kamera'), menue, weg: () => eingabe.druecke('weg'), blickMitte: () => kam.mitte(), mitte: () => { neigung.mitte(); empfang.senden({ k: 'mitte' }); melde('Diese Haltung ist jetzt die Mitte', 'info', 2); }, neigen: () => $('bNeigen').onclick(),
   stand: () => ({ daten: E.daten !== false, weg: !!E.weg, plan: !!E.plankurz, neigen: neigung.an, hilfe: hilfeJetzt()[0].toUpperCase() + hilfeJetzt().slice(1), leicht: hilfeJetzt() === 'leicht' }) }) : null;
 document.body.classList.toggle('mit-touch', !!touch);
