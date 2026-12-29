@@ -147,7 +147,8 @@ export function schritt(f, e, dt, welt) {
   // Kommt die Luft schräg von der Seite, zählt für den Flügel nur der Teil, der quer über ihn streicht.
   // (Sonst würde ein geparktes Flugzeug bei Seitenwind „fliegen“ wollen und umkippen.)
   const quer2 = (vl[1] * vl[1] + vl[2] * vl[2]) / (V * V), sB = Math.sin(beta), sB2 = sB * Math.sqrt(quer2);
-  const S = T.flaeche, A = stau * quer2 * S * ca, W = stau * quer2 * S * cw + stau * (1 - quer2) * S * T.cw0;
+  const S = T.flaeche, A = stau * quer2 * S * ca, W = stau * quer2 * S * cw + stau * (1 - quer2) * S * T.cw0 + stau * (f.schlepp || 0);
+  // f.schlepp: Ein Banner am Seil bremst wie eine Fläche von so vielen m² quer im Wind (js/sonderjobs.js), sonst 0
   const Y = stau * S * (T.cySchiebe * sB - T.cySeite * ds);     // Seitenkraft nach rechts
   const kraft = [-Y - W * vl[0] / V, A * Math.cos(alpha) - W * vl[1] / V, A * Math.sin(alpha) - W * vl[2] / V];
   // Motor: Leistung hängt an der Drehzahl, der Propeller macht daraus Schub

@@ -48,6 +48,8 @@ jobs:
         run: node tools/unterwegs.mjs
       - name: Karriere
         run: node tools/karriere.mjs
+      - name: Bannerschlepp und Fallschirmspringer
+        run: node tools/sonderjobs.mjs
       - name: Bussard 36
         run: node tools/bussard.mjs
       - name: Habicht 58
