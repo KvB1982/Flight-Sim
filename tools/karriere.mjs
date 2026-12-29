@@ -1,6 +1,7 @@
 // Prüft die Karriere (js/karriere.js):  node tools/karriere.mjs  [laut]
 // Angebote an jedem Platz, Abrechnung, Lizenzen, und ein ausgedachter Pilot, der Job für Job durch die ganze Karriere fliegt.
-import { lade, merke, neuesBrett, baueJob, rechneAb, anmelden, andereAngebote, brichAb, bestanden, kannAnmelden, hat, JOBS, LIZENZEN, PREIS } from '../js/karriere.js';
+import { lade, merke, neuesBrett, baueJob, rechneAb, anmelden, andereAngebote, brichAb, bestanden, kannAnmelden, hat, lackiere, baueAus, JOBS, LIZENZEN, PREIS } from '../js/karriere.js';
+import { AUSBAUTEN } from '../js/hangar.js';
 import { PLAETZE, platzVon } from '../js/region.js';
 import { rechne, punktVon } from '../js/navigation.js';
 import { WETTER } from '../js/atmosphaere.js';
@@ -56,4 +57,11 @@ for (const [name, guete, bitte, pech] of [['mittelgut', 3.3, 0.6, 0.05], ['Anfä
 }
 { const K = neuesBrett(lade(neu())), g = K.geld; ok('Andere Angebote: einmal je Flug umsonst, dann 15 €, ohne Geld gar nicht', andereAngebote(K) && K.geld === g && andereAngebote(K) && K.geld === g - 15 && (K.geld = 5, !andereAngebote(K)));
   const K2 = neuesBrett(lade(neu())), r = K2.ruf; brichAb(K2, K2.brett[0], 10); ok('In der Luft abgebrochen: Sprit und ein Punkt Ruf', K2.geld === 120 - 22 && K2.ruf === r - 1 && /abgebrochen/.test(K2.nachricht)); }
+// ---- Hangar: Lackierungen und Ausbauten
+{ const alt = neu(); alt.setItem('flugsim.karriere.v1', JSON.stringify({ v: 1, geld: 1000, ruf: 30, ort: 'lerchenfeld', lizenzen: { gaeste: 'da' }, jobs: 4, je: {}, saat: 7, brett: [], buch: [] })); const K = lade(alt);
+  ok('Lackierung kaufen, wechseln, zu teure gibt es nicht', lackiere(K, 'sonne') && K.geld === 910 && lackiere(K, 'werk') && lackiere(K, 'sonne') && K.geld === 910 && K.lack === 'sonne' && !lackiere({ ...K, geld: 5, lacke: {} }, 'kapitaen'));
+  merke(alt, K); ok('Lackierung bleibt gemerkt, ein neuer Stand weiß nichts davon', lade(alt).lack === 'sonne' && lade(neu()).lack === 'werk' && !lade(neu()).lacke.sonne);
+  const vorher = neuesBrett({ ...K, saat: 7 }).brett; K.geld = 3000; for (const A of AUSBAUTEN) baueAus(K, A.id); ok('Ausbauten kosten, was dransteht, und nur einmal', K.geld === 3000 - AUSBAUTEN.reduce((s, A) => s + A.preis, 0) && !baueAus(K, 'sitze'));
+  const nachher = neuesBrett({ ...K, saat: 7 }).brett; ok('Anzeige: fünf Angebote; bequeme Sitze: mehr Lohn mit Gästen, sonst gleich viel', vorher.length === 4 && nachher.length === 5 && vorher.every((j, i) => j.name === nachher[i].name && (JOBS[j.typ].gast ? nachher[i].lohn > j.lohn : nachher[i].lohn === j.lohn)) && vorher.some(j => JOBS[j.typ].gast));
+  const A = rechneAb(K, nachher[0], { amZiel: false, bruch: 'Bugrad', liter: 0, landung: 1, sterne: 0 }, false, 'augsburg'); ok('Versicherung und Dauerkarte', A.zeilen.some(z => z.betrag === -PREIS.bruchVersichert) && A.zeilen.some(z => z.betrag === -Math.ceil(PREIS.gebuehr(platzVon('augsburg')) / 2))); }
 console.log(schlecht ? `\n${schlecht} Fehler.` : '\nAlles in Ordnung.'); process.exit(schlecht ? 1 : 0);

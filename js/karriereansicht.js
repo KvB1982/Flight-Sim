@@ -3,6 +3,7 @@
 import { LIZENZEN, hat, kannAnmelden, lizenzVon, suchPreis } from './karriere.js';
 import { BITTEN } from './auftraege.js';
 import { platzVon } from './region.js';
+import { LACKIERUNGEN, AUSBAUTEN, hatLack, hatAusbau } from './hangar.js';
 import { FLUGZEUGE } from './flugzeuge.js';
 import { WETTER } from './atmosphaere.js';
 
@@ -39,7 +40,26 @@ export function maleKarriere(k, K, offen, tu, ziel) {
     for (const w of [...L.wenn, { text: `${euro(L.kosten)} Prüfungsgebühr`, ist: K => K.geld, soll: L.kosten }]) el('p', w.ist(K) >= w.soll ? 'ok' : '', `${w.ist(K) >= w.soll ? '☑' : '☐'} ${w.text}${w.soll > 1 ? ` (${Math.min(w.soll, w.ist(K))} von ${w.soll})` : ''}`, t);
     if (kannAnmelden(K, L)) el('button', '', `Zur Prüfung anmelden (${euro(L.kosten)})`, t).onclick = () => tu.anmelden(L.id);
   }
+  maleHangar(k, K, tu);
   if (K.buch.length) { const d = el('details', '', null, k); el('summary', '', 'Kontobuch', d); for (const x of K.buch) { const zeile = el('div', 'kZeile', null, d); el('span', '', x.text, zeile); el('b', x.betrag < 0 ? 'minus' : '', x.betrag ? euro(x.betrag) : '', zeile); } }
+}
+
+// Ein kleines Flugzeug von der Seite in den Farben einer Lackierung
+const bildchen = L => `<svg viewBox="0 0 120 46" aria-hidden="true"><path d="M14 22 L6 4 L18 4 L34 18 L84 15 Q104 16 109 25 Q104 33 84 33 L40 32 Z" fill="${L.grund || '#f4f5f7'}" stroke="#0007"/>
+<path d="M6 4 L18 4 L25 10 L10 12 Z M22 25 L108 23 Q108 27 104 29 L70 27 Z" fill="${L.streifen || '#1d4fa0'}"/><path d="M40 28.5 L100 30.5 L84 32 Z" fill="${L.zweit || '#d8322a'}"/>
+<path d="M62 17 L78 16 L85 21 L62 22 Z" fill="#33414f"/><path d="M50 15 L88 13 L88 16 L50 18 Z" fill="${L.grund || '#f4f5f7'}" stroke="#0007"/><circle cx="96" cy="38" r="4" fill="#15181c"/><circle cx="66" cy="38" r="4.5" fill="#15181c"/></svg>`;
+function maleHangar(k, K, tu) {
+  el('h2', '', 'Hangar', k); el('p', 'hinweis', 'Hier gibst du Geld aus, wenn du gerade für keine Lizenz sparst. Eine Lackierung gilt für alle deine Flugzeuge.', k);
+  const l = el('div', 'hLacke', null, k);
+  for (const L of LACKIERUNGEN) {
+    const da = hatLack(K, L.id), an = K.lack === L.id, b = el('button', an ? 'an' : '', null, l); b.innerHTML = bildchen(L); b.disabled = !an && !da && K.geld < L.preis; b.onclick = () => { if (!an) tu.lackiere(L.id); };
+    el('b', '', L.name, b); el('span', '', L.text, b); el('em', '', an ? 'So fliegst du ✔' : da ? 'Umlackieren' : euro(L.preis), b);
+  }
+  const g = el('div', 'kBrett', null, k);
+  for (const A of AUSBAUTEN) {
+    const da = hatAusbau(K, A.id), b = el('button', 'kJob hAusbau' + (da ? ' da' : ''), null, g); b.disabled = da || K.geld < A.preis; b.onclick = () => tu.baueAus(A.id);
+    el('i', '', A.bild, b); const t = el('div', '', null, b); el('b', '', A.name, t); el('span', '', A.text, t); el('em', '', da ? '✔' : euro(A.preis), b);
+  }
 }
 
 // Die Abrechnung in der Nachbesprechung. A = Ergebnis von rechneAb, K = Stand danach

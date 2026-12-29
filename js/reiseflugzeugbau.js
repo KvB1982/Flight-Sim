@@ -4,7 +4,7 @@
 // die beiden Haupträder klappen nach innen in den Flügel.
 // baueReiseflugzeug(art) hat dieselben Griffe wie baueLerche() in flugzeugbau.js (gruppe, sicht, stelle), damit das Spiel alle gleich behandeln kann.
 import { GLTFLoader } from '../lib/GLTFLoader.js';
-import { lichter, propBild } from './flugzeugbau.js';
+import { lichter, propBild, lackiereModell } from './flugzeugbau.js';
 const THREE = window.THREE;
 
 // Je Flugzeug: propeller = Naben (blatt und haube heißen die Teile in der Datei, haube kann fehlen), beine, lampen.
@@ -71,15 +71,16 @@ export function baueReiseflugzeug(art) {
   });
   const L = lichter(haupt);
   for (const [k, o] of Object.entries(A.lampen)) L[k].position.set(...o);
-  const Z = { kabine: false, T: null }; let uhr = 0;
+  const Z = { kabine: false, T: null, lack: null }, faerbeAlles = () => { if (Z.T) { for (const o of Z.haut) lackiereModell(o, Z.lack); M.haut.color.set(Z.lack && Z.lack.grund || 0xd6d8dc); } }; let uhr = 0;
   const zeige = () => { if (Z.T) for (const o of Z.haut) o.material.clippingPlanes = Z.kabine ? KABINE_WELT : null; haupt.position.copy(Z.kabine ? IM_COCKPIT : NULL); for (const p of props) p.scheibe.material.opacity = Z.kabine ? 0.55 : 1; };
   lade(art).then(m => {
     if (!m) return; const T = {}; Z.haut = []; haupt.add(m); Z.T = T; m.traverse(o => { if (o.isMesh) { Z.haut.push(o); T[o.name] = o; if (o.userData.achse) o.userData.achse = new THREE.Vector3(...o.userData.achse).normalize(); } });
     for (const p of props) for (const n of [p.P.blatt, p.P.haube]) if (n) { T[n].position.set(0, 0, 0); p.g.add(T[n]); }
-    zeige();
+    if (Z.lack) faerbeAlles(); zeige();
   });
   const um = (o, w) => { if (o) o.setRotationFromAxisAngle(o.userData.achse, w); };
   return {
+    lackiere(L) { Z.lack = L; faerbeAlles(); },
     gruppe: g, haupt, selbst: [], cockpit: null,
     get modellDa() { return !!Z.T; }, get teile() { return Z.T; },
     // Im gemalten Cockpit (ohne 3D-Raum) blendet die Kamera die ganze Gruppe aus; schaut man dort zur Seite, wird genauso geschnitten
