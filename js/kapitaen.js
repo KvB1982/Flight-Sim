@@ -3,7 +3,7 @@
 // Geladen wird eine Figur erst, wenn ihr Kapitän das erste Mal Dienst hat.
 import { Mensch } from './leute.js';
 const THREE = window.THREE;
-const BLAU = { brandt: ['elegantsuit'], huber: ['elegantsuit'], petersen: ['casualsuit'], yilmaz: [] };
+const BLAU = { brandt: ['elegantsuit'], huber: ['elegantsuit'], petersen: ['casualsuit'], yilmaz: [], okoro: ['casualsuit'], weidner: ['casualsuit'], tan: ['suit_2'] };
 const KOPF = new THREE.Vector3(-0.54, 0.645, -0.14);      // hier sitzt das Gelenk zwischen Hals und Kopf (C.kopf aus js/cockpitlinie.js)
 const misch = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
 
@@ -12,7 +12,8 @@ export class Kapitaen {
   // id = Kennung aus KAPITAENE oder null (niemand da)
   nimm(id) {
     if (this.M) this.M.gruppe.visible = false; this.M = null; if (!id) return;
-    if (!this.alle[id]) { const M = this.alle[id] = new Mensch('kapitaen_' + id, { blau: BLAU[id], fertig: () => this.setze(M) }); this.eltern.add(M.gruppe); }
+    if (!this.alle[id]) { const M = this.alle[id] = new Mensch('kapitaen_' + id, { blau: BLAU[id], fertig: () => this.setze(M) }); M.weit = { weidner: 0.05, huber: 0.041, okoro: 0.041 }[id]; M.offizier = ['okoro', 'weidner', 'tan'].includes(id);      // drei Streifen statt vier
+      this.eltern.add(M.gruppe); }
     this.M = this.alle[id]; this.rede = this.griff = this.kopf = this.arm = 0;
   }
   // in das Cockpit eines anderen Flugzeugs umziehen
@@ -23,7 +24,7 @@ export class Kapitaen {
     const gold = new THREE.MeshLambertMaterial({ color: 0xd9a92e });
     for (const s of ['L', 'R']) {
       const u = M.b['unter' + s], h = M.b['hand' + s]; u.updateWorldMatrix(true, true); const a = new THREE.Vector3().setFromMatrixPosition(u.matrixWorld), b = new THREE.Vector3().setFromMatrixPosition(h.matrixWorld);
-      for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.037 + i * 0.0012, 0.0032, 6, 20), gold); r.position.lerpVectors(b, a, 0.16 + i * 0.05); r.lookAt(a); u.attach(r); }
+      for (let i = 0; i < (M.offizier ? 3 : 4); i++) { const r = new THREE.Mesh(new THREE.TorusGeometry((M.weit || 0.038) + i * 0.0012, 0.0032, 6, 20), gold); r.position.lerpVectors(b, a, 0.16 + i * 0.05); r.lookAt(a); u.attach(r); }
     }
   }
   sagt() { this.rede = 3; } greift() { this.griff = 1.6; }

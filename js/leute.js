@@ -25,8 +25,8 @@ export class Mensch {
         if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = true; const alt = o.material, map = alt.map; if (map) map.encoding = THREE.LinearEncoding;
         const stoff = blau.some(w => o.name.includes(w)) && map ? uniform(map) : map;
         o.material = new THREE.MeshPhongMaterial({ map: stoff, color: 0xe6e6e6, specular: 0x101010, shininess: 12, alphaTest: alt.alphaTest || (alt.transparent ? 0.4 : 0), side: alt.side });
-        // Die Haut liegt dicht unter Kleidung und Haaren: ein bisschen nach hinten schieben, damit sie nicht durchscheint
-        if (o.name === 'Human') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = 3; o.material.polygonOffsetUnits = 60; }
+        // Die Haut liegt dicht unter Kleidung und Haaren: ein bisschen nach hinten schieben, damit sie nicht durchscheint (nur Vorderseiten malen, sonst schaut an Fingern und Nase die helle Rückseite durch)
+        if (o.name === 'Human') { o.material.polygonOffset = true; o.material.side = THREE.FrontSide; o.material.polygonOffsetFactor = 2; o.material.polygonOffsetUnits = 60; }
       });
       this.da = true; if (fertig) fertig(this);
     }, undefined, e => console.warn('Mensch nicht geladen', name, e));

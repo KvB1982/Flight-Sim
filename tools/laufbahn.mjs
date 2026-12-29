@@ -22,7 +22,7 @@ function karriereSchritt(s, N) {
     if (L.pruefung.aufgabe) { merkeBeste(s, L.pruefung.aufgabe, 2); KA.bestanden(K, L.id); buche(s, { zeit: 240, landungen: [note(3, 'nuernberg')] }); KA.merke(s, K); return 'Prüfung'; }
     j = { ...L.pruefung, lizenz: L.id, min: 20 }; was = 'Prüfung';
   } else { j = [...K.brett].sort((a, b) => b.lohn - a.lohn)[0]; was = 'Job'; }
-  const Z = j.punkte.at(-1); KA.rechneAb(K, j, { amZiel: true, motive: true, liter: j.min * 0.55, landung: 4, sterne: 4 }, true, Z); KA.merke(s, K);
+  const Z = j.punkte.at(-1); KA.rechneAb(K, j, { amZiel: true, motive: true, liter: j.min * 0.55, landung: 4, sterne: 4, ...(j.kommando || j.typ === 'jet' && KA.hat(K, 'kapitaen') ? { kommando: { p: 2, voll: 2, ok: true, alle: true } } : {}) }, true, Z); KA.merke(s, K);
   buche(s, { zeit: j.min * 60, nm: j.nm || 30, geplant: true, landungen: [note(4, Z)] }); return was;
 }
 let schlecht = 0;
@@ -60,7 +60,7 @@ const note = (sterne, platz = 'lerchenfeld', sink = 150, aufBahn = true) => ({ s
   const s = neu(); ok('Ohne Flug kein Abzeichen und kein Rang', !pruefe(s).abzeichen.length && !pruefe(s).rang);
   for (const l of LEKTIONEN) merkeStand(s, l.id, 3);
   for (const H of HERAUSFORDERUNGEN) merkeBeste(s, H.id, 3);
-  { const K = KA.lade(s); for (const L of KA.LIZENZEN) K.lizenzen[L.id] = 'da'; K.jobs = 12; K.je = { reise: 5, linie: 5, jet: 5 }; KA.merke(s, K); }
+  { const K = KA.lade(s); for (const L of KA.LIZENZEN) K.lizenzen[L.id] = 'da'; K.jobs = 12; K.je = { reise: 5, linie: 5, jet: 5, kapitaen: 3 }; KA.merke(s, K); }
   let tagX = 100; for (const P of PLAETZE) buche(s, { zeit: 1800, nm: 40, geplant: true, sauber: true, auftrag: ++tagX, ueberraschung: true, ils: true, nacht: true, landungen: [note(5, P.id, 80)] });
   const n = pruefe(s); ok('Alle Abzeichen lassen sich verdienen', n.abzeichen.length === ABZEICHEN.length, ABZEICHEN.filter(x => !n.abzeichen.includes(x)).map(x => x.name).join(', '));
   ok('Neuer Rang wird einmal gemeldet', n.rang === RAENGE[RAENGE.length - 1] && !pruefe(s).rang && !pruefe(s).abzeichen.length);

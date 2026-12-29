@@ -140,6 +140,11 @@ export const RAENGE = [
     bedingungen: [
       lizenz('kranich'),
       { text: 'Fünf Flüge mit dem Kranich 320', ist: D => (D.K.je.jet || 0) + (D.K.je.jetdienst || 0), soll: 5, tu: () => alsJob('Nimm an einem großen Flughafen einen Jetflug oder beginne einen Dienst mit dem Kranich.') }
+    ] },
+  { id: 'kapitaen', name: 'Kapitän', bild: '👨‍✈️', text: 'Vier Streifen. Vom ersten Rollen mit Jule bis hierher hast du alles selbst geflogen.',
+    bedingungen: [
+      lizenz('kapitaen'),
+      { text: 'Drei Flüge als Kapitän', ist: D => D.K.je.kapitaen || 0, soll: 3, tu: () => alsJob('Nimm an einem großen Flughafen einen Jetflug. Du sitzt links und entscheidest.') }
     ] }
 ];
 export const erfuellt = (b, D) => b.ist(D) >= b.soll;
@@ -184,6 +189,7 @@ export function pruefe(speicher, datum = new Date()) {
   const D = lies(speicher), a = D.a, vorher = a.rang || 0;
   const abzeichen = ABZEICHEN.filter(x => !a.abzeichen[x.id] && x.ok(D));
   for (const x of abzeichen) a.abzeichen[x.id] = datum.toISOString();
-  a.rang = rangVon(D); merke(speicher, a);
+  a.rang = rangVon(D); a.rangAm = { ...a.rangAm }; for (let i = vorher + 1; i <= a.rang; i++) a.rangAm[RAENGE[i].id] ??= datum.toISOString();      // wann? Das steht am Ende im Rückblick (js/abschied.js)
+  merke(speicher, a);
   return { abzeichen, rang: a.rang > vorher ? RAENGE[a.rang] : null };
 }

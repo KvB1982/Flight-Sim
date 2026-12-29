@@ -2,10 +2,10 @@
 // Von deinem Flughafen hin und zurück, und dann noch einmal woandershin. Die Uhr läuft den ganzen Dienst durch: Wer spät landet, fliegt auch spät
 // wieder los. Aufholen kann man am Tor (js/abfertigung.js) und ein bisschen in der Luft. Abends wird es dunkel, das Wetter wird schlechter,
 // und um 22:30 Uhr schließt der Flughafen (NACHTRUHE). Der Umlauf steht im Karriere-Stand (K.umlauf): Man kann zwischen zwei Flügen aufhören und später weitermachen.
-import { baueFlug, merkeLohn, neuesBrett, hat } from './karriere.js';
+import { baueFlug, merkeLohn, neuesBrett, hat, KAPITAEN_MEHR } from './karriere.js';
 import { PLAETZE, platzVon } from './region.js';
 import { PLAN_MIN } from './abfertigung.js';
-import { KAPITAENE, kapitaenVon } from './kollege.js';
+import { KAPITAENE, OFFIZIERE, kapitaenVon } from './kollege.js';
 import { FLUGZEUGE } from './flugzeuge.js';
 
 export const NACHTRUHE = 22 * 60 + 30, PUENKTLICH = 5, FLUEGE = 4;
@@ -36,7 +36,8 @@ export function neuerUmlauf(K, art = 'reiher') {
     const nr = 100 + Math.floor(w() * 800); fluege.forEach((F, i) => { F.nummer = `${FIRMEN[art]} ${nr + i}`; });
     // Der Flugplan: Der letzte Flug soll um 22:05 Uhr am Tor stehen. Davon wird rückwärts gerechnet.
     let t = NACHTRUHE - 25; for (let i = FLUEGE - 1; i >= 0; i--) { fluege[i].an = t; t -= Math.round(fluege[i].min) + ROLLEN; fluege[i].ab = t; t -= PLAN_MIN; }
-    return { basis: S.id, art, kapitaen: nimm(KAPITAENE, w).id, lob: 0, fluege, nr: 0, uhr: fluege[0].ab + 4 + Math.floor(w() * 10),      // die Maschine kam schon mit etwas Verspätung herein
+    const chef = art === 'kranich' && hat(K, 'kapitaen');      // Bist du der Kapitän? Dann ist der Kollege ein Erster Offizier, und das Gehalt ist höher
+    return { basis: S.id, art, chef, kapitaen: nimm(chef ? OFFIZIERE : KAPITAENE, w).id, lob: 0, fluege, nr: 0, uhr: fluege[0].ab + 4 + Math.floor(w() * 10),      // die Maschine kam schon mit etwas Verspätung herein
        froh: 75, dazu: { liter: 0, schief: 0, reifen: false }, hatte: [], logbuch: [], geld: 0, tor: false };
   }
   return null;
@@ -61,6 +62,7 @@ export function gelandet(K, r, bitteOk) {
     return beende(K, { abbruch: true, bruch: !!r.bruch, texte: [warum] });
   }
   if (r.zeugnis) { U.lob += r.zeugnis.sterne; texte.push(r.zeugnis.text); }
+  if (r.kommando) { U.froh += r.kommando.ok ? 6 : r.kommando.p ? 0 : -10; if (r.kommando.ok) texte.push('Gut entschieden, Kapitän. Das hat sich in der Kabine herumgesprochen.'); }
   U.uhr += r.min + ROLLEN; const L = r.landung, froh = L >= 5 ? 8 : L >= 4 ? 4 : L >= 3 ? 0 : -10;
   U.froh += froh + (bitteOk ? 0 : -6); if (L <= 2) texte.push('Die Landung war hart. Hinten hat jemand „Autsch!“ gerufen.'); else if (L >= 5) texte.push('Butterweich gelandet. In der Kabine wird geklatscht.');
   if (!bitteOk) texte.push(U.dazu.reifen ? 'Der angeschnittene Reifen hat einen harten Schlag abbekommen.' : 'Unterwegs war es zu wild. Zwei Becher Tomatensaft sind umgefallen.');
@@ -69,7 +71,7 @@ export function gelandet(K, r, bitteOk) {
   const v = Math.max(0, Math.round(U.uhr - F.an)); if (v > PUENKTLICH) U.froh = klemme(U.froh - Math.min(12, Math.round(v / 3)), 0, 100);
   U.logbuch.push({ text: `${F.nummer}: ${platzVon(F.punkte[0]).name} – ${Z.name}`, an: Math.round(U.uhr), spaet: v, landung: L });
   if (vorher > v && vorher > PUENKTLICH) texte.push(`In der Luft hast du ${vorher - v} ${vorher - v === 1 ? 'Minute' : 'Minuten'} aufgeholt.`);
-  K.ort = Z.id; K.jobs++; K.je.umlauf = (K.je.umlauf || 0) + 1; if (U.art === 'kranich') K.je.jetdienst = (K.je.jetdienst || 0) + 1; U.geld += merkeLohn(K, `Gehalt ${F.nummer}`, GEHALT.flug * (letzter && U.uhr > NACHTRUHE ? GEHALT.ruhe : 1));
+  K.ort = Z.id; K.jobs++; K.je.umlauf = (K.je.umlauf || 0) + 1; if (U.art === 'kranich') K.je.jetdienst = (K.je.jetdienst || 0) + 1; if (U.chef) K.je.kapitaen = (K.je.kapitaen || 0) + 1; U.geld += merkeLohn(K, `Gehalt ${F.nummer}`, GEHALT.flug * (U.chef ? KAPITAEN_MEHR : 1) * (letzter && U.uhr > NACHTRUHE ? GEHALT.ruhe : 1));
   if (letzter) { U.fertig = true; return beende(K, { texte }); }
   U.nr++; U.tor = true; U.rollt = true;      // rollt = noch nicht auf dem Standplatz (js/einwinken.js)
   return { weiter: true, texte };

@@ -87,9 +87,10 @@ export class Reise extends Zeitraffer {
     this.funk.springe(f, this.lage(f), boden ? 0 : J.anflug || J.art === 'sink' || J.art === 'eben' ? 2 : 1);
   }
   // Unterwegs ein anderes Ziel: Ab hier geht es geradeaus zu Platz P. Was schon geflogen ist, bleibt stehen.
-  leiteUm(f, P) {
+  // ueber = { x, z }: vorher noch um etwas herum (ein Gewitter)
+  leiteUm(f, P, ueber = null) {
     const alt = this.navi, davor = this.plan.punkte.slice(0, alt.nr); this.planAnfang ??= this.plan;
-    this.plan = { ...this.plan, punkte: [...davor, { id: 'hier', name: 'Umleitung', x: f.p[0], z: f.p[2], art: 'ort' }, punktVon(P.id)] };
+    this.plan = { ...this.plan, punkte: [...davor, { id: 'hier', name: 'Umleitung', x: f.p[0], z: f.p[2], art: 'ort' }, ...(ueber ? [{ id: 'um', name: 'Umweg', x: ueber.x, z: ueber.z, art: 'ort' }] : []), punktVon(P.id)] };
     this.navi = new Navi(this.plan); this.navi.nr = davor.length + 1; this.navi.maxAb = alt.maxAb;
     this.navi.punkte.forEach((p, i) => { p.getroffen = i < davor.length ? alt.punkte[i].getroffen : i === davor.length; });
     this.ziel = P; this.endeZiel = bahnBeiWind(P, this.wetter.aus * GRAD, this.wetter.kn); this.rechnung = rechne(this.plan, this.wetter);
@@ -162,7 +163,7 @@ export class Reise extends Zeitraffer {
   ergebnis(f) {
     const R = this.rechnung, Z = this.ziel, amZiel = !f.bruch && Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz) < Z.lang / 2 + 400;
     const wp = this.navi.punkte.slice(1, -1), getroffen = wp.filter(p => p.getroffen).length;
-    const min = this.flugZeit / 60, liter = this.spritStart - f.sprit / LITER, rest = f.sprit / LITER;
+    const min = this.flugZeit / 60 + (this.wartezeit || 0), liter = this.spritStart - f.sprit / LITER, rest = f.sprit / LITER;
     const richtigeBahn = this.landeBahn === this.endeZiel || this.wetter.kn < 2, REISE = R.reise, reserve = REISE.reserve / 60 * REISE.verbrauch;
     const ab = this.navi.maxAb / NM, grenze = NAVI_GRENZE[this.stufe], zeitGrenze = R.zeit * 1.15 + 2 + this.zugabe;
     const zeilen = [

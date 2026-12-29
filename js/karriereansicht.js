@@ -28,7 +28,7 @@ export function maleKarriere(k, K, offen, tu, ziel) {
   const b = el('div', 'kBrett', null, k);
   for (const j of K.brett) {
     const x = el('button', 'kJob', null, b); x.onclick = () => tu.fliege(j); el('i', '', j.bild, x); const t = el('div', '', null, x);
-    el('b', '', j.name, t); el('span', '', j.text, t); if (j.kunde) el('small', 'kunde', `${kundeVon(j.kunde).name} ${herzText(herzen(K, j.kunde))}`, t); el('small', '', `${j.nm} NM, etwa ${j.min} min · ${j.zeit === 'nacht' ? '🌙 Nacht · ' : ''}${WETTER[j.wetter].name}`, t); if (j.flugzeug) el('small', '', `🛩️ Du fliegst den ${FLUGZEUGE[j.flugzeug].name}`, t); el('small', 'bitte', BITTEN[j.bitte].text + ' (Bonus)', t);
+    el('b', '', j.name, t); el('span', '', j.text, t); if (j.kunde) el('small', 'kunde', `${kundeVon(j.kunde).name} ${herzText(herzen(K, j.kunde))}`, t); el('small', '', `${j.nm} NM, etwa ${j.min} min · ${j.zeit === 'nacht' ? '🌙 Nacht · ' : ''}${WETTER[j.wetter].name}`, t); if (j.flugzeug) el('small', '', `🛩️ Du fliegst den ${FLUGZEUGE[j.flugzeug].name}${j.typ === 'jet' && hat(K, 'kapitaen') ? ' als Kapitän' : ''}`, t); el('small', 'bitte', BITTEN[j.bitte].text + ' (Bonus)', t);
     el('em', '', euro(j.lohn), x);
   }
   if (!K.brett.length) el('p', '', 'Hier hängt gerade nichts. Schau nach neuen Angeboten.', b);
@@ -43,7 +43,7 @@ export function maleKarriere(k, K, offen, tu, ziel) {
   for (const L of LIZENZEN) {
     const da = hat(K, L.id), an = K.lizenzen[L.id] === 'angemeldet', d = el('div', 'akStufe' + (da ? ' da' : an || kannAnmelden(K, L) ? ' jetzt' : ''), null, k); d.id = 'lizenz-' + L.id; el('i', '', L.bild, d);
     const t = el('div', '', null, d); el('b', '', L.name + (da ? ' ✔' : ''), t); el('span', '', da ? 'Bringt dir: ' + L.bringt : L.text + ' Bringt: ' + L.bringt + '.', t); if (da) continue;
-    if (an) { el('button', '', `▶ ${L.pruefung.name} beginnen`, t).onclick = () => tu.pruefung(L); el('p', '', L.pruefung.aufgabe ? `Bestanden mit mindestens ${L.pruefung.sterne} Sternen. Wiederholen kostet nichts.` : `Bestanden mit mindestens 3 Sternen und: ${BITTEN[L.pruefung.bitte].text} Wiederholen kostet nichts.`, t); continue; }
+    if (an) { el('button', '', `▶ ${L.pruefung.name} beginnen`, t).onclick = () => tu.pruefung(L); el('p', '', L.pruefung.kommando ? 'Bestanden mit guten Entscheidungen und einer heilen Landung. Wo du landest, entscheidest du. Wiederholen kostet nichts.' : L.pruefung.aufgabe ? `Bestanden mit mindestens ${L.pruefung.sterne} Sternen. Wiederholen kostet nichts.` : `Bestanden mit mindestens 3 Sternen und: ${BITTEN[L.pruefung.bitte].text} Wiederholen kostet nichts.`, t); continue; }
     for (const w of [...L.wenn, { text: `${euro(L.kosten)} Prüfungsgebühr`, ist: K => K.geld, soll: L.kosten }]) el('p', w.ist(K) >= w.soll ? 'ok' : '', `${w.ist(K) >= w.soll ? '☑' : '☐'} ${w.text}${w.soll > 1 ? ` (${Math.min(w.soll, w.ist(K))} von ${w.soll})` : ''}`, t);
     if (kannAnmelden(K, L)) el('button', '', `Zur Prüfung anmelden (${euro(L.kosten)})`, t).onclick = () => tu.anmelden(L.id);
   }

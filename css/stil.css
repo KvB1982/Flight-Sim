@@ -454,3 +454,11 @@ body.am-tor > *:not(#gl):not(#hud):not(#tor):not(#ergebnis):not(#meldungen):not(
 body.einwinken #funk, body.einwinken #linksKasten, body.einwinken #daten, body.einwinken #plankurz, body.einwinken #evZeile, body.einwinken #evKnopf, body.einwinken #flugkarte, body.einwinken .t-oben .knopf:not(.menueKnopf) { display: none !important; }
 body.einwinken #meldungen { top: 74px !important; }
 @media (max-height: 500px) { #einwink { padding: 4px 10px; gap: 8px; } #ewZeichen { font-size: 16px; } #ewWeit { font-size: 13px; } body.einwinken #meldungen { top: 60px !important; } }
+
+/* Das Ende der Karriere (js/abschied.js): vier goldene Streifen, die nacheinander aufgenäht werden, und Jules Brief */
+.abStreifen { display: flex; flex-direction: column; gap: 8px; width: 150px; margin: 14px auto 0; padding: 18px 0; background: #14203c; border-radius: 10px; }
+.abStreifen i { height: 11px; background: linear-gradient(#ffe08a, #c9921f); animation: naehen 0.6s ease-out both; }
+@keyframes naehen { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+#abschiedSeite .abTitel { text-align: center; color: #ffe08a; font-size: 34px; margin: 12px 0 0; } .abUnter { text-align: center; margin: 0; color: #f0e2b8; }
+.abBrief { max-width: 560px; margin: 16px auto; padding: 16px 22px; background: #f6efdd; color: #2b2a26; border-radius: 6px; font-size: 16px; line-height: 1.5; } .abBrief p { margin: 0 0 10px; color: inherit; } .abBrief p:last-child { margin: 0; font-style: italic; }
+#eLohn > button { margin-top: 10px; background: #2f7d3a; border-color: #8fe6a3; font-weight: 700; }
