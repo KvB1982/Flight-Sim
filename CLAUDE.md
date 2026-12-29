@@ -233,7 +233,14 @@ Befunde und Reihenfolge (Claude Doc): https://claude.ai/artifact/VG5Q3cD8oAgazk7
 - **Handgriffe auf Ansage:** Der grüne Knopf (`#evKnopf`, Umschalt + 1) zeigt immer nur den nächsten passenden: „Fahrwerk ein!“, „Klappen ein!“, im Anflug Klappen, Räder, Klappen. Der Kollege macht es. Die eigenen Hebel gehen weiter.
 - Nach dem Flug ein Zeugnis mit 1 bis 3 Sternen; vier gute Zeugnisse im Umlauf (`U.lob`) geben einen Punkt Ruf.
 - **Geprüft:** `node tools/kollege.mjs` (läuft auf GitHub mit): Der künstliche Pilot fliegt zwei Linienflüge, bei denen nur der Kollege Klappen und Räder bewegt. Standbilder mit angetipptem Knopf (PC, iPad-, iPhone-Format). **Nicht geprüft:** von einem Menschen geflogen, echtes Gerät.
-- **Grenzen:** Nur Text (keine Aufnahmen), der rechte Sitz ist leer, man fliegt immer selbst. Einwinker und Rollen zum Tor fehlen.
+- **Figur im rechten Sitz** (`js/kapitaen.js`): `Mensch` in `js/leute.js` biegt eine Figur mit Knochen in eine Haltung (`biege(a, b, richtung)` = Knochen a zeigt zum Gelenk b, `drehe`, `greife`) – so braucht man keine Bewegungs-Aufnahmen. `uniform` färbt den Anzug dunkelblau. Er schaut her, wenn er redet, und greift zum Hebel. Zu sehen nur im 3D-Cockpit beim Blick nach rechts. Ansehen: `tools/leute.html?namen=kapitaen_huber,einwinker` (`&steh`, `&seite`).
+- **Grenzen:** Nur Text (keine Aufnahmen), man fliegt immer selbst, der Mund bewegt sich nicht.
+
+## Flughafen und Linie, Teil 4: Rollen zum Standplatz mit Einwinker (Stufe 8, seit 29.12.2026)
+
+- **`js/einwinken.js`** (ohne three.js): Im Umlauf rollt man nach jeder Landung die letzten 92 m selbst (`U.rollt`), etwas schief und neben der Linie. Zeichen `ZEICHEN`: geradeaus, links, rechts, langsamer, Stopp (gekreuzte Stäbe). Sein ausgestreckter Arm zeigt dorthin, wohin man lenken soll. Genau auf dem Strich = eine Minute gespart, weit daneben oder „Schlepper rufen“ = zwei Minuten (`eingewinkt` in `js/umlauf.js`). `standplatz(P)` ist dieselbe Stelle wie beim Abfertigen, Nase weg von der Bahn.
+- **`js/einwinkbild.js`**: Figur mit Weste, Gehörschutz, Leuchtstäben, dazu Rolllinie und Haltebalken. In `js/main.js` ist `einwink` gesetzt; dann läuft nur `einwinkSchritt` (Physik, Lenken, Bremse; Funk und Navi ruhen).
+- **Geprüft:** `node tools/einwinken.mjs` (läuft auf GitHub mit: ein künstlicher Fahrer, der nur die Zeichen sieht, an allen großen Flughäfen), Standbilder am PC, iPad-, iPhone-Format und bei Nacht. **Nicht geprüft:** von einem Menschen gerollt, echtes Gerät, Bewegung der Arme. Den Weg von der Bahn bis zum Vorfeld rollt man nicht. Mit der Hilfe „Echt“ lenkt am Boden nur das Seitenruder.
 
 ## Karriere, Teil 1c: zweimotoriger Habicht 58 (seit 29.12.2026)
 

@@ -1,7 +1,7 @@
 // Prüft Abfertigung und Umlauf (js/abfertigung.js, js/umlauf.js):  node tools/umlauf.mjs  [laut]
 // Drei ausgedachte Piloten machen viele Dienste: einer ordnet klug an, einer macht alles nacheinander, einer trödelt.
 import { Abfertigung, DIENSTE, ZWISCHENFAELLE, PLAN_MIN, SEK_JE_MIN } from '../js/abfertigung.js';
-import { neuerUmlauf, kannUmlauf, alsJob, gelandet, torFertig, spaet, uhrText, gibAb, FLUEGE, NACHTRUHE, PUENKTLICH, luftBisNacht } from '../js/umlauf.js';
+import { eingewinkt, neuerUmlauf, kannUmlauf, alsJob, gelandet, torFertig, spaet, uhrText, gibAb, FLUEGE, NACHTRUHE, PUENKTLICH, luftBisNacht } from '../js/umlauf.js';
 import { lade, merke, brichAb, LIZENZEN } from '../js/karriere.js';
 import { PLAETZE, platzVon, bahnBeiWind } from '../js/region.js';
 import { rechne, punktVon } from '../js/navigation.js';
@@ -69,7 +69,8 @@ for (const [name, art, flug, lande, soll] of [['klug und gut geflogen', 'klug', 
 {
   const K = neu(); K.umlauf = neuerUmlauf(K); let r = K.ruf; const E = gelandet(K, { amZiel: false, bruch: 'Bugrad', min: 10, landung: 0 }, false); ok('Bruch: Dienst vorbei, Ruf sinkt, keine Schulden', E.ende && E.abbruch && !K.umlauf && K.ruf === r - 3 && K.geld >= 0);
   const K2 = neu(); K2.umlauf = neuerUmlauf(K2); const J = alsJob(K2.umlauf), u = K2.umlauf.uhr, g = K2.geld; brichAb(K2, J, 300); ok('In der Luft abgebrochen: 20 Minuten, kein Geld, der Dienst geht weiter', K2.umlauf && K2.umlauf.uhr === u + 20 && K2.geld === g && /Dienstplan/.test(K2.nachricht));
-  gelandet(K2, { amZiel: true, min: 25, landung: 4 }, true); const d = {}; merke({ setItem: (k, v) => { d[k] = v; } }, K2); const K3 = lade({ getItem: k => d[k] }); ok('Am Tor aufgehört und später weitergemacht', JSON.stringify(K3) === JSON.stringify(K2) && K3.umlauf.tor && luftBisNacht(K3.umlauf) < 26);
+  gelandet(K2, { amZiel: true, min: 25, landung: 4 }, true); const d = {}; merke({ setItem: (k, v) => { d[k] = v; } }, K2); const K3 = lade({ getItem: k => d[k] }); ok('Am Tor aufgehört und später weitergemacht', JSON.stringify(K3) === JSON.stringify(K2) && K3.umlauf.tor && K3.umlauf.rollt && luftBisNacht(K3.umlauf) < 26);
+  { const u3 = K3.umlauf.uhr; eingewinkt(K3, { min: 2, froh: 0 }); ok('Schlecht geparkt: zwei Minuten später, danach geht es ans Tor', K3.umlauf.uhr === u3 + 2 && !K3.umlauf.rollt && K3.umlauf.tor); }
   const g3 = K3.geld; const G = gibAb(K3); ok('Dienst abgegeben: Das Gehalt bleibt', G.ende && !K3.umlauf && K3.geld === g3 && g3 > 0);
 }
 console.log(schlecht ? `\n${schlecht} Fehler.` : '\nAlles in Ordnung.'); process.exit(schlecht ? 1 : 0);
