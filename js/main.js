@@ -25,7 +25,7 @@ import { maleNachflug } from './nachflug.js';
 import { SCHALTER, neueSysteme, schalte, anlassen, sysSchritt, sysRuder, liter } from './systeme.js';
 import { Ablauf, MODI, ladeBuch, ladeZustand, schreibeBuch, schreibeEintrag, minuten } from './checklisten.js';
 import { STELLEN, Geher, weltOrt } from './rundgang.js';
-import { buche, pruefe, lies, naechster, rangVon } from './laufbahn.js';
+import { buche, pruefe, lies, naechster, rangVon, RAENGE } from './laufbahn.js';
 import { maleKopf, maleAkte, maleLohn } from './akteansicht.js';
 import { RUNDE as GEF_RUNDE, FLUEGE, Gefuehrt, GENUG, geschafft, ladeGefuehrt, merkeGefuehrt } from './gefuehrt.js';
 import { GefuehrtAnsicht } from './gefuehrtansicht.js';
@@ -291,14 +291,15 @@ function losJob(j) {
   menueSeite = 'karriere'; los({ ...P, sprit: tankeFuer(noetig, 60, j.flugzeug), bahn: true, job: j, wetter: j.wetter || 'ruhig', zeit: j.zeit || 'tag' });
 }
 function maleKarriereSeite() {
-  const K = KA.lade(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
-  $('kKarriere').textContent = offen ? `${KA.titel(K)} · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
+  const K = KA.lade(localStorage), D = lies(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
+  $('kKarriere').textContent = offen ? `${K.brett.length} Angebote · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
   maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
-    pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) });
+    pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) }, { rang: RAENGE[rangVon(D)], naechster: naechster(D) });
 }
 // Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug
 function schrittTun(N) {
-  if (N.art === 'lektion') los(LEKTIONEN.find(l => l.id === N.id));
+  if (N.art === 'karriere') { menueSeite = 'karriere'; if (!imMenue) menue(); else zeigeSeite('karriere'); const L = document.getElementById('lizenz-' + N.id); if (L) L.scrollIntoView({ block: 'center' }); }
+  else if (N.art === 'lektion') los(LEKTIONEN.find(l => l.id === N.id));
   else if (N.art === 'gefuehrt') los({ gefuehrt: FLUEGE[N.id] });
   else if (N.art === 'herausforderung') los(herausforderungVon(N.id));
   else if (N.art === 'frei') { E.start = N.id; merke(); los(null); }
@@ -760,15 +761,16 @@ function zeigeReise() {
   buchen({ auftrag: A && A.ok && !job ? tagAuftrag.tag : 0, ueberraschung: !!U && U.gut && !r.bruch, sauber: !!b && !b.bruch && b.regeln === 5, geplant: r.sterne >= 3, nm: r.amZiel && !R.gesprungen ? r.strecke : 0 }); rekEnde('überland', { sterne: r.sterne });
   ergebnisAuf = true; pause = true; malePanels();
   ansicht.auswertung(f, r, b, () => los(R.planAnfang || R.plan), () => { menue(); planer.auf(); });
-  zeigeLohn(false);
   // Karriere: Lohn, Kosten, Ruf. Für den Auftrag des Tages gibt es ein kleines Trinkgeld aufs Konto (einmal am Tag)
   const K = KA.lade(localStorage), n = flug.note, steht = r.bruch ? null : r.amZiel ? R.ziel.id : n && n.aufBahn ? n.platz : null;
   if (job) {
-    r.motive = R.navi.punkte.slice(1, -1).every(p => p.getroffen); const AB = KA.rechneAb(K, job, r, !!A && A.ok, steht); KA.merke(localStorage, K); maleAbrechnung($('eLohn'), AB, K); if (AB.lizenz) klang.fanfare(true);
+    r.motive = R.navi.punkte.slice(1, -1).every(p => p.getroffen); const AB = KA.rechneAb(K, job, r, !!A && A.ok, steht); KA.merke(localStorage, K);
+    zeigeLohn(false); maleAbrechnung($('eLohn'), AB, K); if (AB.lizenz) klang.fanfare(true);
     $('eTitel').textContent = `${job.name} – ${AB.geschafft ? 'erledigt' : 'nicht geschafft'}`; $('eWeiter').textContent = 'Zum Schwarzen Brett'; $('eWeiter').onclick = () => { menueSeite = 'karriere'; menue(); };
     // Einen Job kann man nur einmal abrechnen, eine Prüfung darf man wiederholen
     if (job.typ !== 'pruefung' || AB.lizenz) $('eNochmal').style.display = 'none';
   } else if (A && A.ok && K.trinkgeld !== tagAuftrag.tag) { K.trinkgeld = tagAuftrag.tag; K.geld += KA.PREIS.tagesAuftrag; K.buch.unshift({ text: 'Auftrag des Tages: ' + tagAuftrag.A.name, betrag: KA.PREIS.tagesAuftrag }); KA.merke(localStorage, K); }
+  if (!job) zeigeLohn(false);
 }
 
 // ---------------------------------------------------------------- Kameras (js/kamera.js)

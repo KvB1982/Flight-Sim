@@ -38,24 +38,24 @@ export const JOBS = {
 // ---------------------------------------------------------------- Die Lizenzen
 // wenn = Bedingungen { text, ist(K), soll }, kosten = Prüfungsgebühr (einmal, auch wenn man die Prüfung wiederholt)
 // pruefung = ein Flug wie ein Job, oder { aufgabe: Kennung einer Herausforderung, sterne }
+const brauchtLizenz = (id, name) => ({ text: `Lizenz „${name}“`, lizenz: id, ist: K => hat(K, id) ? 1 : 0, soll: 1 });
 export const LIZENZEN = [
-  { id: 'gaeste', bild: '👨‍👩‍👧', name: 'Gäste mitnehmen', titel: 'Rundflieger', kosten: 150, text: 'Mit Menschen an Bord fliegt man anders: ruhig und vorsichtig.', bringt: 'Rundflüge mit Gästen',
+  { id: 'gaeste', bild: '👨‍👩‍👧', name: 'Gäste mitnehmen', kosten: 150, text: 'Mit Menschen an Bord fliegt man anders: ruhig und vorsichtig.', bringt: 'Rundflüge mit Gästen',
     wenn: [{ text: 'Drei Jobs erledigt', ist: K => K.jobs, soll: 3 }],
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug mit Gästen', text: 'Der Prüfer spielt den Fluggast. Er mag keine steilen Kurven.', punkte: ['lerchenfeld', 's:Starnberger See', 'koenigsdorf'], hoehe: 4000, bitte: 'ruhig' } },
-  { id: 'bussard', bild: '🛩️', name: 'Bussard 36', titel: 'Reiseflieger', kosten: 600, text: 'Vierzig Knoten schneller als die Lerche, und die Räder klappen ein. Wer sie vor der Landung vergisst, landet auf dem Bauch.', bringt: 'Geschäftsreisen mit dem Bussard 36, der Bussard auch im freien Flug',
-    wenn: [{ text: 'Lizenz „Gäste mitnehmen“', ist: K => hat(K, 'gaeste') ? 1 : 0, soll: 1 }, { text: 'Ruf 20', ist: K => K.ruf, soll: 20 }],
+  { id: 'bussard', bild: '🛩️', name: 'Bussard 36', kosten: 600, text: 'Vierzig Knoten schneller als die Lerche, und die Räder klappen ein. Wer sie vor der Landung vergisst, landet auf dem Bauch.', bringt: 'Geschäftsreisen mit dem Bussard 36, der Bussard auch im freien Flug',
+    wenn: [brauchtLizenz('gaeste', 'Gäste mitnehmen'), { text: 'Ruf 20', ist: K => K.ruf, soll: 20 }],
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Bussard 36', text: 'Nach Memmingen und dabei alles ausprobieren: Räder rein, Räder raus, schnell reisen, langsam landen.', punkte: ['lerchenfeld', 'o:Landsberg', 'memmingen'], hoehe: 4500, bitte: 'sanft', flugzeug: 'bussard' } },
-  { id: 'nacht', bild: '🌙', name: 'Nachtflug', titel: 'Nachtflieger', kosten: 400, text: 'Nachts siehst du nur Lichter. Instrumente und Karte müssen sitzen.', bringt: 'Nachtpost, besser bezahlt',
-    wenn: [{ text: 'Lizenz „Gäste mitnehmen“', ist: K => hat(K, 'gaeste') ? 1 : 0, soll: 1 }, { text: 'Ruf 25', ist: K => K.ruf, soll: 25 }],
+  { id: 'nacht', bild: '🌙', name: 'Nachtflug', kosten: 400, text: 'Nachts siehst du nur Lichter. Instrumente und Karte müssen sitzen.', bringt: 'Nachtpost, besser bezahlt',
+    wenn: [brauchtLizenz('gaeste', 'Gäste mitnehmen'), { text: 'Ruf 25', ist: K => K.ruf, soll: 25 }],
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug bei Nacht', text: 'Von Lerchenfeld nach Augsburg, im Dunkeln.', punkte: ['lerchenfeld', 'augsburg'], hoehe: 4000, bitte: 'sanft', zeit: 'nacht' } },
-  { id: 'instrumente', bild: '📡', name: 'Instrumentenflug', titel: 'Schlechtwetterflieger', kosten: 900, text: 'Landen, wenn man die Bahn erst im letzten Moment sieht.', bringt: 'Kurierflüge bei schlechtem Wetter, doppelt bezahlt',
-    wenn: [{ text: 'Lizenz „Nachtflug“', ist: K => hat(K, 'nacht') ? 1 : 0, soll: 1 }, { text: 'Ruf 40', ist: K => K.ruf, soll: 40 }], pruefung: { aufgabe: 'ilsnuernberg', sterne: 2, name: 'Prüfung: ILS bis zum Minimum' } },
-  { id: 'habicht', bild: '🛫', name: 'Berufspilot: Habicht 58', titel: 'Berufspilot', kosten: 1500, text: 'Zwei Motoren, sechs Plätze. Geprüft wird, was jeder Berufspilot können muss: landen, wenn einer davon stehen bleibt.', bringt: 'Charterflüge mit dem zweimotorigen Habicht 58, der Habicht auch im freien Flug',
-    wenn: [{ text: 'Lizenz „Bussard 36“', ist: K => hat(K, 'bussard') ? 1 : 0, soll: 1 }, { text: 'Lizenz „Instrumentenflug“', ist: K => hat(K, 'instrumente') ? 1 : 0, soll: 1 }, { text: 'Ruf 50', ist: K => K.ruf, soll: 50 }], pruefung: { aufgabe: 'einmotorig', sterne: 2, name: 'Prüfung: Mit einem Motor' } }
+  { id: 'instrumente', bild: '📡', name: 'Instrumentenflug', kosten: 900, text: 'Landen, wenn man die Bahn erst im letzten Moment sieht.', bringt: 'Kurierflüge bei schlechtem Wetter, doppelt bezahlt',
+    wenn: [brauchtLizenz('nacht', 'Nachtflug'), { text: 'Ruf 40', ist: K => K.ruf, soll: 40 }], pruefung: { aufgabe: 'ilsnuernberg', sterne: 2, name: 'Prüfung: ILS bis zum Minimum' } },
+  { id: 'habicht', bild: '🛫', name: 'Berufspilot: Habicht 58', kosten: 1500, text: 'Zwei Motoren, sechs Plätze. Geprüft wird, was jeder Berufspilot können muss: landen, wenn einer davon stehen bleibt.', bringt: 'Charterflüge mit dem zweimotorigen Habicht 58, der Habicht auch im freien Flug',
+    wenn: [brauchtLizenz('bussard', 'Bussard 36'), brauchtLizenz('instrumente', 'Instrumentenflug'), { text: 'Ruf 50', ist: K => K.ruf, soll: 50 }], pruefung: { aufgabe: 'einmotorig', sterne: 2, name: 'Prüfung: Mit einem Motor' } }
 ];
 export const lizenzVon = id => LIZENZEN.find(L => L.id === id);
 export const kannAnmelden = (K, L) => !K.lizenzen[L.id] && L.wenn.every(b => b.ist(K) >= b.soll) && K.geld >= L.kosten;
-export const titel = K => { let t = 'Aushilfspilot'; for (const L of LIZENZEN) if (hat(K, L.id)) t = L.titel; return t; };
 const bucht = (K, text, betrag) => { const vor = K.geld; K.geld = Math.max(0, Math.round(K.geld + betrag)); K.buch.unshift({ text, betrag: K.geld - vor }); K.buch.length = Math.min(K.buch.length, 40); return K.geld - vor; };
 // Zur Prüfung anmelden: Die Gebühr zahlt man einmal, wiederholen darf man so oft man will
 export function anmelden(K, id) { const L = lizenzVon(id); if (!L || !kannAnmelden(K, L)) return false; bucht(K, 'Prüfungsgebühr ' + L.name, -L.kosten); K.lizenzen[id] = 'angemeldet'; return true; }
