@@ -26,9 +26,10 @@ export class Reise {
   // und endet erst mit dem Flugbuch, zufall = Würfel für den Funk
   constructor(plan, wetter, opt = {}) {
     this.plan = plan; this.wetter = wetter; this.rechnung = rechne(plan, wetter);
-    this.stufe = opt.navi || 'leicht'; this.ganz = !!opt.ganz; this.abhebZeit = null;
+    this.stufe = opt.navi || 'leicht'; this.ganz = !!opt.ganz; this.gefuehrt = !!opt.gefuehrt;      // geführter Flug: Er endet, wenn Jule fertig ist, nicht beim Anhalten
+     this.abhebZeit = null;
     this.start = platzVon(plan.punkte[0].id); this.ziel = platzVon(plan.punkte[plan.punkte.length - 1].id);
-    this.navi = new Navi(plan); this.funk = new Funk(opt.zufall);
+    this.navi = new Navi(plan); this.funk = new Funk(opt.zufall); if (opt.gefuehrt) { this.funk.vormachen = true; this.funk.ohne = ['endanflug']; }
     this.endeStart = bahnBeiWind(this.start, wetter.aus * GRAD, wetter.kn); this.endeZiel = bahnBeiWind(this.ziel, wetter.aus * GRAD, wetter.kn);
     this.t = 0; this.flugZeit = 0; this.warOben = false; this.fertig = false; this.steht = 0; this.meldungen = []; this.tief = 0; this.tiefGemeldet = 0;
     this.raffer = false; this.soll = null; this.spritStart = plan.sprit; this.note = null;
@@ -54,6 +55,23 @@ export class Reise {
     if (!this.ganz) f.sprit = Math.max(2, this.plan.sprit - (boden ? 0 : J.verbraucht)) * LITER;
     // Funk: am Boden von vorn; im Sinkflug und im Anflug ist der Abflug schon gemeldet
     this.funk.springe(f, this.lage(f), boden ? 0 : J.anflug || J.art === 'sink' || J.art === 'eben' ? 2 : 1);
+  }
+  // ---- Für den geführten Flug (js/gefuehrt.js): den Stand von Navi, Funk und Stoppuhr merken und später genau so wiederherstellen
+  merken() {
+    const N = this.navi, F = this.funk;
+    return { navi: { nr: N.nr, maxAb: N.maxAb, punkte: N.punkte.map(p => ({ ...p })) },
+      funk: { nr: F.nr, stufe: F.stufe, frage: F.frage, l: F.l, richtig: F.richtig, falsch: F.falsch, wart: F.wart, verpasst: [...F.verpasst], verlauf: [...F.verlauf], sagen: [] },
+      ich: { t: this.t, flugZeit: this.flugZeit, warOben: this.warOben, fertig: this.fertig, steht: this.steht, tief: this.tief, abhebZeit: this.abhebZeit, note: this.note, landeBahn: this.landeBahn, landeOrt: this.landeOrt }, plan: this.anzeige && [this.anzeige.abNr, this.anzeige.planNr] };
+  }
+  zuruecksetzen(m) {
+    Object.assign(this.navi, { nr: m.navi.nr, maxAb: m.navi.maxAb, punkte: m.navi.punkte.map(p => ({ ...p })), neu: null });
+    Object.assign(this.funk, m.funk, { verpasst: [...m.funk.verpasst], verlauf: [...m.funk.verlauf], sagen: [] }); Object.assign(this, m.ich); if (this.anzeige && m.plan) this.anzeige.zurueck(...m.plan);
+  }
+  // Das Flugzeug wurde irgendwo hingestellt: bein = zu welchem Punkt es jetzt geht, funk = welcher Funkspruch als Nächstes kommt, min = Stoppuhr
+  stelle({ bein = 1, funk = 0, min = null }) {
+    this.navi.nr = bein; this.navi.punkte.forEach((p, i) => { p.nah = Infinity; p.getroffen = i < bein; });
+    Object.assign(this.funk, { nr: funk, stufe: 0, frage: null, wart: 1 }); this.fertig = false; this.steht = 0;
+    this.warOben = min !== null; this.abhebZeit = min === null ? null : this.t - min * 60; if (this.anzeige) this.anzeige.anStelle(min);
   }
   // Was der Funk über die Lage wissen muss
   lage(f) {
@@ -111,7 +129,7 @@ export class Reise {
     // Ende: am Zielplatz gelandet und ausgerollt – oder Bruch
     const steht = f.amBoden && this.warOben && l.tempo < 1.5;
     this.steht = steht ? this.steht + dt : 0;
-    if (f.bruch || (!this.ganz && this.steht > 2.5)) { this.fertig = true; this.rafferAus(); }
+    if (f.bruch || (!this.ganz && !this.gefuehrt && this.steht > 2.5)) { this.fertig = true; this.rafferAus(); }
   }
   // Die Auswertung am Ende: fünf Punkte, je einer ein Stern
   ergebnis(f) {

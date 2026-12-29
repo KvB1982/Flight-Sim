@@ -8,8 +8,9 @@ import { NN, naechsterPlatz, bahnBeiWind, platzVon, bahnLage } from './region.js
 import { HERAUSFORDERUNGEN, GRUPPEN, Pruefung, herausforderungVon, ladeBeste, merkeBeste } from './herausforderungen.js';
 import { Ils, ilsVon, maleIls } from './ils.js';
 import { ZEITEN, wolkenDecke, bahnInSicht, wetterAnsage } from './wetter.js';
-import { grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js';
+import { rechne, grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js';
 import { Reise, RAFFER, LITER } from './ueberland.js';
+import { planVon } from './gefuehrt_flug.js';
 import { ReiseAnsicht } from './reiseansicht.js';
 import { lageBei, setzeInLuft, zielVor, zielZurueck } from './sprung.js';
 import { Planer } from './planer.js';
@@ -116,18 +117,19 @@ function los(lektion, sofort) {
   rekEnde('neu');
   const gp = lektion && lektion.gefuehrt ? lektion : null;      // geführter Flug: { gefuehrt: RUNDE, art, ab, nur }
   if (gefKam) { E.kamera = gefKam; gefKam = null; }
-  gef = gp ? new Gefuehrt(gp.gefuehrt, gp) : null;
-  const l = lektion && lektion.schritte ? lektion : null, plan = lektion && lektion.punkte ? lektion : null, H = lektion && lektion.ziele ? lektion : null;
+  // Der geführte Flug nach Königsdorf ist auch ein Überlandflug (mit Navi, Funk und Planzettel), beginnt aber immer auf der Bahn und bei Windstille
+  const l = lektion && lektion.schritte ? lektion : null, plan = lektion && lektion.punkte ? lektion : gp && gp.gefuehrt.plan ? planVon(gp.gefuehrt.plan) : null, H = lektion && lektion.ziele ? lektion : null;
   pruefung = H ? new Pruefung(H) : null; notfallStand = '';
   // Ein Überlandflug beginnt entweder gleich auf der Bahn oder – wie der ganze Flug – geparkt mit Außencheck, Tanken und Checklisten
-  const park = !!plan && E.reiseStart !== 'bahn', ganz = lektion === 'ganz' || park;
+  const park = !!plan && !gp && !plan.bahn && E.reiseStart !== 'bahn', ganz = lektion === 'ganz' || park;
   // In der Flugschule ist immer ruhiges Wetter. Eine Lektion beginnt an einem der Startorte oder schon in der Luft.
   const s = l ? { lage: l.lage || STARTS[l.start].lage } : H ? { lage: pruefung.lage } : plan ? { lage: {} } : ganz ? STARTS.vorfeld : gp ? STARTS.bahn : STARTS[E.start];
   ap.neu(); apAuf = false; ils.neu();
   unterricht = l ? new Unterricht(l) : null; spur = []; spurZeit = 0; marken = []; endeZeit = 0; lehrerZeit = 0; ergebnisAuf = false;
   const zustand = ganz ? ladeZustand(localStorage) : null;
   const wName = l || gp ? 'ruhig' : !plan && !ganz && s.wetter ? s.wetter : E.wetter;      // der ILS-Start bringt sein eigenes Wetter mit
-  reise = plan ? new Reise(plan, WETTER[E.wetter], { navi: E.navi, ganz: park }) : null;
+  reise = plan ? new Reise(plan, WETTER[wName], gp ? { navi: 'leicht', gefuehrt: true } : { navi: E.navi, ganz: park }) : null;
+  gef = gp ? new Gefuehrt(gp.gefuehrt, { ...gp, reise }) : null;
   f = neuesFlugzeug('lerche', ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : {}); luft = H ? pruefung.luft(WETTER) : neueLuft(WETTER[wName]); flug = new Flug();
   setze(f, plan ? reise.startLage() : { ...s.lage, boden: 0 });
   // Die anderen Flugzeuge: Die Welt läuft schon zehn Minuten, dann wird rund um dich Platz gemacht
@@ -150,7 +152,7 @@ function los(lektion, sofort) {
     listeAuf = E.liste !== 'selbst' && window.innerHeight >= 500;                  // auf dem kleinen Handy-Bildschirm fängt die Liste zugeklappt an
     if (park) { f.sys.spritSoll = Math.ceil(reise.rechnung.noetig); ablauf.ueberland = true; }
   }
-  ansicht.neu(reise, f); ansicht.planUm(E.plankurz);
+  ansicht.neu(reise, f); ansicht.planUm(E.plankurz || !!gp); if (reise) reise.anzeige = ansicht;
   eingabe.e.gas = s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true); gefAnsicht.zu();
   document.body.classList.toggle('gefuehrt', !!gp); $('sGef').style.display = gp ? '' : 'none';
@@ -213,7 +215,7 @@ function buchen(mehr = {}) {
   if (!landungen.length && zeit < (g.neu ? 10 : 1) && !Object.keys(mehr).length) return;
   buche(localStorage, { neu: g.neu, zeit, landungen, bruch, nacht: zeitJetzt === 'nacht', ils: ilsGut, ...mehr });
   g.zeit = flug.flugZeit; g.noten = flug.noten.length; g.neu = false; g.bruch = !!f.bruch; ilsGut = false;
-  if (!ablauf && !reise && flug.flugZeit > 10) schreibeEintrag(localStorage, { datum: g.datum, art: rekWas, dauer: Math.round(f.t), flugZeit: Math.round(flug.flugZeit), landung: flug.note ? flug.note.sterne : 0, bruch: !!f.bruch, vergessen: [] });
+  if (!ablauf && (!reise || gef) && flug.flugZeit > 10) schreibeEintrag(localStorage, { datum: g.datum, art: rekWas, dauer: Math.round(f.t), flugZeit: Math.round(flug.flugZeit), landung: flug.note ? flug.note.sterne : 0, bruch: !!f.bruch, vergessen: [] });
 }
 // Nach jedem Flug: neuer Rang, neue Abzeichen? weiter = true: ist der Knopf „Weiter“ noch frei, führt er zum nächsten Schritt
 function zeigeLohn(weiter) {
@@ -223,13 +225,19 @@ function zeigeLohn(weiter) {
   const N = naechster(lies(localStorage));
   $('eWeiter').style.display = ''; $('eWeiter').textContent = 'Nächster Schritt: ' + N.titel; $('eWeiter').onclick = () => schrittTun(N);
 }
-// Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug (letzte Seite des Planers)
+// Ein fertiger Ausflug mit einem Tipp: Route, Höhe und Sprit sind schon ausgerechnet, der Motor läuft, es geht gleich auf der Bahn los
+const ausflugPlan = A => ({ ids: [...A.punkte], hoehe: A.hoehe, sprit: 90 });
+function losAusflug(A) {
+  const P = planVon(ausflugPlan(A)), noetig = rechne({ ...P, sprit: Infinity }, WETTER[E.wetter]).noetig;
+  E.plan = { ...ausflugPlan(A), sprit: Math.min(200, Math.max(90, Math.ceil(noetig / 10) * 10 + 10)) }; merke(); los({ ...P, sprit: E.plan.sprit, bahn: true });
+}
+// Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug
 function schrittTun(N) {
   if (N.art === 'lektion') los(LEKTIONEN.find(l => l.id === N.id));
   else if (N.art === 'gefuehrt') los({ gefuehrt: FLUEGE[N.id] });
   else if (N.art === 'herausforderung') los(herausforderungVon(N.id));
   else if (N.art === 'frei') { E.start = N.id; merke(); los(null); }
-  else { const A = AUSFLUEGE[N.id]; E.plan = { ids: [...A.punkte], hoehe: A.hoehe, sprit: 90 }; merke(); menue(); planer.auf(6); }
+  else losAusflug(AUSFLUEGE[N.id]);
 }
 // ---------------------------------------------------------------- Geführter Flug: Jule erklärt, hält an, spult zurück
 function gefSchritt(sek) {
@@ -237,9 +245,14 @@ function gefSchritt(sek) {
   for (const t of gef.sagen.splice(0)) { $('sLehrer').textContent = t; $('sLehrer').className = 'warn'; lehrerZeit = 7 + t.length * 0.05; }
   lehrerZeit -= sek; if (lehrerZeit <= 0) $('sLehrer').textContent = '';
 }
+let gefKarte = false;
 function gefBild(sek) {
   if (gef.neuesGas !== null) { eingabe.e.gas = gef.neuesGas; gef.neuesGas = null; rest = 0; VOR.da = false; }      // Jule hat das Flugzeug hingestellt oder zurückgespult
   const s = gef.s, an = !gef.steht || gef.zustand === 'zaehlen';
+  // Beim Flug nach Königsdorf: Karte aufklappen, solange Jule sie erklärt. Gefunkt werden darf schon, während das Spiel steht.
+  const mitKarte = gef.zustand === 'halt' && !!s && !!s.karte && !ergebnisAuf; if (reise && mitKarte !== gefKarte) { gefKarte = mitKarte; document.body.classList.toggle('gef-karte', mitKarte); if (ansicht.kartenAuf !== mitKarte) ansicht.karteUm(); }
+  document.body.classList.toggle('gef-halt', gef.steht && gef.zustand !== 'zaehlen'); if (reise && gef.steht) ansicht.malePlan(f, sek);
+  if (reise && gef.zustand === 'halt' && s.funk) { reise.funk.wart = 0; reise.funk.schritt(f, reise.lage(f), 0); ansicht.maleFunk(sek); }
   $('schule').classList.toggle('an', an && !ergebnisAuf && !imMenue);
   $('sAufgabe').textContent = an && s ? `🎯 ${s.ziel}` : ''; $('sTipp').textContent = an && s && gef.art !== 'ohne' && !eingabe.handyAn ? s.tipp[touch ? 1 : 0] : '';
   $('sBalken').style.width = gef.anteil * 100 + '%'; $('sLeiste').style.visibility = gef.anteil > 0 ? 'visible' : 'hidden';
@@ -258,14 +271,14 @@ window.addEventListener('keydown', ev => {
 }, true);
 // Am Ende: kein Notenblatt, sondern die Liste der Schritte. Jeder lässt sich einzeln üben.
 function zeigeGefuehrt() {
-  const G = gef, ganz = !G.nur && !G.ab; gefAnsicht.zu(); rekEnde('geführt'); ergebnisAuf = true; pause = true; $('schule').classList.remove('an');
+  const G = gef, ganz = !G.nur && !G.ab; gefAnsicht.zu(); ansicht.zu(); rekEnde('geführt'); ergebnisAuf = true; pause = true; $('schule').classList.remove('an');
   const st = merkeGefuehrt(localStorage, G.F.id, G.noten, ganz)[G.F.id], L = G.liste().map(x => ({ ...x, note: st.noten[x.id] })), gut = L.filter(x => x.note === 'sitzt').length;
-  $('eTitel').textContent = ganz ? 'Geschafft: eine ganze Platzrunde!' : 'Geübt: ' + G.F.schritte[G.ab].ziel; $('eSterne').textContent = '';
-  $('eText').textContent = `${gut} von ${L.length} Schritten sitzen.` + (gut < L.length ? ' Tippe einen Schritt an, um ihn einzeln zu üben – du beginnst dann gleich an der richtigen Stelle.' : ' Jetzt kannst du die Runde ohne Halt fliegen.');
+  $('eTitel').textContent = ganz ? G.F.geschafft : 'Geübt: ' + G.F.schritte[G.ab].ziel; $('eSterne').textContent = '';
+  $('eText').textContent = `${gut} von ${L.length} Schritten sitzen.` + (gut < L.length ? ' Tippe einen Schritt an, um ihn einzeln zu üben – du beginnst dann gleich an der richtigen Stelle.' : ' Jetzt kannst du es ohne Halt fliegen.');
   $('eLandung').textContent = ''; $('eBild').style.display = 'none'; $('eLeg').style.display = 'none'; $('eFehlerTitel').style.display = ''; $('eFehlerTitel').textContent = 'Deine Schritte'; $('eFehler').innerHTML = '';
   for (const x of L) { const li = document.createElement('li'), b = document.createElement('button'); b.className = 'klein gSchritt ' + (x.note || ''); b.textContent = `${x.note === 'sitzt' ? '✔ sitzt' : x.note ? '↺ nochmal üben' : '· noch offen'}: ${x.ziel}`; b.onclick = () => los({ gefuehrt: G.F, ab: x.nr, nur: true }); li.appendChild(b); $('eFehler').appendChild(li); }
   const art = G.nur ? 'voll' : G.art === 'voll' ? 'kurz' : 'ohne';
-  $('eNochmal').style.display = ''; $('eNochmal').textContent = { voll: 'Ganze Runde mit Jule', kurz: 'Noch eine Runde, kürzer erklärt', ohne: 'Runde ohne Halt' }[art]; $('eNochmal').onclick = () => los({ gefuehrt: G.F, art });
+  $('eNochmal').style.display = ''; $('eNochmal').textContent = G.F.knoepfe[art]; $('eNochmal').onclick = () => los({ gefuehrt: G.F, art });
   $('eWeiter').style.display = 'none'; zeigeLohn(true); $('ergebnis').classList.add('an');
 }
 // ---------------------------------------------------------------- Freier Flug: Er endet, wenn man nach einer Landung steht (oder nach einem Bruch)
@@ -480,7 +493,7 @@ eingabe.wenn = {
     const nein = sprungNein(); if (nein !== null) { if (nein) melde(nein, 'warn', 6); return; }
     spPause = !pause; pause = true; ansicht.sprungAuf(f, !!f.sys);
   },
-  raffer() { if (!reise || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
+  raffer() { if (!reise || gef || pause || reise.fertig) return; if (reise.raffer) reise.rafferAus('Zeitraffer aus.'); else reise.rafferAn(f); },
   // Autopilot: ein Teil an oder aus, Ziel verstellen (für den Teil, den man zuletzt angefasst hat), alles aus
   apHoehe() { apSchalte('hoehe'); }, apKurs() { apSchalte('kurs'); }, apTempo() { apSchalte('tempo'); },
   apMinus() { apStelle(ap.gewaehlt, -1); }, apPlus() { apStelle(ap.gewaehlt, 1); },
@@ -670,7 +683,7 @@ function zeigeReise() {
 
 // ---------------------------------------------------------------- Kameras (js/kamera.js)
 const kam = new Kamera(welt, lerche, eingabe, E), blick = kam.blick;
-const gefAnsicht = new GefuehrtAnsicht(welt.kamera, lerche.cockpit, { weiter: gefWeiter, nochmal: gefNochmal, get touch() { return !!touch; } });
+const gefAnsicht = new GefuehrtAnsicht(welt.kamera, lerche.cockpit, { navi: () => ansicht.naviOrt, weiter: gefWeiter, nochmal: gefNochmal, get touch() { return !!touch; } });
 const daten = new DatenTafel($('daten'));
 const V = new THREE.Vector3();          // Hilfs-Punkt für die Schilder beim Außencheck
 
@@ -793,7 +806,7 @@ function bild(sek, ohneBild) {
   }
   const z = friert || geher ? f : zeigeVon(f, rest / TAKT);
   lerche.stelle(z, friert ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = !!E.weg && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
+    for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
   if (gef && !imMenue) gefBild(sek);
   maleAp();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
@@ -834,6 +847,15 @@ for (const b of document.querySelectorAll('#menue [data-zu]')) b.onclick = () =>
 function maleMenue() {
   zeigeSeite(menueSeite);
   { const g = ladeGefuehrt(localStorage).runde, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt').textContent = g ? `${n} Schritte sitzen` : 'Hier fängst du am besten an'; }
+  { const g = ladeGefuehrt(localStorage).koenigsdorf, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt2').textContent = g ? `${n} Schritte sitzen` : 'Am besten nach der geführten Platzrunde'; }
+  // Fertige Ausflüge: ein Tipp, und es geht los. ✔ = am Ziel schon einmal gelandet
+  const da = lies(localStorage).a.plaetze, ak = $('wAusfluege'); ak.innerHTML = '';
+  for (const A of AUSFLUEGE) {
+    const R = rechne(planVon(ausflugPlan(A)), WETTER[E.wetter]), ziel = A.punkte[A.punkte.length - 1], war = da[ziel] && ziel !== 'lerchenfeld', k = document.createElement('div'); k.className = 'ausflug';
+    k.innerHTML = `<button class="lektion${war ? ' fertig' : ''}"><b></b><span></span><i>${Math.round(R.zeit)} min${war ? ' ✔' : ''}</i></button><button class="klein">Plan</button>`;
+    k.querySelector('b').textContent = A.name; k.querySelector('span').textContent = A.text.replace(/ ?(Ein langer Flug: )?[Ee]twa \d+ Minuten(, voll tanken)?\.?/, '').replace(/\.,/g, ',').replace(/,$/, '.');
+    k.children[0].onclick = () => losAusflug(A); k.children[1].onclick = () => { E.plan = ausflugPlan(A); merke(); planer.auf(); }; ak.appendChild(k);
+  }
   // Flugschule: acht Lektionen, die nächste geht auf, wenn die davor geschafft ist
   const stand = ladeStand(localStorage), sch = $('wSchule'); sch.innerHTML = '';
   LEKTIONEN.forEach((l, nr) => {
@@ -926,7 +948,7 @@ $('bPlan').onclick = () => planer.auf();
 let spPause = false;
 // Geht das Springen gerade? null = ja, '' = nein (ohne Worte), sonst der Grund. Z = wohin (oder nichts: nur die Liste öffnen)
 function sprungNein(Z) {
-  if (!reise || !ansicht.F || imMenue || ergebnisAuf || reise.fertig || unterlagen.an) return '';
+  if (!reise || gef || !ansicht.F || imMenue || ergebnisAuf || reise.fertig || unterlagen.an) return '';
   if (geher) return 'Springen geht erst im Flugzeug.';
   if (f.sys && f.amBoden) return 'Bei einem Flug mit Außencheck und Checklisten geht das Springen erst in der Luft. (Im Flugplaner „Los auf der Bahn“ wählen, dann geht es sofort.)';
   if (f.sys && Z && Z.boden) return 'Zurück zum Start geht bei einem Flug mit Außencheck nicht.';
@@ -966,7 +988,7 @@ $('plProfi').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan', 
 $('plAbflugPlan').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan', ansicht: 'abflug' });
 $('plAnflugPlan').onclick = () => unterlagen.auf({ plan: planer.plan(), tab: 'plan', ansicht: 'anflug' });
 $('plKarten').onclick = () => { const p = planer.plan().punkte.filter(x => x.art === 'platz'); unterlagen.auf({ plan: planer.plan(), tab: (p[p.length - 1] || { id: 'lerchenfeld' }).id }); };
-$('bGefuehrt').onclick = () => los({ gefuehrt: GEF_RUNDE });
+$('bGefuehrt').onclick = () => los({ gefuehrt: GEF_RUNDE }); $('bGefuehrt2').onclick = () => los({ gefuehrt: FLUEGE.koenigsdorf });
 $('sNochmal').onclick = () => { $('sNochmal').blur(); gefNochmal(); };
 $('sZehn').onclick = () => { $('sZehn').blur(); if (gef && !pause) gef.zurueck(f); };
 $('bAlles').onclick = () => { E.allesOffen = !E.allesOffen; merke(); maleMenue(); };
@@ -1029,7 +1051,7 @@ if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang 
 maleMenue();
 if (frage.has('herausforderung')) { const H = herausforderungVon(frage.get('herausforderung')); if (H) { menueSeite = 'herausforderungen'; los(H, frage.has('sofort')); } }
 else if (frage.has('lektion')) { const l = LEKTIONEN.find(x => x.id === frage.get('lektion')); if (l) los(l); }
-else if (frage.has('gefuehrt')) { const nr = Math.max(0, GEF_RUNDE.schritte.findIndex(s => s.id === frage.get('gefuehrt'))); los({ gefuehrt: GEF_RUNDE, ab: nr }); }
+else if (frage.has('gefuehrt')) { const F = FLUEGE[frage.get('flug')] || GEF_RUNDE, nr = Math.max(0, F.schritte.findIndex(s => s.id === frage.get('gefuehrt'))); los({ gefuehrt: F, ab: nr }); }
 else if (frage.has('ganz')) { if (MODI[frage.get('ganz')]) E.liste = frage.get('ganz'); los('ganz'); }
 else if (frage.has('planer')) planer.auf();
 else if (frage.has('ueberland')) {

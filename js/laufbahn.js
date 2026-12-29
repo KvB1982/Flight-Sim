@@ -62,8 +62,8 @@ export function buche(speicher, flug) {
 export function lies(speicher) {
   const a = ladeAkte(speicher), schule = ladeStand(speicher), beste = ladeBeste(speicher);
   const st = id => beste[id] || 0;
-  const gef = ladeGefuehrt(speicher).runde;
-  return { a, schule, st, gefuehrt: !!(gef && gef.ganz), lektionen: LEKTIONEN.filter(l => schule[l.id]).length, sterne: HERAUSFORDERUNGEN.reduce((s, H) => s + st(H.id), 0), plaetze: Object.keys(a.plaetze).length };
+  const gef = ladeGefuehrt(speicher).runde, gefFlug = ladeGefuehrt(speicher).koenigsdorf;
+  return { a, schule, st, gefuehrt: !!(gef && gef.ganz), gefuehrtFlug: !!(gefFlug && gefFlug.ganz), lektionen: LEKTIONEN.filter(l => schule[l.id]).length, sterne: HERAUSFORDERUNGEN.reduce((s, H) => s + st(H.id), 0), plaetze: Object.keys(a.plaetze).length };
 }
 
 // ---------------------------------------------------------------- Ränge
@@ -89,6 +89,7 @@ export const RAENGE = [
     ] },
   { id: 'privat', name: 'Privatpilot', bild: '🕶️', text: 'Du findest fremde Plätze und bringst Leute sicher ans Ziel.',
     bedingungen: [
+      { text: 'Der geführte Flug nach Königsdorf', ist: D => D.gefuehrtFlug || D.a.geplant ? 1 : 0, soll: 1, tu: () => ({ art: 'gefuehrt', id: 'koenigsdorf', titel: 'Geführter Flug nach Königsdorf', text: 'Mit Jule zu einem anderen Platz: Plan lesen, funken, Kurs halten, sinken, landen.' }) },
       { text: 'Fünf gute Landungen (mindestens 3 Sterne)', ist: D => D.a.gut, soll: 5, tu: landeUebung },
       { text: 'Ein geplanter Flug mit mindestens 3 Sternen', ist: D => D.a.geplant, soll: 1, tu: alsAusflug },
       { text: 'Auf drei verschiedenen Plätzen gelandet', ist: D => D.plaetze, soll: 3, tu: alsAusflug },

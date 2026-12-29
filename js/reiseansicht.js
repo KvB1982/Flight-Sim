@@ -164,6 +164,10 @@ export class ReiseAnsicht {
     if (this.kartenAuf) this.maleKarte();
   }
 
+  // Geführter Flug: Jule hat das Flugzeug hingestellt (min = Minute im Plan, null = am Start) oder zurückgespult (abNr, planNr wie gemerkt)
+  anStelle(min) { if (this.F) this.nachSprung(min === null ? this.F.stuecke[0] : planBei(this.F, min).stueck, min === null); this.verlauf = []; }
+  zurueck(abNr, planNr) { this.abNr = abNr; this.planNr = planNr; this.planText = ''; this.planZeit = 0; this.funkStand = ''; this.verlauf = []; }
+
   // ---------------------------------------------------------------- Funkfeuer wählen und Kurs drehen
   waehleFeuer(F) {
     const f = this.f; this.feuer = F;
@@ -301,9 +305,10 @@ export class ReiseAnsicht {
   male(g, W, H, oben, rechts, mitTasten) {
     const R = this.reise, f = this.f; let y = oben;
     if (!R) return maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, false);
+    const k = Math.min(W, H) / 700; this.naviOrt = R.stufe === 'leicht' ? [W - 208 * k - rechts, oben, 208 * k, 92 * k] : null;      // für Jules Rahmen
     if (R.stufe === 'leicht') y = maleNavi(g, W, H, f, this.naviInfo(), oben, rechts) + 6;
     else if (R.stufe === 'selbst') y = maleZettel(g, W, H, this.zettel(), oben, rechts) + 6;
-    y = maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, mitTasten);
+    if (!R.gefuehrt) y = maleFeuer(g, W, H, { ...feuerAnzeige(f, this.feuer, this.feuerKurs), kurz: this.feuer.kurz }, y, rechts, mitTasten);      // Jule erklärt immer nur eine neue Sache
     if (R.raffer) maleRaffer(g, W, H, RAFFER);
     return y;
   }
@@ -334,7 +339,7 @@ export class ReiseAnsicht {
     $('fuFrage').textContent = F.frage ? `${F.frage.was} – was sagst du?` : '';
     $('fuAntworten').innerHTML = '';
     if (F.frage) F.frage.antworten.forEach((a, i) => {
-      const k = document.createElement('button'); k.innerHTML = `<b>${i + 1}</b>`; k.append(a.text);
+      const k = document.createElement('button'); k.innerHTML = `<b>${i + 1}</b>`; k.append(a.text); if (F.vormachen && a.richtig) k.className = 'richtig';      // im geführten Flug ist die richtige Antwort grün
       k.onclick = () => { k.blur(); this.ziffer(i + 1); }; $('fuAntworten').appendChild(k);
     });
   }

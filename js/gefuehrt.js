@@ -18,27 +18,14 @@
 import { KN, FT, GRAD } from './flugzeuge.js';
 import { PLATZ, RUNDE as WEG, anflug } from './platz.js';
 import { setze } from './physik.js';
+import { NN } from './region.js';
 import { standVon, standSetzen } from './rekorder.js';
-
-export const kn = f => f.ias / KN, fuss = f => (f.p[1] + f.T.raeder[1].ort[1]) / FT, roll = f => Math.abs(f.roll) / GRAD;
-const kursFehlt = (f, grad) => { let d = (f.kurs / GRAD - grad) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return Math.abs(d); };
-const R = Math.round, tan3 = Math.tan(3 * GRAD), hoch = z => (PLATZ.zielpunkt - z) * tan3 + 1.1;
-
-const T = {
-  gas: ['Taste W hält man, bis das Gas ganz vorn ist. S nimmt Gas weg.', 'Schieb den Hebel ganz links nach oben.'],
-  knueppel: ['Pfeiltasten: ↓ ziehen, ↑ drücken, ← → Schräglage', 'Knüppel rechts: nach unten ziehen hebt die Nase, zur Seite legt das Flugzeug schräg.'],
-  lenken: ['Mit ← und → bleibst du auf der Mitte.', 'Mit dem Knüppel nach links und rechts bleibst du auf der Mitte.'],
-  klappen: ['Taste F fährt die Klappen eine Stufe aus. S nimmt Gas weg.', 'Knopf „Klappen ▼“ fährt eine Stufe aus. Den Gashebel ziehst du nach unten.'],
-  bremse: ['Taste B bremst.', 'Halte den Knopf „Bremse“ gedrückt.']
-};
-// Rückmeldungen, die in mehreren Schritten vorkommen
-const zuLangsam = (v, soll) => ({ war: `Du warst nur ${R(v)} Knoten schnell. Richtig sind etwa ${soll}.`, besser: 'Die Nase war zu hoch.', wie: 'Lass den Knüppel etwas nach vorn, bis die Nase ein kleines Stück sinkt. Dann warte zwei Sekunden, der Fahrtmesser braucht einen Moment.', woran: `Richtig ist es, wenn der Zeiger bei ${soll} ruhig stehen bleibt. Zu langsam ist gefährlicher als zu schnell, weil die Flügel dann nicht mehr tragen.` });
-const zuSchnell = (v, soll) => ({ war: `Du warst ${R(v)} Knoten schnell. Richtig sind etwa ${soll}.`, besser: 'Die Nase war zu tief.', wie: 'Zieh ganz leicht, bis die Nase ein kleines Stück höher steht, und halte sie dort. Nicht dem Zeiger hinterherjagen.', woran: `Richtig ist es, wenn der Zeiger langsam auf ${soll} zurückgeht und dort bleibt.` });
-const zuSchraeg = g => ({ war: `Du hattest ${R(g)} Grad Schräglage. Gewollt waren etwa 20.`, besser: 'Die Kurve war zu steil.', wie: 'Leg das Flugzeug schräg und lass den Knüppel dann wieder fast in die Mitte. In „Leicht“ richtet es sich von allein auf, also halte nur sanft dagegen.', woran: 'Richtig ist es, wenn das kleine Flugzeug im Horizont beim ersten langen Strich bleibt. Je steiler die Kurve, desto mehr sinkt die Nase.' });
-const verpasst = (was, wie) => ({ war: was, besser: 'Der Schritt hat zu lange gedauert.', wie, woran: 'Folge der hellen Straße in der Luft: Sie zeigt dir den Weg der Platzrunde.' });
+import { kn, fuss, roll, kursFehlt, R, hoch, T, zuLangsam, zuSchnell, zuSchraeg, verpasst } from './gefuehrthilfe.js';
+import { FLUG } from './gefuehrt_flug.js';
+export { kn, fuss, roll };
 
 export const RUNDE = {
-  id: 'runde', name: 'Geführte Platzrunde', kurz: 'Eine ganze Platzrunde mit Jule an Bord. Das Spiel hält an und erklärt.', weg: 'runde',
+  id: 'runde', name: 'Geführte Platzrunde', geschafft: 'Geschafft: eine ganze Platzrunde!', knoepfe: { voll: 'Ganze Runde mit Jule', kurz: 'Noch eine Runde, kürzer erklärt', ohne: 'Runde ohne Halt' }, kurz: 'Eine ganze Platzrunde mit Jule an Bord. Das Spiel hält an und erklärt.', weg: 'runde',
   schritte: [
     { id: 'fahrt', phase: 'Auf der Bahn', blick: ['fahrt'], was: 'Hallo, ich bin Jule. Wir stehen auf der Startbahn, der Motor läuft. Bevor es losgeht, zeige ich dir drei Uhren.',
       lesen: 'Das ist der Fahrtmesser. Er zeigt, wie schnell die Luft an uns vorbeiströmt, in Knoten. 100 Knoten sind ungefähr 185 Kilometer pro Stunde.',
@@ -136,12 +123,12 @@ export const RUNDE = {
       lob: () => 'Wir stehen, und das mitten auf der Bahn.', lage: { z: 260, kurs: 0, trimm: -0.33, klappen: 3, tempoBoden: 24 } }
   ]
 };
-export const FLUEGE = { runde: RUNDE };
+export const FLUEGE = { runde: RUNDE, koenigsdorf: FLUG };
 export const NUR_LESEN = s => !s.auftrag;
 
 // ---------------------------------------------------------------- Ein Flugzeug in die Lage eines Schritts stellen
 export function stelleHin(f, lage) {
-  setze(f, { ...lage, boden: 0 });
+  setze(f, { ...lage, boden: lage.boden || 0 });
   if (lage.tempoBoden) { f.v = [-Math.sin(lage.kurs || 0) * lage.tempoBoden, 0, Math.cos(lage.kurs || 0) * lage.tempoBoden]; f.ias = f.tas = lage.tempoBoden; }
   if (lage.gas !== undefined) f.gas = lage.gas;
 }
@@ -153,7 +140,8 @@ const BRUCH = { besser: 'Das ging schief, aber hier darf es das.', wie: 'Ich set
 //          'rueck' = Rückmeldung mit der Wahl „Nochmal üben“ oder „Weiter“, 'ende' = fertig
 // art: 'voll' = alle Erklärungen, 'kurz' = nur der Auftrag, 'ohne' = ohne Halt (Jule sagt nur etwas, wenn es schiefgeht)
 export class Gefuehrt {
-  constructor(flug = RUNDE, { art = 'voll', ab = 0, nur = false } = {}) {
+  constructor(flug = RUNDE, { art = 'voll', ab = 0, nur = false, reise = null } = {}) {
+    this.reise = reise;      // beim Flug von A nach B: Navi, Funk und Stoppuhr (js/ueberland.js). Sie werden mit zurückgespult
     this.F = flug; this.art = art; this.nr = -1; this.ab = ab; this.nur = nur;      // nur = einen einzigen Schritt üben
     this.noten = {}; this.zustand = 'halt'; this.lob = ''; this.rueck = null; this.zaehler = 0; this.staende = []; this.sagen = []; this.neuesGas = null; this.t = 0;
   }
@@ -162,18 +150,18 @@ export class Gefuehrt {
   get anteil() { const s = this.s; return s && s.halte ? Math.min(1, this.haltZeit / s.halte) : 0; }
   // Beginn: den ersten Schritt zeigen (oder den, den man üben will – dann steht das Flugzeug schon dort)
   beginne(f, flug) { this.flug = flug; if (this.ab || this.nur) this.hinstellen(f, this.ab); this.geheZu(this.ab, f); }
-  hinstellen(f, nr) { const s = this.F.schritte.slice(nr).find(x => x.lage); if (!s) return; stelleHin(f, s.lage); this.neuesGas = s.lage.gas || 0; this.flug.gelandet = false; this.flug.ansage = 999; }
-  neuerZettel(f) { this.z = { t: 0, h0: fuss(f), minV: Infinity, maxV: 0, minH: Infinity, maxH: -Infinity, maxRoll: 0, maxX: 0, maxNick: -90, note: null, landungen0: this.flug.landungen }; this.haltZeit = 0; }
+  hinstellen(f, nr) { const s = this.F.schritte.slice(nr).find(x => x.lage); if (!s) return; stelleHin(f, s.lage); if (this.reise) { this.reise.stelle(s.reise || {}); this.hingestellt = s; } this.neuesGas = s.lage.gas || 0; this.flug.gelandet = false; this.flug.ansage = 999; }
+  neuerZettel(f) { this.z = { t: 0, h0: fuss(f), minV: Infinity, maxV: 0, minH: Infinity, maxH: -Infinity, minM: Infinity, maxM: -Infinity, maxRoll: 0, maxX: 0, maxNick: -90, note: null, landungen0: this.flug.landungen, reise: this.reise }; this.haltZeit = 0; }
   geheZu(nr, f) {
     this.nr = nr; this.rueck = null; const s = this.s;
     if (!s) { this.zustand = 'ende'; return; }
-    this.neuerZettel(f); this.merk = this.merkpunkt(f); this.staende = [this.merk];
+    if (this.reise) this.reise.funk.gesperrt = !s.funk; this.neuerZettel(f); this.merk = this.merkpunkt(f); this.staende = [this.merk];
     if (this.art === 'ohne' || (this.art === 'kurz' && NUR_LESEN(s))) { if (NUR_LESEN(s)) return this.geheZu(nr + 1, f); this.zustand = this.art === 'ohne' ? 'flug' : 'halt'; } else this.zustand = 'halt';
   }
   // Merkpunkt: der ganze Zustand des Flugzeugs, der Merkzettel und was der Flug gezählt hat
-  merkpunkt(f) { const g = this.flug; return { t: this.z.t, stand: standVon(f), gas: f.gas, haltZeit: this.haltZeit, z: { ...this.z }, flug: { landungen: g.landungen, noten: g.noten.length, note: g.note, gelandet: g.gelandet, ansage: g.ansage } }; }
+  merkpunkt(f) { const g = this.flug; return { t: this.z.t, stand: standVon(f), gas: f.gas, reise: this.reise && this.reise.merken(), haltZeit: this.haltZeit, z: { ...this.z }, flug: { landungen: g.landungen, noten: g.noten.length, note: g.note, gelandet: g.gelandet, ansage: g.ansage } }; }
   zurueckZu(f, m) {
-    standSetzen(f, m.stand); const g = this.flug; g.landungen = m.flug.landungen; g.noten.length = m.flug.noten; g.note = m.flug.note; g.gelandet = m.flug.gelandet; g.ansage = m.flug.ansage; g.bruchGemeldet = false; g.meldungen.length = 0;
+    standSetzen(f, m.stand); if (this.reise) this.reise.zuruecksetzen(m.reise); const g = this.flug; g.landungen = m.flug.landungen; g.noten.length = m.flug.noten; g.note = m.flug.note; g.gelandet = m.flug.gelandet; g.ansage = m.flug.ansage; g.bruchGemeldet = false; g.meldungen.length = 0;
     this.z = { ...m.z }; this.haltZeit = m.haltZeit; this.neuesGas = m.gas; this.rueck = null; this.zustand = 'zaehlen'; this.zaehler = COUNTDOWN;
   }
   nochmal(f) { if (this.zustand === 'ende' || NUR_LESEN(this.s)) return; this.zurueckZu(f, this.merk); this.staende = [this.merk]; }
@@ -200,7 +188,7 @@ export class Gefuehrt {
     if (this.zustand === 'zaehlen') { this.zaehler -= dt; if (this.zaehler <= 0) this.zustand = 'flug'; return; }
     if (this.zustand !== 'flug') return;
     const s = this.s, z = this.z, v = kn(f), h = fuss(f); this.t += dt; z.t += dt; z.endV = v;
-    z.minV = Math.min(z.minV, v); z.maxV = Math.max(z.maxV, v); z.minH = Math.min(z.minH, h); z.maxH = Math.max(z.maxH, h);
+    z.minV = Math.min(z.minV, v); z.maxV = Math.max(z.maxV, v); z.minH = Math.min(z.minH, h); z.maxH = Math.max(z.maxH, h); const m = f.p[1] / FT + NN / FT; z.minM = Math.min(z.minM, m); z.maxM = Math.max(z.maxM, m);
     z.maxRoll = Math.max(z.maxRoll, roll(f)); z.maxNick = Math.max(z.maxNick, f.nick / GRAD); z.maxX = Math.max(z.maxX, Math.abs(f.p[0]));
     if (this.flug.landungen > z.landungen0) z.note = this.flug.note;
     if (z.t - this.staende[this.staende.length - 1].t >= 2 && !f.bruch) this.staende.push(this.merkpunkt(f));
