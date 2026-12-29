@@ -16,7 +16,7 @@ import { KUNDEN, MEHR_JE_HERZ, kundeVon, herzen, herzDazu } from './kunden.js';
 
 export const SPEICHER = 'flugsim.karriere.v1';
 export const PREIS = { liter: 2.2, bruch: 150, bruchVersichert: 50, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60, suche: 15 };
-const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [], lacke: {}, lack: 'werk', ausbau: {}, kunden: {}, laeuft: null };
+const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [], lacke: {}, lack: 'werk', ausbau: {}, kunden: {}, laeuft: null, umlauf: null };
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k, lacke: { ...k.lacke }, ausbau: { ...k.ausbau }, kunden: { ...k.kunden } }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [], lacke: {}, ausbau: {}, kunden: {} }; }
@@ -133,6 +133,8 @@ export function andereAngebote(K) { const p = suchPreis(K); if (K.geld < p) retu
 const FIRMA = job => job.typ === 'linie' || job.flugzeug === 'reiher';      // Sprit und Gebühren zahlt die Fluggesellschaft
 export function brichAb(K, job, liter, neuGeladen) {
   if (FIRMA(job)) liter = 0;
+  // Im Umlauf kostet Umkehren vor allem Zeit: Der Flug bleibt im Dienstplan, die Uhr ist aber weitergelaufen
+  if (job.typ === 'umlauf' && K.umlauf) { K.laeuft = null; K.umlauf.uhr += 20; K.nachricht = `„${job.name}“ ${neuGeladen ? 'wurde mitten im Flug beendet' : 'abgebrochen'}. Das kostet 20 Minuten. Der Flug steht noch in deinem Dienstplan.`; return K; }
   K.laeuft = null;
   const s = liter > 0.5 ? bucht(K, `Abgebrochen: ${job.name}, ${Math.round(liter)} Liter Sprit`, -Math.round(liter * PREIS.liter)) : 0, vor = K.ruf; if (job.typ !== 'pruefung') K.ruf = klemme(K.ruf - 1, 0, 100);
   K.nachricht = `„${job.name}“ ${neuGeladen ? 'wurde mitten im Flug beendet' : 'abgebrochen'}. Sprit: ${-s} €${K.ruf < vor ? ', Ruf: −1' : ''}. Der Job hängt noch am Brett.`; return K;
@@ -141,6 +143,14 @@ export function brichAb(K, job, liter, neuGeladen) {
 // Damit man dem nicht durch Neuladen der Seite entkommt: Solange ein Job in der Luft ist, steht er im Stand (laeuft). Beim nächsten Start räumt aufraeumen auf.
 export const inDerLuft = (K, job, liter) => { K.laeuft = { name: job.name, typ: job.typ, ...(job.flugzeug ? { flugzeug: job.flugzeug } : {}), liter: Math.round(liter * 10) / 10 }; return K; };
 export function aufraeumen(speicher) { const K = lade(speicher); if (!K.laeuft) return false; brichAb(K, K.laeuft, K.laeuft.liter, true); merke(speicher, K); return true; }
+
+// ---------------------------------------------------------------- Für den Dienstplan (js/umlauf.js)
+// Einen Linienflug von Platz a nach Platz b planen, mit der ersten Route, die geht. null = keine
+export function baueFlug(a, b, wetter, zeit) {
+  for (const r of routen(a, b, 8000, WETTER[wetter])) { const P = r.ids.length < 5 && planFuer(r.ids, wetter, 'reiher', 8000); if (P) return { punkte: r.ids, hoehe: P.hoehe, wetter, zeit, min: Math.round(P.R.zeit), nm: Math.round(P.R.weit) }; }
+  return null;
+}
+export const merkeLohn = (K, text, betrag) => bucht(K, text, betrag);
 
 // ---------------------------------------------------------------- Die Abrechnung nach dem Flug
 // r = Ergebnis der Reise (ueberland.js), bitteOk = Bitte erfüllt?, gelandetIn = Kennung des Platzes, an dem das Flugzeug jetzt steht (oder null)

@@ -134,7 +134,7 @@ export const RAENGE = [
   { id: 'offizier', name: 'Erster Offizier', bild: '✈️', text: 'Du trägst die Uniform der Seeadler und fliegst Linie.',
     bedingungen: [
       lizenz('reiher'),
-      { text: 'Fünf Linienflüge mit dem Reiher 72', ist: D => D.K.je.linie || 0, soll: 5, tu: () => alsJob('Nimm an einem großen Flughafen einen Linienflug.') }
+      { text: 'Fünf Linienflüge mit dem Reiher 72', ist: D => (D.K.je.linie || 0) + (D.K.je.umlauf || 0), soll: 5, tu: () => alsJob('Nimm an einem großen Flughafen einen Linienflug oder beginne einen Dienst mit vier Flügen.') }
     ] }
 ];
 export const erfuellt = (b, D) => b.ist(D) >= b.soll;

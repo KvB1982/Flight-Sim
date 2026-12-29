@@ -23,6 +23,7 @@ export function maleKarriere(k, K, offen, tu, ziel) {
   const z = el('div', 'akZahlen', null, k);
   for (const [wert, was] of [[euro(K.geld), 'auf dem Konto'], [`${K.ruf} von 100`, 'Ruf'], [ziel.rang.name, `${K.jobs} ${K.jobs === 1 ? 'Job' : 'Jobs'} erledigt`], [platzVon(K.ort).name, 'hier steht dein Flugzeug']]) { const d = el('div', '', null, z); el('b', '', wert, d); el('span', '', was, d); }
   if (ziel.naechster.art === 'karriere' && ziel.naechster.fuer) { const N = ziel.naechster, d = el('p', 'kZiel', null, k); el('b', '', `Nächster Rang: ${N.fuer.name}. `, d); el('span', '', `${N.bedingung.text}. ${N.text}`, d); }
+  tu.dienst(k); if (K.umlauf) return;      // im Dienst zählt nur der Dienstplan
   el('h2', '', `Schwarzes Brett in ${platzVon(K.ort).name}`, k);
   const b = el('div', 'kBrett', null, k);
   for (const j of K.brett) {

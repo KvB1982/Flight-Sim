@@ -4,7 +4,7 @@ import { FT, GRAD, FLUGZEUGE, literVoll } from './flugzeuge.js';
 import { mitHilfe, STUFEN, STUFEN_TEXT } from './hilfen.js';
 import { neueLuft, WETTER } from './atmosphaere.js';
 import { PLATZ, bodenHoehe, platzrunde, anflugweg } from './platz.js';
-import { NN, naechsterPlatz, bahnBeiWind, platzVon, bahnLage } from './region.js';
+import { NN, NM, naechsterPlatz, bahnBeiWind, platzVon, platzWelt, bahnLage } from './region.js';
 import { HERAUSFORDERUNGEN, GRUPPEN, Pruefung, herausforderungVon, ladeBeste, merkeBeste } from './herausforderungen.js';
 import { Ils, ilsVon, maleIls } from './ils.js';
 import { ZEITEN, wolkenDecke, bahnInSicht, wetterAnsage } from './wetter.js';
@@ -17,6 +17,11 @@ import { lackVon } from './hangar.js';
 import { Sonderjob } from './sonderjobs.js';
 import { SonderBild } from './sonderbild.js';
 import { maleKarriere, maleAbrechnung, euro } from './karriereansicht.js';
+import * as UM from './umlauf.js';
+import { Abfertigung, SEK_JE_MIN } from './abfertigung.js';
+import { TorAnsicht, maleDienstplan, maleUmlauf } from './toransicht.js';
+import { TorBild } from './torbild.js';
+import { Kollege } from './kollege.js';
 import { baueBallon } from './ballonbild.js';
 import { planVon } from './gefuehrt_flug.js';
 import { ReiseAnsicht } from './reiseansicht.js';
@@ -142,6 +147,7 @@ let wetterFuer = null, menueSeite = 'start'; // welche Seite des Menüs offen is
 // los(lektion, sofort): lektion = eine Lektion der Flugschule, ein Plan (Überlandflug), 'ganz', eine Herausforderung oder null (freier Flug).
 // Bei einer Herausforderung kommt zuerst die Lage-Karte; sofort = gleich los (Knopf „Gleich nochmal“).
 function los(lektion, sofort) {
+  torZu(); umlaufStand = null;
   kurzJetzt = datenKurz(); jobZeit = 0;
   rekEnde('neu');
   const gp = lektion && lektion.gefuehrt ? lektion : null;      // geführter Flug: { gefuehrt: RUNDE, art, ab, nur }
@@ -188,6 +194,7 @@ function los(lektion, sofort) {
   tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
   f.schlepp = 0; const sonder = plan && plan.job && plan.job.sonder;      // Springer absetzen, Banner ziehen: dafür gibt es keine Überraschung
   unterwegs = sonder ? new Sonderjob(reise, plan.job) : plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false && !f.T.turbine, ohneUmleiten: !!tagAuftrag, gast: !tagAuftrag || !!tagAuftrag.A.gast || !!(KA.JOBS[tagAuftrag.A.typ] || {}).gast, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
+  { const job = plan && plan.job, U = job && job.typ === 'umlauf' && KA.lade(localStorage).umlauf; kollege = job && f.T.turbine ? new Kollege({ wer: U ? U.kapitaen : null, hallo: !U || U.nr === 0 }) : null; }
   dunst = null; evZu(); sonderBild.neu(sonder ? unterwegs : null);
   eingabe.e.gas = f.gas || s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true); gefAnsicht.zu();
@@ -274,20 +281,26 @@ function evWaehle(i) {
   if (!evPause || !unterwegs || !unterwegs.E.karte(unterwegs.k).knoepfe[i]) return;
   unterwegs.waehle(i, f); $('ereignis').classList.remove('an'); evPause = false; pause = false; rest = 0; rek.ereignis(f, 'unterwegs', { text: unterwegs.E.name, wahl: i });
 }
-const sonderBild = new SonderBild(welt.szene), sonderTaste = () => { if (!pause && unterwegs && unterwegs.sonder && reise) { unterwegs.druecke(f); rek.ereignis(f, 'sonderjob', { text: unterwegs.E.name }); } };
+const sonderBild = new SonderBild(welt.szene), sonderTaste = () => { if (kollege && !pause && reise) { if (kollege.druecke(f)) { klang.piep(); kollegeSchritt(0); } return; } if (!pause && unterwegs && unterwegs.sonder && reise) { unterwegs.druecke(f); rek.ereignis(f, 'sonderjob', { text: unterwegs.E.name }); } };
 $('evKnopf').onclick = () => { $('evKnopf').blur(); sonderTaste(); };
+// Im Verkehrsflugzeug sitzt ein Kapitän daneben (js/kollege.js): Er liest mit, mahnt und macht die Handgriffe, die man ansagt
+let kollege = null;
+function kollegeSchritt(sek) {
+  const Z = reise.ziel; if (sek) kollege.schritt(f, sek, { weit: Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz), letztes: reise.navi.letztes, hoch: f.p[1] - Z.hoehe });
+  for (const m of kollege.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'warn' ? 7 : 6); rek.ereignis(f, 'kollege', { text: m.text }); }
+}
 function unterwegsSchritt(sek) {
   const U = unterwegs; if (U.sonder) sonderBild.schritt(f, sek); if (reise.fertig) { $('evZeile').classList.remove('an'); $('evKnopf').classList.remove('an'); return; }
   if (tagAuftrag) tagAuftrag.schritt(f); jobMerken(sek);
-  U.schritt(f, sek);
+  U.schritt(f, sek); if (kollege) kollegeSchritt(sek);
   for (const m of U.meldungen.splice(0)) { melde(m.text, m.art, 9); if (m.art === 'gut') klang.fanfare(false); }
   if (U.zustand === 'karte' && !evPause) {
     const K = U.E.karte(U.k); $('evTitel').textContent = K.titel; $('evText').textContent = K.text; $('evKnoepfe').innerHTML = '';
     K.knoepfe.forEach(([, text], i) => { const b = document.createElement('button'); b.textContent = (touch ? '' : `${i + 1}  `) + text; b.className = i ? '' : 'an'; b.onclick = () => { b.blur(); evWaehle(i); }; $('evKnoepfe').appendChild(b); });
     if (ansicht.kartenAuf) ansicht.karteUm(); $('ereignis').classList.add('an'); evPause = true; pause = true;
   }
-  const zeile = U.zeile ? U.zeile(f) : ''; if (zeile !== evStand) { evStand = zeile; $('evZeile').textContent = zeile; $('evZeile').classList.toggle('an', !!zeile); }
-  { const t = U.sonder && U.knopf(f), b = $('evKnopf'); if (b.dataset.t !== (t || '')) { b.dataset.t = t || ''; b.textContent = (t || '') + (touch ? '' : '  (Umschalt + 1)'); } b.classList.toggle('an', !!t); }
+  const zeile = umlaufZeile() || (U.zeile ? U.zeile(f) : ''); if (zeile !== evStand) { evStand = zeile; $('evZeile').textContent = zeile; $('evZeile').classList.toggle('an', !!zeile); }
+  { const t = kollege ? (kollege.knopf(f) || {}).text : U.sonder && U.knopf(f), b = $('evKnopf'); if (b.dataset.t !== (t || '')) { b.dataset.t = t || ''; b.textContent = (t || '') + (touch ? '' : '  (Umschalt + 1)'); } b.classList.toggle('an', !!t); }
   if (U.ballon) { ballon.visible = Math.hypot(U.k.x - f.p[0], U.k.z - f.p[2]) < 12000; ballon.position.set(U.k.x, U.k.y, U.k.z); }
   // Dunst: Die Sicht geht in einer Minute langsam zurück
   if (U.sicht) {
@@ -320,10 +333,46 @@ function losJob(j) {
   { const K = KA.lade(localStorage); if (K.nachricht) { K.nachricht = null; KA.merke(localStorage, K); } }
   menueSeite = 'karriere'; los({ ...P, sprit: tankeFuer(noetig, 60, j.flugzeug), bahn: true, job: j, wetter: j.wetter || 'ruhig', zeit: j.zeit || 'tag' });
 }
+// ---------------------------------------------------------------- Der Umlauf (js/umlauf.js): vier Linienflüge, dazwischen die Abfertigung am Tor
+// tor = { A: Abfertigung, P: Platz, x, z, kurs, schub } solange man am Tor steht. Die Welt ist dann schon die des nächsten Flugs, das Flugzeug steht nur woanders.
+let tor = null; const torBild = new TorBild(welt.szene);
+const torAnsicht = new TorAnsicht($('tor'), { starte: id => { if (tor && tor.A.starte(id)) klang.piep(); }, antworte: i => { if (tor) tor.A.antworte(i); }, menue: () => menue() });
+const torLicht = an => { const L = welt.wetterBild.boden; L.hausLicht(maschine.gruppe, an && L.an); L.hausLicht(torBild.g, an && L.an); };      // nachts steht alles im Licht der Masten
+function torZu() { if (!tor) return; torLicht(false); if (tor.kamera) E.kamera = tor.kamera; tor = null; torBild.weg(); torAnsicht.zu(); }
+// Weiter im Dienst: ans Tor oder gleich auf die Bahn
+function umlaufWeiter() {
+  const K = KA.lade(localStorage), U = K.umlauf; if (!U) return; const amTor = U.tor, j = UM.alsJob(U); losJob(j);
+  if (!amTor) {
+    if (j.dazu.liter) f.sprit *= 1 + j.dazu.liter; reise.spritStart = f.sprit / LITER; f.trimm = Math.max(-1, Math.min(1, f.trimm + j.dazu.schief * 0.25));
+    const v = UM.spaet(U); melde(`${UM.uhrText(U.uhr)} Uhr, ${v ? v + ' Minuten nach Plan' : 'genau nach Plan'}.` + (j.dazu.schief ? ` Achtung, das Flugzeug ist ${j.dazu.schief > 0 ? 'hinten' : 'vorn'} schwer: nachtrimmen!` : '') + (j.dazu.reifen ? ' Denk an den Reifen: ganz sanft aufsetzen!' : ''), v > UM.PUENKTLICH ? 'warn' : 'gut', 12); return;
+  }
+  const P = reise.start, [x, z] = platzWelt(P, P.vorfeld.x, P.vorfeld.z), kurs = P.kurs - Math.PI / 2;
+  tor = { A: new Abfertigung({ noetig: reise.rechnung.noetig, hatte: U.hatte, mal: U.nr === UM.FLUEGE - 1 ? 2 : 1 }), P, x, z, kurs, schub: 0, kamera: E.kamera };
+  setze(f, { x, z, kurs, boden: P.hoehe }); f.motorAn = false; f.drehzahl = 0; if (verkehr) verkehr.raeume(spieler());
+  $('meldungen').innerHTML = ''; E.kamera = 'hinten'; kam.mitte(true); blick.az = blick.jetztAz = 2.2; blick.el = blick.jetztEl = 0.02; blick.weit = 14; torBild.zeige(f, P.hoehe); torAnsicht.auf(U, tor.A);
+}
+// Jedes Bild am Tor: Nur die Abfertigung läuft, geflogen wird nicht
+function torSchritt(sek, ohneBild) {
+  const { A, P } = tor, steht = pause || !!A.frage; if (!pause) A.schritt(sek / SEK_JE_MIN);
+  // Zum Schluss schiebt der Schlepper das Flugzeug rückwärts vom Platz
+  const w = A.von('weg'); if (w.zustand !== 'offen') tor.schub = 24 * Math.pow(1 - w.rest / w.dauer, 1.6);
+  const x = tor.x + Math.sin(tor.kurs) * tor.schub, z = tor.z - Math.cos(tor.kurs) * tor.schub; f.p[0] = x; f.p[2] = z; E.kamera = 'hinten';
+  f.licht = scheinwerfer(f, zeitJetzt !== 'tag'); maschine.stelle(f, 0); welt.schritt(f, luft); if (verkehr && !pause) verkehr.schritt(sek, null); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); torBild.schritt(A, pause ? 0 : sek, tor.schub, f.p, tor.kurs, steht);
+  torLicht(true); kam.stelle(sek, f, null); torAnsicht.male(); if (!ohneBild) { welt.male(); maleAnzeigen(); } klang.schritt(f, true);
+  if (A.fertig) { const K = KA.lade(localStorage); if (K.umlauf) { UM.torFertig(K, A); KA.merke(localStorage, K); } torZu(); umlaufWeiter(); }
+}
+// Unterwegs: Wie spät ist es, und wann seid ihr da?
+function umlaufZeile() {
+  const job = reise && reise.plan.job; if (!job || job.typ !== 'umlauf') return null; umlaufStand ??= KA.lade(localStorage).umlauf; const U = umlaufStand; if (!U) return null;
+  const N = reise.navi, R = reise.rechnung, noch = N.lage(f).weit / NM + R.beine.slice(N.nr).reduce((s, b) => s + b.strecke, 0), jetzt = U.uhr + reise.flugZeit / 60, an = jetzt + R.zeit * Math.min(1, noch / R.weit) + UM.ROLLEN, F = UM.flugJetzt(U), v = Math.round(an - F.an);
+  return `🕗 ${UM.uhrText(jetzt)} Uhr · am Tor etwa ${UM.uhrText(an)}, Plan ${UM.uhrText(F.an)}` + (v > UM.PUENKTLICH ? ` (${v} min zu spät)` : ' ✔');
+}
+let umlaufStand = null;
 function maleKarriereSeite() {
   const K = KA.lade(localStorage), D = lies(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
   $('kKarriere').textContent = offen ? `${K.brett.length} Angebote · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
-  maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, lackiere: id => { if (KA.lackiere(K, id)) klang.fanfare(false); neu(); lackiereAlle(); }, baueAus: id => { if (KA.baueAus(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
+  maleKarriere($('karriereSeite'), K, offen, { dienst: k => { if (K.umlauf || UM.kannUmlauf(K)) maleDienstplan(k, K.umlauf, { neu: () => { K.umlauf = UM.neuerUmlauf(K); neu(); }, weiter: umlaufWeiter, abgeben: () => { const E1 = UM.gibAb(K); K.nachricht = `Dienst abgegeben. Heute verdient: ${euro(E1.geld)}.`; neu(); } }); },
+    fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, lackiere: id => { if (KA.lackiere(K, id)) klang.fanfare(false); neu(); lackiereAlle(); }, baueAus: id => { if (KA.baueAus(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
     pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) }, { rang: RAENGE[rangVon(D)], naechster: naechster(D) });
 }
 // Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug
@@ -404,6 +453,7 @@ function zeigeFrei() {
   zeigeLohn(false); $('ergebnis').classList.add('an');
 }
 function menue() {
+  torZu();
   // Einen Job mitten in der Luft abbrechen: Der Sprit ist verflogen, und der Kunde ist enttäuscht. Am Boden vor dem Start kostet es nichts.
   { const job = reise && (reise.planAnfang || reise.plan).job; if (job && !ergebnisAuf && flug.flugZeit > 5) { const K = KA.lade(localStorage); KA.brichAb(K, job, reise.spritStart - f.sprit / LITER); KA.merke(localStorage, K); } }
   rekEnde('menü'); if (gebucht) { const n = pruefe(localStorage); lohnOffen = { rang: n.rang || lohnOffen.rang, abzeichen: [...lohnOffen.abzeichen, ...n.abzeichen] }; gebucht = null; }
@@ -799,7 +849,7 @@ function maleSchilder(W, H) {
 // ---------------------------------------------------------------- Überlandflug: Navi, Funk, Karte im Flug (js/reiseansicht.js), Auswertung
 const ansicht = new ReiseAnsicht({ melde, sprich: (t, wer, ersatz) => klang.sprich(t, wer, ersatz), stimmeAus, druecke: k => eingabe.druecke(k), pause: () => pause, offen: () => ergebnisAuf, ende: () => zeigeReise(),
   springe: Z => springe(Z), sprungZu: () => { if (spPause) { spPause = false; pause = false; } } });
-eingabe.ziffer = (n, umschalt) => evPause ? (evWaehle(n - 1), true) : umschalt && n === 1 && unterwegs && unterwegs.sonder ? (sonderTaste(), true) : pruefung && umschalt ? (notfallTaste(n), true) : !!reise && ansicht.ziffer(n);      // Herausforderung: Umschalt + Ziffer = Knopf im Notfall-Kasten       // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer, nicht dem Gas
+eingabe.ziffer = (n, umschalt) => evPause ? (evWaehle(n - 1), true) : umschalt && n === 1 && (kollege || unterwegs && unterwegs.sonder) ? (sonderTaste(), true) : pruefung && umschalt ? (notfallTaste(n), true) : !!reise && ansicht.ziffer(n);      // Herausforderung: Umschalt + Ziffer = Knopf im Notfall-Kasten       // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer, nicht dem Gas
 // Auswertung: Eintrag ins Flugbuch, dann fünf Sterne und die Karte. Beim ganzen Überlandflug zählen auch die Checklisten,
 // und das Flugzeug merkt sich, was im Tank bleibt.
 function zeigeReise() {
@@ -810,12 +860,14 @@ function zeigeReise() {
   const job = (R.planAnfang || R.plan).job;
   // Auftrag des Tages und Aufgabe unterwegs: stehen mit in der Auswertung und zählen für die Pilotenakte
   const A = tagAuftrag && tagAuftrag.ergebnis(r), U = unterwegs && unterwegs.ergebnis; r.mehr = [];
+  const ZG = kollege && !r.bruch && r.amZiel ? kollege.zeugnis(r.landung) : null; if (ZG) r.mehr.push({ ok: ZG.sterne > 1, text: ZG.text });
   if (A) r.mehr.push({ ok: A.ok, text: `${job ? 'Bitte bei' : 'Auftrag'} „${tagAuftrag.A.name}“: ${A.text}` }); if (U) r.mehr.push({ ok: U.gut, text: `${U.name}: ${U.text}` });
   buchen({ auftrag: A && A.ok && !job ? tagAuftrag.tag : 0, ueberraschung: !!U && U.gut && !unterwegs.sonder && !r.bruch, sauber: !!b && !b.bruch && b.regeln === 5, geplant: r.sterne >= 3, nm: r.amZiel && !R.gesprungen ? r.strecke : 0 }); rekEnde('überland', { sterne: r.sterne });
   ergebnisAuf = true; pause = true; malePanels();
   ansicht.auswertung(f, r, b, () => los(R.planAnfang || R.plan), () => { menue(); planer.auf(); });
   // Karriere: Lohn, Kosten, Ruf. Für den Auftrag des Tages gibt es ein kleines Trinkgeld aufs Konto (einmal am Tag)
-  const K = KA.lade(localStorage), n = flug.note, steht = r.bruch ? null : r.amZiel ? R.ziel.id : n && n.aufBahn ? n.platz : null;
+  const K = KA.lade(localStorage); if (job && job.typ === 'umlauf' && K.umlauf) { zeigeUmlauf(K, { ...r, zeugnis: ZG }, !!A && A.ok); return; }
+  const n = flug.note, steht = r.bruch ? null : r.amZiel ? R.ziel.id : n && n.aufBahn ? n.platz : null;
   if (job) {
     r.motive = job.sonder ? !!U && U.gut : R.navi.punkte.slice(1, -1).every(p => p.getroffen); const AB = KA.rechneAb(K, job, r, !!A && A.ok, steht); KA.merke(localStorage, K);
     zeigeLohn(false); maleAbrechnung($('eLohn'), AB, K); if (AB.lizenz) klang.fanfare(true);
@@ -824,6 +876,13 @@ function zeigeReise() {
     if (job.typ !== 'pruefung' || AB.lizenz) $('eNochmal').style.display = 'none';
   } else if (A && A.ok && K.trinkgeld !== tagAuftrag.tag) { K.trinkgeld = tagAuftrag.tag; K.geld += KA.PREIS.tagesAuftrag; K.buch.unshift({ text: 'Auftrag des Tages: ' + tagAuftrag.A.name, betrag: KA.PREIS.tagesAuftrag }); KA.merke(localStorage, K); }
   if (!job) zeigeLohn(false);
+}
+
+function zeigeUmlauf(K, r, bitteOk) {
+  const name = UM.flugJetzt(K.umlauf).nummer, E1 = UM.gelandet(K, r, bitteOk); KA.merke(localStorage, K);
+  zeigeLohn(false); maleUmlauf($('eLohn'), E1, K.umlauf); if (E1.ende && E1.sterne === 3) klang.fanfare(true);
+  $('eTitel').textContent = E1.ende ? E1.abbruch ? `${name} – Dienst beendet` : 'Dienstschluss' : `${name} – gelandet`; $('eNochmal').style.display = 'none';
+  $('eWeiter').textContent = E1.ende ? 'Zum Schwarzen Brett' : '🚪 Weiter ans Tor'; $('eWeiter').onclick = E1.ende ? () => { menueSeite = 'karriere'; menue(); } : umlaufWeiter;
 }
 
 // ---------------------------------------------------------------- Kameras (js/kamera.js)
@@ -841,7 +900,7 @@ function maleAnzeigen() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = window.innerWidth, H = window.innerHeight;
   if (hudC.width !== Math.round(W * dpr) || hudC.height !== Math.round(H * dpr)) { hudC.width = Math.round(W * dpr); hudC.height = Math.round(H * dpr); }
   hg.setTransform(dpr, 0, 0, dpr, 0, 0); hg.clearRect(0, 0, W, H);
-  if (imMenue) return;
+  if (imMenue || tor) return;
   if (geher) { maleSchilder(W, H); return; }
   // 2D-Brett unten, oder im 3D-Cockpit gar nichts (die Uhren sind im Bild); wer zur Seite schaut, bekommt das kleine HUD
   if (E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3) maleBrett(hg, W, H, f); else if (!(blick.d3 && !blick.brettWeg)) maleHud(hg, W, H, f);
@@ -897,6 +956,7 @@ function zeigeVon(f, anteil) {
 }
 function bild(sek, ohneBild) {
   let e = eingabe.schritt(sek);
+  if (tor) { torSchritt(sek, ohneBild); return; }
   // Zu Fuß: Die Tasten und der Knüppel bewegen den Menschen, das Flugzeug bleibt stehen
   if (geher && !pause) {
     const vor = (eingabe.unten('ArrowUp', 'KeyW') ? 1 : 0) - (eingabe.unten('ArrowDown', 'KeyS') ? 1 : 0) + (eingabe.stick.an ? eingabe.stick.y : 0) - (eingabe.pad ? eingabe.pad.hoehe : 0);
@@ -1220,7 +1280,7 @@ document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
 window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, schrittTun, get gef() { return gef; }, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
-  }, planer, ansicht, unterlagen, zeigeReise, springe, sprungSchritt, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
+  }, planer, ansicht, unterlagen, zeigeReise, springe, sprungSchritt, get tor() { return tor; }, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 if (KA.aufraeumen(localStorage)) menueSeite = 'karriere';      // die Seite wurde mitten in einem Job neu geladen: abrechnen und die Nachricht zeigen
 maleMenue();
