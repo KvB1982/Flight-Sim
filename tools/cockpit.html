@@ -44,7 +44,7 @@ for (let z = 20; z < 1000; z += 30) { const s = new THREE.Mesh(new THREE.PlaneGe
 // Das Flugzeug steht auf den Rädern (wie geparkt in js/starts.js etwa 1,1 m über dem Boden)
 const f = neuesFlugzeug('lerche'); setze(f, { boden: 0 }); f.drehzahl = 0;
 const lerche = baueLerche('schule'); szene.add(lerche.gruppe);
-const cockpit = baueCockpit3d(lerche.gruppe); cockpit.zeige(true);
+const cockpit = baueCockpit3d(lerche.gruppe, new URLSearchParams(location.search).get('art') || 'lerche');      // ?art=bussard oder habicht: deren Brett (in der Lerche) cockpit.zeige(true);
 const AUGE = cockpit.auge;
 // Fertige Blicke: Ort und Ziel in Lerche-Metern (x links, y oben, z vorn), fov = senkrechter Blickwinkel
 const BLICKE = {

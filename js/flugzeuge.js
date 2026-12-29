@@ -133,11 +133,11 @@ FLUGZEUGE.habicht = { ...FLUGZEUGE.bussard,
 };
 // Der Reiher 72: Verkehrsflugzeug mit zwei Propeller-Turbinen und 72 Sitzen (Stufe 8, Linie). Dasselbe Muster, das als anderer Verkehr herumfliegt.
 // Gut 20 Tonnen: Er reagiert träge und braucht lange, bis er schneller oder langsamer wird. Landen kann er nur auf langen Bahnen (bahnMin, Meter).
-// cockpit = so weit vor und über dem Schwerpunkt sitzt die Kabine der Piloten; heimat = von diesem Platz aus startet der freie Flug; turbine = kein Kolbenmotor, das Gas kommt mit Verzögerung.
+// cockpit = so weit vor und über dem Schwerpunkt sitzt die Kabine der Piloten; linie = Verkehrs-Cockpit (js/cockpitlinie.js); heimat = von diesem Platz aus startet der freie Flug; turbine = kein Kolbenmotor, das Gas kommt mit Verzögerung.
 FLUGZEUGE.reiher = { ...FLUGZEUGE.habicht,
   name: 'Reiher 72', leer: 13500, zuladung: 5800, tank: 5000, traeg: [340000, 520000, 230000],
   flaeche: 61, spann: 27, tiefe: 2.3, ca0: 0.42, caMax: 1.72, caKlappe: 1.0, caMaxKlappe: 1.0, cw0: 0.031, cwK: 0.034, cwKlappe: 0.055, cwFahrwerk: 0.018,
-  motoren: [3.95, -3.95], leistung: 4200000, propGut: 0.86, propV0: 60, propDreh: 0.02, verbrauch: 0.32, leerlauf: 420, vollDreh: 1200, turbine: true,
+  motoren: [3.95, -3.95], leistung: 4200000, propGut: 0.86, propV0: 60, propDreh: 0.02, verbrauch: 0.32, leerlauf: 420, vollDreh: 1200, turbine: true, linie: true,
   cmRuder: 1.9, cmDreh: -24, cnGier: -0.16, cnSeite: 0.1, trimmMitte: 0.07, trimmWeg: 0.062, propBremse: 4.8, ruderWeichAb: 75, seiteWeichAb: 75, fahrwerkTempo: 0.14, klappenTempo: 0.1,
   raeder: [
     { ort: [0, -2.35, 10.2], feder: 110000, daempf: 20000, lenkt: true },
