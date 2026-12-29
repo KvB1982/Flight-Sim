@@ -15,7 +15,7 @@ import { AUSFLUEGE } from './navigation.js';
 import { PLAETZE, platzVon } from './region.js';
 
 export const SPEICHER = 'flugsim.laufbahn.v1';
-const LEER = { v: 1, zeit: 0, fluege: 0, nm: 0, landungen: 0, gut: 0, fuenf: 0, weich: null, serie: 0, serieBest: 0, nacht: 0, ils: 0, geplant: 0, sauber: 0, plaetze: {}, rang: 0, abzeichen: {} };
+const LEER = { v: 1, zeit: 0, fluege: 0, nm: 0, landungen: 0, gut: 0, fuenf: 0, weich: null, serie: 0, serieBest: 0, nacht: 0, ils: 0, geplant: 0, sauber: 0, auftraege: 0, auftragTag: 0, ueberraschungen: 0, plaetze: {}, rang: 0, abzeichen: {} };
 
 const merke = (speicher, a) => { try { speicher.setItem(SPEICHER, JSON.stringify(a)); } catch (e) { /* kein Speicher: dann zählt es nur bis zum Schließen */ } };
 // Die Akte laden. Beim allerersten Mal wird das alte Flugbuch übernommen, damit frühere Flüge nicht verloren sind.
@@ -55,6 +55,8 @@ export function buche(speicher, flug) {
   if (flug.ils) a.ils++;
   if (flug.geplant) a.geplant++;
   if (flug.sauber) a.sauber++;
+  if (flug.auftrag && a.auftragTag !== flug.auftrag) { a.auftraege++; a.auftragTag = flug.auftrag; }      // auftrag = Nummer des Tages: Jeder Auftrag zählt nur einmal
+  if (flug.ueberraschung) a.ueberraschungen++;
   merke(speicher, a); return a;
 }
 
@@ -139,6 +141,8 @@ export const ABZEICHEN = [
   { id: 'segler', bild: '🪂', name: 'Ohne Motor heim', text: 'Die Herausforderung „Ohne Motor heim“ mit 3 Sternen', ok: D => D.st('gleitflug') === 3 },
   { id: 'ordnung', bild: '📋', name: 'Nichts vergessen', text: 'Ein ganzer Flug mit 5 Sternen für die Checklisten', ok: D => D.a.sauber >= 1 },
   { id: 'weit', bild: '✈️', name: 'Fernweh', text: '300 Seemeilen auf geplanten Flügen', ok: D => D.a.nm >= 300 },
+  { id: 'bote', bild: '📮', name: 'Zuverlässig', text: 'Fünf Aufträge des Tages erledigt', ok: D => D.a.auftraege >= 5 },
+  { id: 'augen', bild: '🎈', name: 'Offene Augen', text: 'Fünf Aufgaben unterwegs geschafft', ok: D => D.a.ueberraschungen >= 5 },
   { id: 'dreissig', bild: '🏅', name: 'Mutig', text: '30 Sterne in den Herausforderungen', ok: D => D.sterne >= 30 },
   { id: 'neunzig', bild: '👑', name: 'Alle Sterne', text: `Alle ${HERAUSFORDERUNGEN.length * 3} Sterne in den Herausforderungen`, ok: D => D.sterne >= HERAUSFORDERUNGEN.length * 3 }
 ];

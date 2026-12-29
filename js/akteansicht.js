@@ -35,7 +35,7 @@ export function maleAkte(k, D) {
   k.innerHTML = ''; const a = D.a, nr = rangVon(D);
   const z = el('div', 'akZahlen', null, k);
   for (const [wert, was] of [[stunden(a.zeit), 'in der Luft'], [a.fluege, a.fluege === 1 ? 'Flug' : 'Flüge'], [a.landungen, 'Landungen auf der Bahn'], [a.weich === null ? '–' : `${a.weich} ft/min`, 'weichste Landung'],
-    [a.serieBest, 'beste Serie mit 4 Sternen'], [`${D.plaetze} von ${PLAETZE.length}`, 'Plätze besucht']]) { const d = el('div', '', null, z); el('b', '', String(wert), d); el('span', '', was, d); }
+    [a.serieBest, 'beste Serie mit 4 Sternen'], [`${D.plaetze} von ${PLAETZE.length}`, 'Plätze besucht'], [a.auftraege, a.auftraege === 1 ? 'Auftrag erledigt' : 'Aufträge erledigt'], [a.ueberraschungen, 'Aufgaben unterwegs']]) { const d = el('div', '', null, z); el('b', '', String(wert), d); el('span', '', was, d); }
   el('h2', '', 'Dein Weg', k);
   RAENGE.forEach((R, i) => {
     const d = el('div', 'akStufe' + (i <= nr ? ' da' : i === nr + 1 ? ' jetzt' : ''), null, k); el('i', '', R.bild, d);

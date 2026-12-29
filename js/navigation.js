@@ -137,7 +137,7 @@ export class Navi {
     p.nah = Math.min(p.nah, L.weit);
     // Wie weit neben der Linie? Rund um den Startplatz (5 km) und den Zielplatz (10 km) zählt es nicht: Dort fliegt man zur Platzrunde und in den Anflug.
     const amStart = this.nr === 1 && Math.hypot(f.p[0] - L.von.x, f.p[2] - L.von.z) < 5000, amZiel = this.letztes && L.weit < 10000;
-    if (!f.amBoden && !amStart && !amZiel) this.maxAb = Math.max(this.maxAb, Math.min(Math.abs(L.ablage), L.weit));
+    if (!f.amBoden && !amStart && !amZiel && !this.frei) this.maxAb = Math.max(this.maxAb, Math.min(Math.abs(L.ablage), L.weit));
     if (this.letztes) return null;
     if (L.weit < TREFFER * 0.6 || (L.entlang > L.lang && p.nah < 8000) || (p.nah < TREFFER && L.weit > p.nah + 400)) {
       p.getroffen = p.nah < TREFFER; this.nr++; this.neu = p; return p;

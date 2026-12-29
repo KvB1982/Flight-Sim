@@ -2,7 +2,7 @@
 // Ohne Grafik, damit das Prüfwerkzeug (tools/ueberland.mjs) denselben Ablauf fliegen kann.
 import { KN, FT, GRAD } from './flugzeuge.js';
 import { platzVon, platzWelt, bahnBeiWind, bahnKurs, bahnLage, bodenHoehe, NN, NM } from './region.js';
-import { Navi, rechne, wickel, kursVon, grad3, REISE, NAVI_GRENZE } from './navigation.js';
+import { Navi, rechne, punktVon, wickel, kursVon, grad3, REISE, NAVI_GRENZE } from './navigation.js';
 import { Funk, richtungVon, meilen, fussMeer, funkFuss, windText } from './funk.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -33,6 +33,7 @@ export class Reise {
     this.endeStart = bahnBeiWind(this.start, wetter.aus * GRAD, wetter.kn); this.endeZiel = bahnBeiWind(this.ziel, wetter.aus * GRAD, wetter.kn);
     this.t = 0; this.flugZeit = 0; this.warOben = false; this.fertig = false; this.steht = 0; this.meldungen = []; this.tief = 0; this.tiefGemeldet = 0;
     this.raffer = false; this.soll = null; this.spritStart = plan.sprit; this.note = null;
+    this.zugabe = 0;                             // Minuten, die eine Aufgabe unterwegs gekostet hat (ereignisse.js): Sie zählen nicht als Verspätung
     this.gesprungen = 0;                         // so oft ist man im Flug zu einer Stelle des Plans gesprungen (dann zählen Navigation, Zeit und Sprit nicht)
   }
   // Wo und wie das Flugzeug am Anfang steht: auf der Bahn, die zum Wind passt – oder (ganzer Flug) geparkt auf dem Vorfeld, Nase zur Bahn
@@ -55,6 +56,15 @@ export class Reise {
     if (!this.ganz) f.sprit = Math.max(2, this.plan.sprit - (boden ? 0 : J.verbraucht)) * LITER;
     // Funk: am Boden von vorn; im Sinkflug und im Anflug ist der Abflug schon gemeldet
     this.funk.springe(f, this.lage(f), boden ? 0 : J.anflug || J.art === 'sink' || J.art === 'eben' ? 2 : 1);
+  }
+  // Unterwegs ein anderes Ziel: Ab hier geht es geradeaus zu Platz P. Was schon geflogen ist, bleibt stehen.
+  leiteUm(f, P) {
+    const alt = this.navi, davor = this.plan.punkte.slice(0, alt.nr); this.planAnfang ??= this.plan;
+    this.plan = { ...this.plan, punkte: [...davor, { id: 'hier', name: 'Umleitung', x: f.p[0], z: f.p[2], art: 'ort' }, punktVon(P.id)] };
+    this.navi = new Navi(this.plan); this.navi.nr = davor.length + 1; this.navi.maxAb = alt.maxAb;
+    this.navi.punkte.forEach((p, i) => { p.getroffen = i < davor.length ? alt.punkte[i].getroffen : i === davor.length; });
+    this.ziel = P; this.endeZiel = bahnBeiWind(P, this.wetter.aus * GRAD, this.wetter.kn); this.rechnung = rechne(this.plan, this.wetter);
+    Object.assign(this.funk, { nr: 2, stufe: 0, frage: null, wart: 4 }); if (this.anzeige) this.anzeige.nachUmleitung();
   }
   // ---- Für den geführten Flug (js/gefuehrt.js): den Stand von Navi, Funk und Stoppuhr merken und später genau so wiederherstellen
   merken() {
@@ -137,7 +147,7 @@ export class Reise {
     const wp = this.navi.punkte.slice(1, -1), getroffen = wp.filter(p => p.getroffen).length;
     const min = this.flugZeit / 60, liter = this.spritStart - f.sprit / LITER, rest = f.sprit / LITER;
     const richtigeBahn = this.landeBahn === this.endeZiel || this.wetter.kn < 2, reserve = REISE.reserve / 60 * REISE.verbrauch;
-    const ab = this.navi.maxAb / NM, grenze = NAVI_GRENZE[this.stufe], zeitGrenze = R.zeit * 1.15 + 2;
+    const ab = this.navi.maxAb / NM, grenze = NAVI_GRENZE[this.stufe], zeitGrenze = R.zeit * 1.15 + 2 + this.zugabe;
     const zeilen = [
       {
         name: 'Navigation', ok: amZiel && getroffen === wp.length && ab <= grenze,

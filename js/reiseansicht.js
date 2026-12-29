@@ -164,6 +164,11 @@ export class ReiseAnsicht {
     if (this.kartenAuf) this.maleKarte();
   }
 
+  // Unterwegs umgeleitet: neuer Flugplan, und wir sind schon auf dem letzten Bein
+  nachUmleitung() {
+    const R = this.reise, F = flugplan(R.plan, R.wetter); if (!F.stuecke.length) return; this.F = F; this.ziele = sprungZiele(F); this.abflugWeg = null;
+    const bein = R.plan.punkte.length - 2; this.nachSprung(F.stuecke.find(q => q.bein === bein) || F.stuecke[F.stuecke.length - 1], false);
+  }
   // Geführter Flug: Jule hat das Flugzeug hingestellt (min = Minute im Plan, null = am Start) oder zurückgespult (abNr, planNr wie gemerkt)
   anStelle(min) { if (this.F) this.nachSprung(min === null ? this.F.stuecke[0] : planBei(this.F, min).stueck, min === null); this.verlauf = []; }
   zurueck(abNr, planNr) { this.abNr = abNr; this.planNr = planNr; this.planText = ''; this.planZeit = 0; this.funkStand = ''; this.verlauf = []; }
@@ -292,7 +297,10 @@ export class ReiseAnsicht {
   // ---------------------------------------------------------------- die Kästen oben rechts (auf der Malfläche der Instrumente)
   // Navi-Stufe „Leicht“: der nächste Punkt mit Pfeil, Entfernung und Ablage von der Linie
   naviInfo() {
-    const R = this.reise, L = R.navi.lage(this.f), b = R.rechnung.beine[R.navi.nr - 1];
+    const R = this.reise, U = R.unterwegs && R.unterwegs.ziel, f = this.f;
+    // Unterwegs eine Aufgabe übernommen: Der Pfeil zeigt so lange zum Ballon oder zum Motiv
+    if (U) { const m = Math.hypot(U.x - f.p[0], U.z - f.p[2]), k = kursVon(f.p[0], f.p[2], U.x, U.z); return { name: U.name, nm: m / NM, min: m / Math.max(15, Math.hypot(f.v[0], f.v[2])) / 60, kurs: grad3(k), peil: k, ablage: 0 }; }
+    const L = R.navi.lage(this.f), b = R.rechnung.beine[R.navi.nr - 1];
     return { name: L.nach.name, nm: L.weit / NM, min: L.min, kurs: grad3(b.steuer), peil: L.peil, ablage: R.navi.letztes && L.weit < 6000 ? 0 : L.ablage };
   }
   // Navi-Stufe „Selbst“: der Planzettel. „an bei“ = zu welcher Minute auf der Stoppuhr man am Punkt sein sollte.
@@ -373,6 +381,7 @@ export class ReiseAnsicht {
     $('eFehler').innerHTML = '';
     const zeile = text => { const li = document.createElement('li'); li.textContent = text; $('eFehler').appendChild(li); };
     for (const z of r.zeilen) zeile(`${z.ok ? '★' : '☆'} ${z.name}: ${z.text}`);
+    for (const z of r.mehr || []) zeile(`${z.ok ? '✔' : '✘'} ${z.text}`);      // Auftrag des Tages und was unterwegs passiert ist
     if (b) for (const v of b.vergessen) zeile(`Vergessen – ${v.phase}: ${v.text}. ${v.grund}`);
     $('eFehlerTitel').textContent = 'Die fünf Sterne'; $('eFehlerTitel').style.display = ''; $('eLeg').style.display = 'none';
     $('eWeiter').style.display = ''; $('eWeiter').textContent = 'Neuen Flug planen'; $('eWeiter').onclick = neuPlanen;
