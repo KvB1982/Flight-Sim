@@ -3,6 +3,7 @@
 import { LIZENZEN, hat, kannAnmelden, titel, lizenzVon } from './karriere.js';
 import { BITTEN } from './auftraege.js';
 import { platzVon } from './region.js';
+import { FLUGZEUGE } from './flugzeuge.js';
 import { WETTER } from './atmosphaere.js';
 
 const el = (tag, cls, text, eltern) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (eltern) eltern.appendChild(e); return e; };
@@ -21,7 +22,7 @@ export function maleKarriere(k, K, offen, tu) {
   const b = el('div', 'kBrett', null, k);
   for (const j of K.brett) {
     const x = el('button', 'kJob', null, b); x.onclick = () => tu.fliege(j); el('i', '', j.bild, x); const t = el('div', '', null, x);
-    el('b', '', j.name, t); el('span', '', j.text, t); el('small', '', `${j.nm} NM, etwa ${j.min} min · ${j.zeit === 'nacht' ? '🌙 Nacht · ' : ''}${WETTER[j.wetter].name}`, t); if (j.flugzeug) el('small', '', '🛩️ Du fliegst den Bussard 36', t); el('small', 'bitte', BITTEN[j.bitte].text + ' (Bonus)', t);
+    el('b', '', j.name, t); el('span', '', j.text, t); el('small', '', `${j.nm} NM, etwa ${j.min} min · ${j.zeit === 'nacht' ? '🌙 Nacht · ' : ''}${WETTER[j.wetter].name}`, t); if (j.flugzeug) el('small', '', `🛩️ Du fliegst den ${FLUGZEUGE[j.flugzeug].name}`, t); el('small', 'bitte', BITTEN[j.bitte].text + ' (Bonus)', t);
     el('em', '', euro(j.lohn), x);
   }
   if (!K.brett.length) el('p', '', 'Hier hängt gerade nichts. Schau nach neuen Angeboten.', b);

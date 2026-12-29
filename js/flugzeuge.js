@@ -77,6 +77,7 @@ export const FLUGZEUGE = {
       runde: { gas: 0.73, trimm: -0.45, nick: 2.5 }, rundeSink: { gas: 0.5, trimm: -0.45, nick: -1 } },
     trimmStart: -0.35,           // so steht die Trimmung beim Start auf der Bahn
     autopilot: { langsam: 58, tempo: [60, 120] },      // Knoten: langsamer lässt er das Flugzeug nicht werden; diese Tempi kann man einstellen
+    wahl: 'Lerche 172', kurz: 'Langsam, gutmütig, die Räder sind immer unten.',      // Name und Satz im Menü
     tempoMal: 1                  // so viel schneller als die Lerche fliegt man den Anflug (Tempo-Zahlen in anflug.js, Landenote, Autopilot)
   }
 };
@@ -104,7 +105,33 @@ FLUGZEUGE.bussard = { ...FLUGZEUGE.lerche,
     k20: { gas: 0.78, trimm: -0.42, nick: 0.8 }, k20sink: { gas: 0.62, trimm: -0.43, nick: -1.9 }, k10: { gas: 0.8, trimm: -0.38, nick: 2 }, k10sink: { gas: 0.59, trimm: -0.37, nick: -0.3 },
     runde: { gas: 0.77, trimm: -0.4, nick: 2.8 }, rundeSink: { gas: 0.62, trimm: -0.4, nick: 0 } },
   trimmStart: -0.35, autopilot: { langsam: 70, tempo: [70, 165] },
-  tempoMal: 1.2
+  tempoMal: 1.2, wahl: 'Bussard 36', lizenz: 'bussard',
+  kurz: 'Schnell und mit Einziehfahrwerk: Räder rein und raus mit Umschalt + F oder dem Knopf „Räder“. Abheben mit 68 kn, Endanflug 78 bis 84 kn.',
+  schild: ['BUSSARD 36', 'Lerchenwerke · Reiseflugzeug', 'RÄDER AUS- UND EINFAHREN: HÖCHSTENS 140 KN', 'KLAPPEN: HÖCHSTENS 120 KN', 'KEIN KUNSTFLUG – KEIN TRUDELN']
+};
+// Der Habicht 58: zweimotorig, sechs Plätze (Karriere, Berufspilot). Wie der Bussard, nur schwerer; motoren = Abstand der beiden Motoren von der Mitte (m, + = links).
+// vEin = langsamer reicht das Seitenruder bei einem ausgefallenen Motor nicht mehr (rote Marke im Fahrtmesser), vEinSteig = so steigt er mit einem Motor am besten.
+FLUGZEUGE.habicht = { ...FLUGZEUGE.bussard,
+  name: 'Habicht 58', leer: 1750, zuladung: 280, tank: 380, traeg: [5200, 9000, 6200],
+  flaeche: 18.5, spann: 11.5, tiefe: 1.7, cw0: 0.0245, cwK: 0.052, cwKlappe: 0.045,
+  motoren: [1.78, -1.78], leistung: 404000, trimmMitte: 0.058, propDreh: 0.03, verbrauch: 0.036,
+  ruderWeichAb: 50, seiteWeichAb: 52, cwFahrwerk: 0.014,
+  raeder: [
+    { ort: [0, -1.2, 2.05], feder: 90000, daempf: 9000, lenkt: true },
+    { ort: [1.75, -1.2, -0.45], feder: 130000, daempf: 13000, bremst: true },
+    { ort: [-1.75, -1.2, -0.45], feder: 130000, daempf: 13000, bremst: true }
+  ],
+  huelle: [['Flügel', 5.75, 0, 0], ['Flügel', -5.75, 0, 0], ['Propeller', 1.78, -0.9, 1.3], ['Propeller', -1.78, -0.9, 1.3], ['Bauch', 0, -0.6, 0]],
+  v: { abriss0: 58, abriss: 67, abheben: 82, steigen: 105, gleiten: 105, anflug: 92, klappenMax: 130, normalMax: 185, nie: 215, fahrwerkMax: 150, vEin: 75, vEinSteig: 100 },
+  reise: { tempo: 160, verbrauch: 105, rollen: 7, reserve: 30, steigen: 1200, steigTempo: 110, steigVerbrauch: 165, anflugVerbrauch: 65 },
+  lagen: { steig: { gas: 1, trimm: -0.06, nick: 9 }, reise: { gas: 0.84, trimm: -0.6, nick: 0.3 }, sink: { gas: 0.68, trimm: -0.6, nick: -1.5 }, k30: { gas: 0.65, trimm: -0.18, nick: -2.7 },
+    k20: { gas: 0.81, trimm: -0.14, nick: 1.3 }, k20sink: { gas: 0.62, trimm: -0.19, nick: -2.1 }, k10: { gas: 0.78, trimm: -0.14, nick: 2.1 }, k10sink: { gas: 0.62, trimm: -0.17, nick: -0.8 },
+    runde: { gas: 0.8, trimm: -0.21, nick: 2.6 }, rundeSink: { gas: 0.63, trimm: -0.21, nick: 0.4 } },
+  trimmStart: -0.1, autopilot: { langsam: 85, tempo: [85, 190] }, tempoMal: 1.42, wahl: 'Habicht 58', lizenz: 'habicht',
+  kurz: 'Zwei Motoren, sechs Plätze, noch schneller. Räder: Umschalt + F oder Knopf „Räder“. Abheben mit 82 kn, Endanflug 92 bis 99 kn. Fällt ein Motor aus, nie langsamer als 75 kn.',
+  schild: ['HABICHT 58', 'Lerchenwerke · zweimotorig', 'RÄDER HÖCHSTENS 150 KN · KLAPPEN 130 KN', 'EIN MOTOR: NIE LANGSAMER ALS 75 KN', 'EIN MOTOR: BESTES STEIGEN MIT 100 KN']
 };
 // Welches Muster gehört zu einem Flugplan? (ohne Angabe die Lerche)
 export const musterVon = plan => FLUGZEUGE[plan && plan.flugzeug] || FLUGZEUGE.lerche;
+// So viele Liter passen in den Tank (ein Liter Flugbenzin wiegt 0,72 kg)
+export const literVoll = art => Math.floor((FLUGZEUGE[art] || FLUGZEUGE.lerche).tank / 0.72);

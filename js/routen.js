@@ -20,12 +20,12 @@ function nebenLinie(a, b, p) {
   return { t, d, umweg: (Math.hypot(p.x - a.x, p.z - a.z) + Math.hypot(b.x - p.x, b.z - p.z)) / L - 1 };
 }
 
-export function routen(vonId, nachId, hoehe, wind) {
+export function routen(vonId, nachId, hoehe, wind, flugzeug = null) {
   const A = punktVon(vonId), B = punktVon(nachId); if (!A || !B || vonId === nachId) return [];
   const D = Math.hypot(B.x - A.x, B.z - A.z), aus = [];
   const dazu = (art, name, text, ids) => {
     if (aus.some(r => r.ids.join() === ids.join())) return;
-    const R = rechne({ punkte: ids.map(punktVon), hoehe, sprit: Infinity }, wind);
+    const R = rechne({ punkte: ids.map(punktVon), hoehe, sprit: Infinity, flugzeug }, wind);
     aus.push({ art, name, text, ids, R, nm: R.weit, min: R.zeit, mindest: R.mindest });
   };
   dazu('direkt', 'Direkt', 'Die gerade Linie: am kürzesten, aber unterwegs hilft dir nichts beim Kurs-Halten.', [vonId, nachId]);
@@ -48,7 +48,7 @@ export function routen(vonId, nachId, hoehe, wind) {
   for (const p of PUNKTE) {
     if (p.id === vonId || p.id === nachId || p.art === 'gipfel') continue;
     const n = nebenLinie(A, B, p); if (n.t < 0.1 || n.t > 0.9 || n.umweg > UMWEG_TIEF) continue;
-    const R = rechne({ punkte: [A, p, B], hoehe, sprit: Infinity }, wind);
+    const R = rechne({ punkte: [A, p, B], hoehe, sprit: Infinity, flugzeug }, wind);
     if (!tief || R.mindest < tief.R.mindest || (R.mindest === tief.R.mindest && n.umweg < tief.umweg)) tief = { p, R, umweg: n.umweg };
   }
   if (tief && tief.R.mindest <= direkt - TIEF_GEWINN)

@@ -7,7 +7,7 @@ import { PLAETZE } from './region.js';
 import { rechne, punktNah, punktVon, AUSFLUEGE, grad3, NAVI_STUFEN } from './navigation.js';
 import { WETTER } from './atmosphaere.js';
 import { ZEITEN } from './wetter.js';
-import { FT, GRAD } from './flugzeuge.js';
+import { FT, GRAD, literVoll } from './flugzeuge.js';
 
 const $ = id => document.getElementById(id);
 const ART = { platz: 'Flugplatz', feuer: 'Funkfeuer', ort: 'Ort', see: 'See', gipfel: 'Gipfel' };
@@ -72,7 +72,7 @@ export class Planer {
       if (ids.length > 1 && punktVon(ids[ids.length - 1]).art === 'platz') ids[ids.length - 1] = v; else ids.push(v); this.neu(true); };
     $('plTiefer').onclick = () => { E.plan.hoehe = Math.max(2500, E.plan.hoehe - 500); this.neu(); }; $('plHoeher').onclick = () => { E.plan.hoehe = Math.min(11000, E.plan.hoehe + 500); this.neu(); };
     $('plWeniger').onclick = () => { E.plan.sprit = Math.max(20, E.plan.sprit - 10); this.neu(); };
-    $('plMehr').onclick = () => { E.plan.sprit = Math.min(SPRIT_MAX, E.plan.sprit + 10); this.neu(); };
+    $('plMehr').onclick = () => { E.plan.sprit = Math.min(this.flugzeug() ? literVoll(this.flugzeug()) : SPRIT_MAX, E.plan.sprit + 10); this.neu(); };
     $('plLos').onclick = () => { const p = this.plan(); if (rechne(p, WETTER[E.wetter]).ok) { this.zu(); wennLos(p); } };
     $('plZurueck').onclick = () => { this.zu(); wennZu(); };
     $('plVor').onclick = () => this.geheZu(this.schritt - 1); $('plWeiter').onclick = () => this.geheZu(this.schritt + 1);
@@ -149,8 +149,8 @@ export class Planer {
       const box = $('plRouten'); box.innerHTML = '';
       if (!this.hatZiel()) el('p', 'hinweis', 'Wähle oben ein Ziel – dann kommen hier Vorschläge für den Weg.', box);
       else {
-        const schl = [P.ids[0], P.ids[P.ids.length - 1], P.hoehe, E.wetter].join();      // die Vorschläge nur neu rechnen, wenn sich Start, Ziel, Höhe oder Wind ändern
-        if (this.routenVon !== schl) { this.routenVon = schl; this.vorschlaege = routen(P.ids[0], P.ids[P.ids.length - 1], P.hoehe, wind); }
+        const schl = [this.flugzeug(), P.ids[0], P.ids[P.ids.length - 1], P.hoehe, E.wetter].join();      // die Vorschläge nur neu rechnen, wenn sich Start, Ziel, Höhe oder Wind ändern
+        if (this.routenVon !== schl) { this.routenVon = schl; this.vorschlaege = routen(P.ids[0], P.ids[P.ids.length - 1], P.hoehe, wind, this.flugzeug()); }
         const vor = this.vorschlaege, jetzt = P.ids.join();
         for (const r of vor) {
           const b = el('button', 'plRoute' + (r.ids.join() === jetzt ? ' an' : ''), null, box);
@@ -212,7 +212,7 @@ export class Planer {
       const knoepfe = (id, liste, schluessel) => { const k = $(id); k.innerHTML = '';
         for (const [key, name] of Object.entries(liste)) { const b = el('button', E[schluessel] === key ? 'an' : '', name.split(':')[0], k); b.onclick = () => { E[schluessel] = key; this.neu(); }; } };
       knoepfe('plStart', { park: 'Am geparkten Flugzeug', bahn: 'Gleich auf der Bahn' }, 'reiseStart');
-      $('plStart').style.display = this.flugzeug() ? 'none' : ''; $('plStartText').textContent = this.flugzeug() ? 'Mit dem Bussard 36 beginnst du immer auf der Bahn, mit laufendem Motor. Ein anderes Flugzeug wählst du im Menü „Geplanter Flug“.' : this.park ? 'Der ganze Flug: Außencheck, tanken, Checklisten, anlassen, zur Bahn rollen – und am Ziel abstellen und das Flugbuch schreiben.' : 'Schnellstart: Das Flugzeug steht mit laufendem Motor auf der Bahn, der Sprit kommt aus dem Planer.';
+      $('plStart').style.display = this.flugzeug() ? 'none' : ''; $('plStartText').textContent = this.flugzeug() ? 'Mit diesem Flugzeug beginnst du immer auf der Bahn, mit laufendem Motor. Ein anderes Flugzeug wählst du im Menü „Geplanter Flug“.' : this.park ? 'Der ganze Flug: Außencheck, tanken, Checklisten, anlassen, zur Bahn rollen – und am Ziel abstellen und das Flugbuch schreiben.' : 'Schnellstart: Das Flugzeug steht mit laufendem Motor auf der Bahn, der Sprit kommt aus dem Planer.';
       $('plSprit').textContent = this.park ? `Tank: ${this.tank()} Liter` : `${P.sprit} Liter`;
       $('plWeniger').style.display = $('plMehr').style.display = this.park ? 'none' : '';
       const hat = this.park ? this.tank() : P.sprit;

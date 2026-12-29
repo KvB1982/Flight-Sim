@@ -6,11 +6,12 @@
 #
 #   lerche(ordner)     : modelle/lerche_meshy.glb   → modelle/lerche_teile.glb (Rumpf, 4 Flügel-Ruder, Höhen- und Seitenruder, 3 Räder, Haube, Blätter)
 #   bussard(ordner)    : modelle/sperber_leicht.glb → modelle/bussard_teile.glb (größer, petrol, ohne festes Fahrwerk, bewegliche Ruder)
+#   habicht(ordner)    : modelle/bussard_teile.glb  → modelle/habicht_teile.glb (zweimotorig: spitze Nase, zwei Motorgondeln)
 #   propeller(ordner)  : modelle/sperber_leicht.glb, reiher_leicht.glb bekommen die Propellerblätter als eigene Teile
 #
 # Läuft über den Blender-Konnektor in einer offenen Sitzung (eigene Szene, alles andere bleibt, wie es ist; danach wird aufgeräumt):
 #   ns = {}; exec(compile(open('…/tools/blender/beweglich.py').read(), 'beweglich', 'exec'), ns); print(ns['lerche']('…/Flight-Sim'), ns['propeller']('…/Flight-Sim'))
-# oder ohne Fenster:  python tools/blender/beweglich.py <Ordner Flight-Sim> [lerche|bussard|propeller]
+# oder ohne Fenster:  python tools/blender/beweglich.py <Ordner Flight-Sim> [lerche|bussard|habicht|propeller]
 #
 # Alle Orte sind in Spiel-Achsen angegeben: x = zur linken Fläche, y = oben, z = vorn. Blender hat z oben: (x, y, z) → (x, −z, y).
 # Vorlage der Lerche: das ganze Modell von Meshy, nur noch in der Git-Geschichte:  git checkout f071b97 -- modelle/lerche_meshy.glb   (nicht wieder einchecken)
@@ -227,23 +228,23 @@ def propeller(ordner, nur=None, nach=None):
 
 # ---------------------------------------------------------------- der Bussard 36 (aus dem Sperber)
 # Das Reiseflugzeug bekommt kein neues Modell von Meshy: Es ist der Sperber, etwas größer, ohne das feste Fahrwerk (das neue mit Gelenken baut
-# js/bussardbau.js aus Formen), in Petrol statt Rot und mit Rudern, die sich bewegen. Ab hier Meter, Nase nach +z wie bei der Lerche.
+# js/reiseflugzeugbau.js aus Formen), in Petrol statt Rot und mit Rudern, die sich bewegen. Ab hier Meter, Nase nach +z wie bei der Lerche.
 B_MAL, B_SCHIEB, B_BLATT = 5.45, (0.0, 0.2, -1.4), 0.74
 B_KANTE = lambda a: -1.33 + (a - 0.9) * 0.068
 B_TIEF, B_KLAPPE, B_QUER = 0.36, (0.80, 2.75), (2.75, 4.35)
 B_HOEHE_Z, B_SEITE = -5.0, ((0.47, -5.0), (1.67, -5.42))
 
 
-def umfaerben(o):
-    """Alles Rote im Farbbild wird petrol, hell bleibt hell"""
+def umfaerben(o, von=0, ziel=(0.02, 0.40, 0.50)):
+    """Alles Rote (von = 0) oder Blaugrüne (von = 2) im Farbbild wird petrol (oder ziel), hell bleibt hell"""
     import numpy as np
     for m in o.data.materials:
         for n in m.node_tree.nodes:
             if n.type != 'TEX_IMAGE' or not any(l.to_socket.name == 'Base Color' for a in n.outputs for l in a.links):
                 continue
             b = n.image; p = np.array(b.pixels[:], dtype=np.float32).reshape(-1, 4); r, g, bl = p[:, 0], p[:, 1], p[:, 2]
-            rot = np.clip((r - np.maximum(g, bl)) * 2.2, 0, 1); wert = np.maximum(r, 0.02)
-            for i, z in enumerate((0.02, 0.40, 0.50)):
+            rot = np.clip((r - np.maximum(g, bl)) * 2.2, 0, 1) if von == 0 else np.clip((np.minimum(g, bl) - r - 0.06) * 5, 0, 1); wert = np.maximum(r, 0.02) if von == 0 else np.minimum(1, bl * 2.1)
+            for i, z in enumerate(ziel):
                 p[:, i] = p[:, i] * (1 - rot) + z * wert * rot
             b.pixels = p.ravel().tolist(); b.update(); b.pack()
 
@@ -310,11 +311,91 @@ def bussard(ordner, ziel=None):
     return f'Bussard: Teile (Dreiecke, offene Kanten): {bericht}; Nabe {nabe}'
 
 
+# ---------------------------------------------------------------- der Habicht 58 (zweimotorig, aus dem Bussard)
+# Nase ohne Propeller, dafür zwei Motorgondeln auf den Flügeln, alles H_MAL-mal so groß. Orange statt Petrol. Rumpf, Flügel und Ruder sind die des Bussard.
+H_MAL, H_MOTOR, H_BLATT = 1.083, (1.65, -0.05, 1.42), 0.80
+
+
+def roehre(w, ringe, uv, n=28):
+    """Ein runder Körper aus Ringen [(z, Mitte y, halbe Breite, halbe Höhe)], um x = 0; vorn und hinten zu. uv(winkel, ringnummer) = Farbe je Fläche"""
+    pts, fl, farben = [], [], []
+    for z, y, b, h in ringe:
+        pts += [B(b * cos(2 * pi * i / n), y + h * sin(2 * pi * i / n), z) for i in range(n)]
+    for k in range(len(ringe) - 1):
+        for i in range(n):
+            j = (i + 1) % n; fl.append([k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i]); farben.append(uv(2 * pi * (i + 0.5) / n, k))
+    fl += [list(range(n)), list(range((len(ringe) - 1) * n, len(ringe) * n))]; farben += [uv(pi / 2, 0), uv(pi / 2, len(ringe) - 2)]
+    me = bpy.data.meshes.new('roehre'); me.from_pydata(pts, [], fl); l = me.uv_layers.new(name='UVMap')
+    for f, u in zip(me.polygons, farben):
+        for i in f.loop_indices:
+            l.data[i].uv = u
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('roehre', me); w.S.collection.objects.link(o); return o
+
+
+def habicht(ordner, ziel=None):
+    import numpy as np
+    with Werkstatt() as w:
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ordner, 'modelle', 'bussard_teile.glb')); T = {x.name.split('.')[0]: x for x in w.S.objects if x.type == 'MESH'}
+        for x in T.values():
+            m = x.matrix_world.copy(); x.parent = None; x.matrix_world = m
+        o, blatt = T['fest'], T.pop('blatt'); stoff = o.data.materials[0]; umfaerben(o, 2, (0.86, 0.36, 0.05))
+        # Farben suchen: ein weißer, ein farbiger (orange) und ein dunkler Punkt im Farbbild (die Mitte einer Fläche, die diese Farbe hat)
+        knoten = next(n for n in stoff.node_tree.nodes if n.type == 'TEX_IMAGE' and any(l.to_socket.name == 'Base Color' for a in n.outputs for l in a.links))
+        bild = knoten.image; W, H = bild.size; px = np.array(bild.pixels[:], dtype=np.float32).reshape(H, W, 4)[:, :, :3]; uvs = o.data.uv_layers.active.data; best = {}
+        for f in o.data.polygons:
+            u = sum((uvs[i].uv for i in f.loop_indices), Vector((0, 0))) / len(f.loop_indices); c = px[int(u.y * H) % H, int(u.x * W) % W]
+            for n, z in (('weiss', (0.9, 0.9, 0.9)), ('bunt', (0.75, 0.31, 0.05)), ('dunkel', (0.06, 0.08, 0.08))):
+                d = float(np.abs(c - np.array(z)).sum()) - min(f.area, 0.02) * 5
+                if n not in best or d < best[n][0]:
+                    best[n] = (d, u.copy())
+        F = {n: v[1] for n, v in best.items()}
+        # Nase: vorn abschneiden (samt Propellerhaube) und durch eine spitze Nase ersetzen, die genau an den Rumpf anschließt
+        w.rechne(o, w.prisma([(-2, -2, 2.10), (2, -2, 2.10), (2, 2, 2.10), (-2, 2, 2.10)], (0, 0, 2), F['weiss']), 'DIFFERENCE')
+        rand = [v.co for v in o.data.vertices if abs(v.co.y + 2.10) < 0.004]; breit = max(abs(c.x) for c in rand); oben, unten = max(c.z for c in rand), min(c.z for c in rand); my, hh = (oben + unten) / 2, (oben - unten) / 2
+        lang = 1.35; ringe = [(2.06, my, breit * 0.985, hh * 0.985)]
+        for k in range(1, 13):
+            t = k / 12; s = max(0.02, (1 - t ** 1.9) ** 0.62); ringe.append((2.10 + lang * t, my - 0.05 * t, breit * s, hh * s))
+        neu = [roehre(w, ringe, lambda a, k: F['bunt'] if k > 9 else F['weiss'], 40)]
+        x, y, z = H_MOTOR; hauben = []
+        for sg in (1, -1):
+            g = roehre(w, [(z - 0.03, y, 0.15, 0.15), (z - 0.07, y, 0.24, 0.23), (z - 0.18, y - 0.01, 0.30, 0.28), (z - 0.45, y - 0.03, 0.335, 0.315), (z - 0.9, y - 0.05, 0.345, 0.33), (z - 1.3, y - 0.08, 0.32, 0.30), (z - 1.7, y - 0.12, 0.25, 0.22), (z - 2.05, y - 0.17, 0.15, 0.12), (z - 2.3, y - 0.2, 0.03, 0.02)],
+                       lambda a, k: F['bunt'] if abs(sin(a) - 0.05) < 0.2 and k > 1 else F['weiss'], 36)
+            g.data.transform(Matrix.Translation(B(sg * x, 0, 0))); neu.append(g)
+            for s in (1, -1):      # zwei dunkle Öffnungen für die Kühlluft
+                e = roehre(w, [(z - 0.10, y - 0.02, 0.07, 0.055), (z - 0.045, y - 0.02, 0.066, 0.05)], lambda a, k: F['dunkel'], 16); e.data.transform(Matrix.Translation(B(sg * x + s * 0.17, 0, -0.02))); neu.append(e)
+            n = 'L' if sg > 0 else 'R'
+            h = roehre(w, [(z - 0.06, 0, 0.15, 0.15), (z + 0.04, 0, 0.145, 0.145), (z + 0.16, 0, 0.11, 0.11), (z + 0.26, 0, 0.055, 0.055), (z + 0.30, 0, 0.012, 0.012)], lambda a, k: F['bunt'], 24); h.data.transform(Matrix.Translation(B(sg * x, y, 0)))
+            h.name = 'haube' + n; w.gelenk(h, (sg * x, y, z)); hauben.append(h)
+            b = blatt.copy(); b.data = blatt.data.copy(); w.S.collection.objects.link(b); b.name = 'blatt' + n; b.data.transform(Matrix.Diagonal((H_BLATT, 1, H_BLATT, 1))); b.location = B(sg * x, y, z); hauben.append(b)
+        bpy.data.objects.remove(blatt)
+        # Eigenes Material ohne Beulen-Bild: Jede Fläche zeigt auf nur einen Punkt im Bild, daraus kann die Grafikkarte keine Beulen rechnen (es würde flimmern)
+        glatt = stoff.copy(); glatt.name = 'glatt'; bs = next(n for n in glatt.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        for l in list(bs.inputs['Normal'].links):
+            glatt.node_tree.links.remove(l)
+        for n in [n for n in glatt.node_tree.nodes if n.type == 'NORMAL_MAP' or (n.type == 'TEX_IMAGE' and n.image != bild)]:
+            glatt.node_tree.nodes.remove(n)
+        for t in neu + hauben:
+            if not t.data.materials:
+                t.data.materials.append(glatt)
+        # Nase und Gondeln mit dem Rumpf zu einem Teil verbinden
+        for q in w.S.objects:
+            q.select_set(q in neu or q is o)
+        w.S.view_layers[0].objects.active = o; bpy.ops.object.join()
+        teile = list(T.values()) + hauben
+        for t in teile:
+            t.data.transform(Matrix.Scale(H_MAL, 4)); t.location = t.location * H_MAL; w.weich(t, 40)
+        w.schreibe(ziel or os.path.join(ordner, 'modelle', 'habicht_teile.glb'), teile)
+        return f'Habicht: { {t.name: dreiecke(t) for t in teile} } Nase {breit:.2f} {hh:.2f}'
+
+
 if __name__ == '__main__' and bpy.app.background:
     werte = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     if not werte[1:] or 'lerche' in werte:
         print(lerche(werte[0]))
     if not werte[1:] or 'bussard' in werte:
         print(bussard(werte[0]))
+    if not werte[1:] or 'habicht' in werte:
+        print(habicht(werte[0]))
     if not werte[1:] or 'propeller' in werte:
         print(propeller(werte[0]))

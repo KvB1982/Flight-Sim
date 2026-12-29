@@ -1,24 +1,38 @@
-// Flugsimulator – der Bussard 36 in 3D: das schnelle Reiseflugzeug aus der Karriere.
-// Rumpf, Flügel und Ruder kommen aus modelle/bussard_teile.glb (in Blender aus dem Sperber gebaut, tools/blender/beweglich.py).
+// Flugsimulator – die Flugzeuge aus der Karriere in 3D: Bussard 36 (ein Motor) und Habicht 58 (zwei Motoren).
+// Rumpf, Flügel, Ruder und Propeller kommen aus modelle/<name>_teile.glb (in Blender aus dem Sperber gebaut, tools/blender/beweglich.py).
 // Das Einziehfahrwerk bauen wir hier selbst aus einfachen Formen: drei Beine mit Gelenk. Das Bugrad klappt nach hinten in die Nase,
 // die beiden Haupträder klappen nach innen in den Flügel.
-// baueBussard() hat dieselben Griffe wie baueLerche() in flugzeugbau.js (gruppe, sicht, stelle), damit das Spiel beide gleich behandeln kann.
+// baueReiseflugzeug(art) hat dieselben Griffe wie baueLerche() in flugzeugbau.js (gruppe, sicht, stelle), damit das Spiel alle gleich behandeln kann.
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 import { lichter, propBild } from './flugzeugbau.js';
 const THREE = window.THREE;
 
-// Im Cockpit rückt das Modell ein Stück: So steht die Frontscheibe des Bussard genau vor unserem Instrumentenbrett (das ist für beide Flugzeuge dasselbe)
-const IM_COCKPIT = new THREE.Vector3(0, 0.10, -0.25);
-// Der Kasten um die Kabine, in dem das Modell von innen weggeschnitten wird (wie KABINE bei der Lerche)
-const KABINE = [[1, 0, 0, -0.68], [-1, 0, 0, -0.68], [0, 1, 0, -1.25], [0, -1, 0, -0.56], [0, 0, 1, -0.93], [0, 0, -1, -1.32]].map(([a, b, c, d]) => new THREE.Plane(new THREE.Vector3(a, b, c), d));
-const KABINE_WELT = KABINE.map(e => e.clone());
-
+// Je Flugzeug: propeller = Naben (blatt und haube heißen die Teile in der Datei, haube kann fehlen), beine, lampen.
 // Ein Bein: Gelenk oben bei `ort`, Rad `lang` Meter darunter. achse und winkel sagen, wohin es klappt.
-const BEINE = [
-  { ort: [0, -0.33, 1.75], lang: 0.63, r: 0.19, achse: 'x', winkel: 1.62, seite: 0 },             // Bugrad: nach hinten
-  { ort: [1.6, -0.30, -0.42], lang: 0.63, r: 0.22, achse: 'z', winkel: -1.6, seite: 1 },          // links: nach innen
-  { ort: [-1.6, -0.30, -0.42], lang: 0.63, r: 0.22, achse: 'z', winkel: 1.6, seite: -1 }
-];
+// cockpit = so weit rückt das Modell im Cockpit: Dann steht seine Frontscheibe genau vor unserem Instrumentenbrett (das ist für alle Flugzeuge dasselbe).
+// breit = halbe Breite des Kastens um die Kabine, in dem das Modell von innen weggeschnitten wird (wie KABINE bei der Lerche)
+const BAU = {
+  bussard: {
+    cockpit: [0, 0.10, -0.25], breit: 0.68, propeller: [{ ort: [0, 0.167, 2.5], r: 1.03, blatt: 'blatt' }],
+    beine: [
+      { ort: [0, -0.33, 1.75], lang: 0.63, r: 0.19, achse: 'x', winkel: 1.62, seite: 0 },             // Bugrad: nach hinten
+      { ort: [1.6, -0.30, -0.42], lang: 0.63, r: 0.22, achse: 'z', winkel: -1.6, seite: 1 },          // links: nach innen
+      { ort: [-1.6, -0.30, -0.42], lang: 0.63, r: 0.22, achse: 'z', winkel: 1.6, seite: -1 }
+    ],
+    lampen: { rot: [5.2, 0.13, 0.1], gruen: [-5.2, 0.13, 0.1], blitzL: [5.2, 0.13, -0.15], blitzR: [-5.2, 0.13, -0.15], dreh: [0, 1.72, -5.25], lande: [0, -0.15, 2.32], heck: [0, 0.12, -5.6] }
+  },
+  habicht: {
+    cockpit: [0, 0.06, -0.36], breit: 0.74, propeller: [{ ort: [1.787, -0.054, 1.538], r: 0.89, blatt: 'blattL', haube: 'haubeL' }, { ort: [-1.787, -0.054, 1.538], r: 0.89, blatt: 'blattR', haube: 'haubeR' }],
+    beine: [
+      { ort: [0, -0.36, 2.05], lang: 0.64, r: 0.2, achse: 'x', winkel: 1.62, seite: 0 },
+      { ort: [1.75, -0.33, -0.45], lang: 0.63, r: 0.24, achse: 'z', winkel: -1.6, seite: 1 },
+      { ort: [-1.75, -0.33, -0.45], lang: 0.63, r: 0.24, achse: 'z', winkel: 1.6, seite: -1 }
+    ],
+    lampen: { rot: [5.63, 0.14, 0.1], gruen: [-5.63, 0.14, 0.1], blitzL: [5.63, 0.14, -0.16], blitzR: [-5.63, 0.14, -0.16], dreh: [0, 1.86, -5.7], lande: [0, -0.2, 2.6], heck: [0, 0.13, -6.05] }
+  }
+};
+const ebenen = breit => [[1, 0, 0, -breit], [-1, 0, 0, -breit], [0, 1, 0, -1.25], [0, -1, 0, -0.56], [0, 0, 1, -0.93], [0, 0, -1, -1.32]].map(([a, b, c, d]) => new THREE.Plane(new THREE.Vector3(a, b, c), d));
+
 const lack = farbe => new THREE.MeshPhongMaterial({ color: farbe, specular: 0x333333, shininess: 40 });
 function baueBein(B, M) {
   const gel = new THREE.Group(), feder = new THREE.Group(); gel.position.set(...B.ort); gel.add(feder);
@@ -36,29 +50,33 @@ function baueBein(B, M) {
   return { gel, feder, B };
 }
 
-let MODELL = null;
-const lade = () => MODELL || (MODELL = new Promise(ok => new GLTFLoader().load(new URL('../modelle/bussard_teile.glb', import.meta.url).href, gltf => {
+const lade = art => new Promise(ok => new GLTFLoader().load(new URL(`../modelle/${art}_teile.glb`, import.meta.url).href, gltf => {
   gltf.scene.traverse(o => {
     if (!o.isMesh) return; const alt = o.material, map = alt.map, normalMap = alt.normalMap;
     if (map) { map.encoding = THREE.LinearEncoding; map.anisotropy = 4; map.needsUpdate = true; }
     o.material = new THREE.MeshPhongMaterial({ map, normalMap, color: 0xd6d8dc, specular: 0x4a4a46, shininess: 45, side: THREE.DoubleSide, clipIntersection: true }); o.castShadow = o.receiveShadow = true;
   });
   ok(gltf.scene);
-}, undefined, e => { console.warn('Bussard-Modell nicht geladen', e); ok(null); })));
+}, undefined, e => { console.warn(art + ': Modell nicht geladen', e); ok(null); }));
 
-export function baueBussard() {
+export function baueReiseflugzeug(art) {
+  const A = BAU[art], KABINE = ebenen(A.breit), KABINE_WELT = KABINE.map(e => e.clone()), IM_COCKPIT = new THREE.Vector3(...A.cockpit);
   const g = new THREE.Group(), haupt = new THREE.Group(); g.add(haupt); g.visible = false;
   const M = { metall: lack(0x8d949c), blank: lack(0xc9cdd2), gummi: new THREE.MeshLambertMaterial({ color: 0x1d1f22 }), haut: lack(0xd6d8dc) };
-  const beine = BEINE.map(B => { const b = baueBein(B, M); haupt.add(b.gel); return b; });
-  const prop = new THREE.Group(); prop.position.set(0, 0.167, 2.5); haupt.add(prop);
-  const scheibe = new THREE.Mesh(new THREE.CircleGeometry(1.03, 40), new THREE.MeshBasicMaterial({ map: propBild(), transparent: true, side: THREE.DoubleSide, depthWrite: false })); prop.add(scheibe);
+  const beine = A.beine.map(B => { const b = baueBein(B, M); haupt.add(b.gel); return b; });
+  const props = A.propeller.map(P => {
+    const g = new THREE.Group(); g.position.set(...P.ort); haupt.add(g);
+    const scheibe = new THREE.Mesh(new THREE.CircleGeometry(P.r, 40), new THREE.MeshBasicMaterial({ map: propBild(), transparent: true, side: THREE.DoubleSide, depthWrite: false })); g.add(scheibe);
+    return { g, scheibe, P, dreh: 0 };
+  });
   const L = lichter(haupt);
-  for (const [k, o] of Object.entries({ rot: [5.2, 0.13, 0.1], gruen: [-5.2, 0.13, 0.1], blitzL: [5.2, 0.13, -0.15], blitzR: [-5.2, 0.13, -0.15], dreh: [0, 1.72, -5.25], lande: [0, -0.15, 2.32], heck: [0, 0.12, -5.6] })) L[k].position.set(...o);
-  const Z = { kabine: false, T: null }; let dreh = 0, uhr = 0;
-  const zeige = () => { if (Z.T) for (const o of Z.haut) o.material.clippingPlanes = Z.kabine ? KABINE_WELT : null; haupt.position.copy(Z.kabine ? IM_COCKPIT : NULL); scheibe.material.opacity = Z.kabine ? 0.55 : 1; };
-  lade().then(m => {
+  for (const [k, o] of Object.entries(A.lampen)) L[k].position.set(...o);
+  const Z = { kabine: false, T: null }; let uhr = 0;
+  const zeige = () => { if (Z.T) for (const o of Z.haut) o.material.clippingPlanes = Z.kabine ? KABINE_WELT : null; haupt.position.copy(Z.kabine ? IM_COCKPIT : NULL); for (const p of props) p.scheibe.material.opacity = Z.kabine ? 0.55 : 1; };
+  lade(art).then(m => {
     if (!m) return; const T = {}; Z.haut = []; haupt.add(m); Z.T = T; m.traverse(o => { if (o.isMesh) { Z.haut.push(o); T[o.name] = o; if (o.userData.achse) o.userData.achse = new THREE.Vector3(...o.userData.achse).normalize(); } });
-    T.blatt.position.set(0, 0, 0); prop.add(T.blatt); zeige();
+    for (const p of props) for (const n of [p.P.blatt, p.P.haube]) if (n) { T[n].position.set(0, 0, 0); p.g.add(T[n]); }
+    zeige();
   });
   const um = (o, w) => { if (o) o.setRotationFromAxisAngle(o.userData.achse, w); };
   return {
@@ -70,8 +88,13 @@ export function baueBussard() {
       g.position.set(...f.p); g.quaternion.set(...f.q);
       if (Z.kabine) { g.updateMatrixWorld(true); KABINE_WELT.forEach((e, i) => e.copy(KABINE[i]).applyMatrix4(g.matrixWorld)); }
       const R = f.T.ruderMax, wH = f.ruder.hoehe * R.hoehe + f.trimm * 0.1, wQ = f.ruder.quer * R.quer, wK = -f.klappen * 32 * Math.PI / 180, T = Z.T;
-      if (T) { um(T.hoeheL, wH); um(T.hoeheR, wH); um(T.querR, wQ); um(T.querL, -wQ); um(T.seite, f.ruder.seite * R.seite); um(T.klappeL, wK); um(T.klappeR, wK); T.blatt.visible = f.drehzahl < 500; }
-      dreh += f.drehzahl / 60 * 2 * Math.PI * dt; prop.rotation.z = dreh % (2 * Math.PI); scheibe.visible = f.drehzahl >= 300;
+      if (T) { um(T.hoeheL, wH); um(T.hoeheR, wH); um(T.querR, wQ); um(T.querL, -wQ); um(T.seite, f.ruder.seite * R.seite); um(T.klappeL, wK); um(T.klappeR, wK); }
+      // Jeder Propeller dreht für sich: Ein toter Motor dreht nur im Fahrtwind mit, in Segelstellung steht er still und zeigt die schmale Kante nach vorn
+      props.forEach((p, i) => {
+        const zwei = props.length > 1, seg = zwei && f.segel[i], n = seg ? 0 : zwei && f.triebwerk[i] < 0.02 ? Math.min(260, f.ias * 4) : f.drehzahl, b = T && T[p.P.blatt];
+        p.dreh = (p.dreh + n / 60 * 2 * Math.PI * dt) % (2 * Math.PI); p.g.rotation.z = p.dreh; p.scheibe.visible = n >= 300;
+        if (b) { b.visible = n < 500; b.scale.set(seg ? 0.35 : 1, 1, 1); }
+      });
       // Fahrwerk: 1 = unten, 0 = drin. Am Anfang und am Ende bewegt es sich langsam; ganz drin wird es gar nicht mehr gemalt
       const k = f.fahrwerk * f.fahrwerk * (3 - 2 * f.fahrwerk);
       beine.forEach(({ gel, feder, B }, i) => { gel.visible = f.fahrwerk > 0.01; gel.rotation[B.achse] = (1 - k) * B.winkel; feder.position.y = Math.min(0.18, f.rad[i]); });

@@ -1,6 +1,6 @@
 // Flugsimulator – das Spiel: Menü, Schleife, Kameras, Anzeigen. Stufe 1: fliegen mit der Lerche 172. Stufe 2: die Flugschule.
 import { neuesFlugzeug, setze, schritt, TAKT, KN } from './physik.js';
-import { FT, GRAD, FLUGZEUGE } from './flugzeuge.js';
+import { FT, GRAD, FLUGZEUGE, literVoll } from './flugzeuge.js';
 import { mitHilfe, STUFEN, STUFEN_TEXT } from './hilfen.js';
 import { neueLuft, WETTER } from './atmosphaere.js';
 import { PLATZ, bodenHoehe, platzrunde, anflugweg } from './platz.js';
@@ -38,7 +38,7 @@ import { KnueppelEmpfang, handyAdresse } from './verbindung.js';
 import { inApp, bibliothek, merkeRolle } from './native.js';
 import { Welt } from './welt.js';
 import { baueLerche } from './flugzeugbau.js';
-import { baueBussard } from './bussardbau.js';
+import { baueReiseflugzeug } from './reiseflugzeugbau.js';
 import { baueCockpit3d } from './cockpit3d.js';
 import { Verkehr } from './verkehr.js';
 import { VerkehrBild } from './verkehrbild.js';
@@ -64,10 +64,10 @@ const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(E)); }
 const welt = new Welt($('gl'));
 const lerche = baueLerche(); welt.szene.add(lerche.gruppe);
 lerche.cockpit = baueCockpit3d(lerche.gruppe, FLUGZEUGE.lerche.auge);   // das 3D-Cockpit aus eigenen Formen (Einstellung E.cockpit3d)
-// Das Flugzeug, das gerade zu sehen ist. Der Bussard wird erst geladen, wenn man ihn das erste Mal fliegt; das Cockpit ist für alle dasselbe und zieht mit um.
+// Das Flugzeug, das gerade zu sehen ist. Bussard und Habicht werden erst geladen, wenn man sie das erste Mal fliegt; das Cockpit ist für alle dasselbe und zieht mit um.
 const flieger = { lerche }; let maschine = lerche;
 function nimmFlugzeug(art) {
-  if (!flieger[art]) { flieger[art] = baueBussard(); welt.szene.add(flieger[art].gruppe); }
+  if (!flieger[art]) { flieger[art] = baueReiseflugzeug(art); welt.szene.add(flieger[art].gruppe); }
   const neu = flieger[art]; if (neu === maschine) return;
   maschine.gruppe.visible = false; neu.cockpit = lerche.cockpit; neu.gruppe.add(lerche.cockpit.gruppe); maschine = kam.lerche = neu;
 }
@@ -145,9 +145,9 @@ function los(lektion, sofort) {
   const wName = plan && plan.wetter ? plan.wetter : l || gp ? 'ruhig' : !plan && !ganz && s.wetter ? s.wetter : E.wetter;      // der ILS-Start bringt sein eigenes Wetter mit
   reise = plan ? new Reise(plan, WETTER[wName], gp ? { navi: 'leicht', gefuehrt: true } : { navi: E.navi, ganz: park }) : null;
   gef = gp ? new Gefuehrt(gp.gefuehrt, { ...gp, reise }) : null;
-  const art = plan && plan.flugzeug ? plan.flugzeug : !l && !gp && !H && !ganz && !plan && flugzeugJetzt() || 'lerche'; nimmFlugzeug(art);
-  f = neuesFlugzeug(art, ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : {}); luft = H ? pruefung.luft(WETTER) : neueLuft(WETTER[wName]); flug = new Flug();
-  setze(f, plan ? reise.startLage() : { ...startLage(s.lage, f.T), boden: 0 });
+  const art = plan && plan.flugzeug ? plan.flugzeug : H && H.flugzeug ? H.flugzeug : !l && !gp && !H && !ganz && !plan && flugzeugJetzt() || 'lerche'; nimmFlugzeug(art);
+  f = neuesFlugzeug(art, ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : H && H.flugzeug ? { sprit: 200 } : {}); luft = H ? pruefung.luft(WETTER) : neueLuft(WETTER[wName]); flug = new Flug();
+  setze(f, plan ? reise.startLage() : { boden: 0, ...(H ? s.lage : startLage(s.lage, f.T)) });
   // Die anderen Flugzeuge: Die Welt läuft schon zehn Minuten, dann wird rund um dich Platz gemacht
   vbild.neu(); verkehr = !l && !H && !gp && E.verkehr !== false ? new Verkehr(WETTER[wName], { saat: 1 + Math.floor(Math.random() * 1e6) }) : null;
   if (verkehr) { verkehr.vorlauf(600); verkehr.raeume(spieler()); }
@@ -250,7 +250,7 @@ function zeigeLohn(weiter) {
 const ausflugPlan = A => ({ ids: [...A.punkte], hoehe: A.hoehe, sprit: 90, flugzeug: flugzeugJetzt() });
 function losAusflug(A, mehr = {}) {
   const P = planVon(ausflugPlan(A)), noetig = rechne({ ...P, sprit: Infinity }, WETTER[E.wetter]).noetig;
-  E.plan = { ...ausflugPlan(A), sprit: Math.min(200, Math.max(90, Math.ceil(noetig / 10) * 10 + 10)) }; merke(); los({ ...P, sprit: E.plan.sprit, bahn: true, ...mehr });
+  E.plan = { ...ausflugPlan(A), sprit: tankeFuer(noetig, 90, flugzeugJetzt()) }; merke(); los({ ...P, sprit: E.plan.sprit, bahn: true, ...mehr });
 }
 // ---------------------------------------------------------------- Überraschungen unterwegs: Karte mit zwei Knöpfen (das Spiel steht), danach eine Zeile oben im Bild
 function evZu() { $('ereignis').classList.remove('an'); $('evZeile').classList.remove('an'); evStand = ''; evPause = false; ballon.visible = false; }
@@ -277,13 +277,14 @@ function unterwegsSchritt(sek) {
   }
 }
 // ---------------------------------------------------------------- Karriere (js/karriere.js): die Seite im Menü und der Start eines Jobs
-// Den Bussard darf man fliegen, sobald man in der Karriere die Einweisung geschafft hat (oder alles freigeschaltet ist)
-const bussardDa = () => !!E.allesOffen || KA.hat(KA.lade(localStorage), 'bussard');
-const flugzeugJetzt = () => E.flugzeug === 'bussard' && bussardDa() ? 'bussard' : null;
+// Bussard und Habicht darf man fliegen, sobald man in der Karriere die Lizenz dafür hat (oder alles freigeschaltet ist)
+const flugzeugDa = art => !FLUGZEUGE[art].lizenz || !!E.allesOffen || KA.hat(KA.lade(localStorage), FLUGZEUGE[art].lizenz);
+const flugzeugJetzt = () => FLUGZEUGE[E.flugzeug] && FLUGZEUGE[E.flugzeug].lizenz && flugzeugDa(E.flugzeug) ? E.flugzeug : null;      // null = die Lerche
+const tankeFuer = (noetig, mindestens, art) => Math.min(art ? literVoll(art) : 200, Math.max(mindestens, Math.ceil(noetig / 10) * 10 + 10));
 const karriereOffen = () => E.allesOffen || E.karriereFrei || rangVon(lies(localStorage)) >= 1;
 function losJob(j) {
   const P = planVon({ ids: j.punkte, hoehe: j.hoehe, sprit: 0, flugzeug: j.flugzeug }), noetig = rechne({ ...P, sprit: Infinity }, WETTER[j.wetter || 'ruhig']).noetig;
-  menueSeite = 'karriere'; los({ ...P, sprit: Math.min(200, Math.max(60, Math.ceil(noetig / 10) * 10 + 10)), bahn: true, job: j, wetter: j.wetter || 'ruhig', zeit: j.zeit || 'tag' });
+  menueSeite = 'karriere'; los({ ...P, sprit: tankeFuer(noetig, 60, j.flugzeug), bahn: true, job: j, wetter: j.wetter || 'ruhig', zeit: j.zeit || 'tag' });
 }
 function maleKarriereSeite() {
   const K = KA.lade(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
@@ -538,7 +539,7 @@ eingabe.wenn = {
   // Fahrwerk ein- oder ausfahren (Umschalt + F): nur bei Flugzeugen mit Einziehfahrwerk
   fahrwerk() {
     if (pause || imMenue || ergebnisAuf || f.bruch) return;
-    if (!f.T.fahrwerkEin) { melde('Die Räder der Lerche sind fest. Ein Einziehfahrwerk hat der Bussard 36.', 'info', 4); return; }
+    if (!f.T.fahrwerkEin) { melde('Die Räder der Lerche sind fest. Ein Einziehfahrwerk haben Bussard und Habicht.', 'info', 4); return; }
     if (f.amBoden) { melde('Am Boden ist der Fahrwerk-Hebel gesperrt.', 'warn', 4); return; }
     f.fahrwerkRaus = !f.fahrwerkRaus; klang.surr(1 / f.T.fahrwerkTempo);
     melde(f.fahrwerkRaus ? 'Räder fahren aus … Warte auf drei grüne Lampen.' : 'Räder fahren ein.', 'info', 4);
@@ -979,12 +980,13 @@ function maleMenue() {
   wahl('wZeit', ZEITEN, 'zeit', w => w.name);
   wahl('wHilfe', Object.fromEntries(STUFEN.map(s => [s, s])), 'hilfe', s => STUFEN_TEXT[s]);
   wahl('wKamera', { cockpit: 'Cockpit mit Instrumenten', hinten: 'Hinter dem Flugzeug', turm: 'Vom Turm aus' }, 'kamera', w => w);
-  // Lerche oder Bussard? Dieselbe Wahl steht beim freien Flug, bei den Ausflügen und im Planer
+  // Welches Flugzeug? Dieselbe Wahl steht beim freien Flug, bei den Ausflügen und im Planer
   for (const id of ['wFlugzeug', 'wFlugzeug2']) {
-    const da = bussardDa(), k = $(id); wahl(id, { lerche: 'Lerche 172', bussard: (da ? '' : '🔒 ') + 'Bussard 36' }, 'flugzeug', w => w); k.children[1].disabled = !da; if (!flugzeugJetzt()) { k.children[0].className = 'an'; k.children[1].className = ''; }
-    k.nextElementSibling.textContent = !da ? 'Den Bussard 36 (schnell, mit Einziehfahrwerk) bekommst du in der Karriere: Lizenz „Bussard 36“.' : flugzeugJetzt() ? 'Schnell und mit Einziehfahrwerk: Räder rein und raus mit Umschalt + F oder dem Knopf „Räder“. Abheben mit 68 kn, Endanflug 78 bis 84 kn.' : 'Langsam, gutmütig, die Räder sind immer unten.';
+    const jetzt = flugzeugJetzt() || 'lerche', zu = Object.keys(FLUGZEUGE).filter(a => !flugzeugDa(a)), k = $(id);
+    wahl(id, FLUGZEUGE, 'flugzeug', (T, a) => (zu.includes(a) ? '🔒 ' : '') + T.wahl); Object.keys(FLUGZEUGE).forEach((a, i) => { k.children[i].disabled = zu.includes(a); k.children[i].className = a === jetzt ? 'an' : ''; });
+    k.nextElementSibling.textContent = FLUGZEUGE[jetzt].kurz + (zu.length ? ` Die Lizenz für ${zu.map(a => 'den ' + FLUGZEUGE[a].wahl).join(' und ')} machst du in der Karriere.` : '');
   }
-  $('startText').textContent = flugzeugJetzt() ? STARTS[E.start].text.replace('55 kn', '68 kn').replace('65 bis 70 kn', '78 bis 84 kn') : STARTS[E.start].text;
+  { const T = FLUGZEUGE[flugzeugJetzt() || 'lerche'], n = v => Math.round(v * T.tempoMal); $('startText').textContent = STARTS[E.start].text.replace('55 kn', (T.lizenz ? T.v.abheben : 55) + ' kn').replace('65 bis 70 kn', `${n(65)} bis ${n(70)} kn`); }
   $('bNeigen').textContent = neigung.an ? 'Dieses Gerät neigen: an (tippen = aus)' : 'Dieses Gerät neigen';
   $('bNeigen').classList.toggle('an', neigung.an);
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');
