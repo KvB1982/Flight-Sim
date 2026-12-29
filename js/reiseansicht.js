@@ -1,7 +1,7 @@
 // Flugsimulator – was man vom Überlandflug sieht und bedient: Navi-Kasten oder Planzettel, Funkfeuer-Nadel,
 // Funk-Kasten, die Karte im Flug und die Auswertung am Ende. Der Ablauf selbst (ohne Bild) steht in ueberland.js.
 import { NM, naechsterPlatz } from './region.js';
-import { grad3, wickel, kursVon, FEUER, feuerAnzeige, punktNah, REISE } from './navigation.js';
+import { grad3, wickel, kursVon, FEUER, feuerAnzeige, punktNah } from './navigation.js';
 import { RAFFER } from './ueberland.js';
 import { RUF, laut } from './funk.js';
 import { Karte } from './karte.js';
@@ -306,7 +306,7 @@ export class ReiseAnsicht {
   // Navi-Stufe „Selbst“: der Planzettel. „an bei“ = zu welcher Minute auf der Stoppuhr man am Punkt sein sollte.
   zettel() {
     const R = this.reise, r = R.rechnung;
-    let an = r.steigMin * (1 - REISE.steigTempo / r.tas);
+    let an = r.steigMin * (1 - r.reise.steigTempo / r.tas);
     return { uhr: R.abhebZeit === null ? null : R.t - R.abhebZeit, beine: r.beine.map(b => ({ name: b.nach.name, kurs: grad3(b.steuer), min: b.min, an: (an += b.min) })) };
   }
   // Gibt zurück, wie weit die Kästen nach unten reichen. Ohne Überlandflug gibt es nur den Funkfeuer-Kasten.

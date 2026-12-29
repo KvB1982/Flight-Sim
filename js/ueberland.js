@@ -2,7 +2,7 @@
 // Ohne Grafik, damit das Prüfwerkzeug (tools/ueberland.mjs) denselben Ablauf fliegen kann.
 import { KN, FT, GRAD } from './flugzeuge.js';
 import { platzVon, platzWelt, bahnBeiWind, bahnKurs, bahnLage, bodenHoehe, NN, NM } from './region.js';
-import { Navi, rechne, punktVon, wickel, kursVon, grad3, REISE, NAVI_GRENZE } from './navigation.js';
+import { Navi, rechne, punktVon, wickel, kursVon, grad3, NAVI_GRENZE } from './navigation.js';
 import { Funk, richtungVon, meilen, fussMeer, funkFuss, windText } from './funk.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -146,7 +146,7 @@ export class Reise {
     const R = this.rechnung, Z = this.ziel, amZiel = !f.bruch && Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz) < Z.lang / 2 + 400;
     const wp = this.navi.punkte.slice(1, -1), getroffen = wp.filter(p => p.getroffen).length;
     const min = this.flugZeit / 60, liter = this.spritStart - f.sprit / LITER, rest = f.sprit / LITER;
-    const richtigeBahn = this.landeBahn === this.endeZiel || this.wetter.kn < 2, reserve = REISE.reserve / 60 * REISE.verbrauch;
+    const richtigeBahn = this.landeBahn === this.endeZiel || this.wetter.kn < 2, REISE = R.reise, reserve = REISE.reserve / 60 * REISE.verbrauch;
     const ab = this.navi.maxAb / NM, grenze = NAVI_GRENZE[this.stufe], zeitGrenze = R.zeit * 1.15 + 2 + this.zugabe;
     const zeilen = [
       {

@@ -29,6 +29,7 @@ export const JOBS = {
     ['🌷', 'Blumen nach {ziel}', 'Zweihundert Tulpen für ein Fest. Geknickt will sie keiner.'], ['🩺', 'Laborproben nach {ziel}', 'Die Praxis braucht das Ergebnis noch heute.'], ['🐥', 'Küken nach {ziel}', 'Dreißig Stück, sehr laut und sehr empfindlich.']] },
   foto: { name: 'Fotoflug', brauch: null, satz: 1.05, art: 'rund', motive: 1, bitten: ['ruhig'], texte: [['📷', 'Luftbild: {motiv}', 'Die Gemeinde braucht ein neues Bild für ihre Webseite. Hinfliegen, genau darüber, zurück.'], ['🗺️', 'Kartenbild: {motiv}', 'Das Vermessungsamt will wissen, was sich verändert hat.']] },
   rundflug: { name: 'Rundflug mit Gästen', brauch: 'gaeste', satz: 1.35, art: 'rund', motive: 2, bitten: ['ruhig', 'sanft'], texte: [['👨‍👩‍👧', 'Familienrundflug: {motiv}', 'Drei Gäste, ein Fotoapparat und viele Fragen.'], ['💍', 'Verlobungsflug: {motiv}', 'Er ist schrecklich nervös. Sie ahnt noch nichts.'], ['🎁', 'Geschenkflug: {motiv}', 'Der Gutschein lag unter dem Weihnachtsbaum.']] },
+  reise: { name: 'Geschäftsreise', brauch: 'bussard', satz: 1.5, art: 'hin', weit: [55, 175], flugzeug: 'bussard', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft'], texte: [['💼', 'Chefin nach {ziel}', 'Um drei beginnt ihre Sitzung. Mit der Bahn wäre sie zu spät.'], ['🎤', 'Eine Sängerin nach {ziel}', 'Sie singt sich auf dem Rücksitz schon einmal ein.'], ['🧑‍⚕️', 'Ein Ärzteteam nach {ziel}', 'Drei Leute, viel Gepäck und keine Zeit für den Stau.']] },
   nachtpost: { name: 'Nachtpost', brauch: 'nacht', satz: 1.6, art: 'hin', zeit: 'nacht', nurAsphalt: true, bitten: ['eilig', 'sanft'], texte: [['🌙', 'Nachtpost nach {ziel}', 'Morgen früh um sechs muss alles sortiert sein.'], ['🗞️', 'Die Morgenzeitung nach {ziel}', 'Druckfrisch und noch warm.']] },
   kurier: { name: 'Schlechtwetter-Kurier', brauch: 'instrumente', satz: 2.1, art: 'hin', wetter: 'tief', nurGross: true, bitten: ['schoen', 'sanft'], texte: [['🌧️', 'Eilkurier nach {ziel}', 'Bei diesem Wetter fliegt sonst niemand. Du landest mit dem ILS.'], ['🏥', 'Medizin nach {ziel}', 'Die Wolken hängen tief, aber die Klinik wartet.']] }
 };
@@ -40,6 +41,9 @@ export const LIZENZEN = [
   { id: 'gaeste', bild: '👨‍👩‍👧', name: 'Gäste mitnehmen', titel: 'Rundflieger', kosten: 150, text: 'Mit Menschen an Bord fliegt man anders: ruhig und vorsichtig.', bringt: 'Rundflüge mit Gästen',
     wenn: [{ text: 'Drei Jobs erledigt', ist: K => K.jobs, soll: 3 }],
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug mit Gästen', text: 'Der Prüfer spielt den Fluggast. Er mag keine steilen Kurven.', punkte: ['lerchenfeld', 's:Starnberger See', 'koenigsdorf'], hoehe: 4000, bitte: 'ruhig' } },
+  { id: 'bussard', bild: '🛩️', name: 'Bussard 36', titel: 'Reiseflieger', kosten: 600, text: 'Vierzig Knoten schneller als die Lerche, und die Räder klappen ein. Wer sie vor der Landung vergisst, landet auf dem Bauch.', bringt: 'Geschäftsreisen mit dem Bussard 36, der Bussard auch im freien Flug',
+    wenn: [{ text: 'Lizenz „Gäste mitnehmen“', ist: K => hat(K, 'gaeste') ? 1 : 0, soll: 1 }, { text: 'Ruf 20', ist: K => K.ruf, soll: 20 }],
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Bussard 36', text: 'Nach Memmingen und dabei alles ausprobieren: Räder rein, Räder raus, schnell reisen, langsam landen.', punkte: ['lerchenfeld', 'o:Landsberg', 'memmingen'], hoehe: 4500, bitte: 'sanft', flugzeug: 'bussard' } },
   { id: 'nacht', bild: '🌙', name: 'Nachtflug', titel: 'Nachtflieger', kosten: 400, text: 'Nachts siehst du nur Lichter. Instrumente und Karte müssen sitzen.', bringt: 'Nachtpost, besser bezahlt',
     wenn: [{ text: 'Lizenz „Gäste mitnehmen“', ist: K => hat(K, 'gaeste') ? 1 : 0, soll: 1 }, { text: 'Ruf 25', ist: K => K.ruf, soll: 25 }],
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug bei Nacht', text: 'Von Lerchenfeld nach Augsburg, im Dunkeln.', punkte: ['lerchenfeld', 'augsburg'], hoehe: 4000, bitte: 'sanft', zeit: 'nacht' } },
@@ -60,15 +64,15 @@ const nimm = (liste, w) => liste[Math.floor(w() * liste.length)];
 const MILD = ['ruhig', 'ruhig', 'leicht', 'seite'];
 const istZiel = (P, T, K) => (!T.nurAsphalt || P.belag !== 'gras') && (!T.nurGross || P.gross) && (!P.tal || (K.ruf >= 50 && !T.wetter && !T.zeit));
 // Den Plan fertig machen: Höhe über allen Bergen, und zu kurz zum Steigen darf die Strecke auch nicht sein. null = geht nicht
-function planFuer(ids, wetter) {
-  const punkte = ids.map(punktVon), hoehe = Math.max(4000, rechne({ punkte, hoehe: 4000, sprit: Infinity }).mindest); if (hoehe > 9000) return null;
-  const plan = { punkte, hoehe, sprit: Infinity }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 185) return null;
+function planFuer(ids, wetter, flugzeug) {
+  const punkte = ids.map(punktVon), hoehe = Math.max(4000, rechne({ punkte, hoehe: 4000, sprit: Infinity, flugzeug }).mindest); if (hoehe > 9000) return null;
+  const plan = { punkte, hoehe, sprit: Infinity, flugzeug }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 180) return null;
   const F = flugplan(plan, WETTER[wetter]); return !F.stuecke.length || F.gekuerzt ? null : { hoehe, R };
 }
 export function baueJob(K, typ, w) {
   const T = JOBS[typ], S = platzVon(K.ort), wetter = T.wetter || nimm(T.zeit ? ['ruhig', 'leicht'] : MILD, w); let ids, wo;
   if (T.art === 'hin') {
-    const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; return P !== S && d > 18 && d < (S.id === 'nuernberg' ? 170 : 115) && istZiel(P, T, K); }); if (!ziele.length) return null;      // Nürnberg liegt weit draußen
+    const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; const [von, bis] = T.weit || [18, S.id === 'nuernberg' ? 170 : 115]; return P !== S && d > von && d < bis && istZiel(P, T, K); }); if (!ziele.length) return null;      // Nürnberg liegt weit draußen
     // nahe Plätze kommen öfter dran als ferne
     const Z = ziele.map(P => [w() * (30 + Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000), P]).sort((a, b) => a[0] - b[0])[0][1];
     const wege = routen(S.id, Z.id, 4000, WETTER[wetter]); ids = [...(nimm(wege.filter(r => r.ids.length < 5), w) || wege[0]).ids]; wo = { ziel: Z.name };
@@ -77,9 +81,9 @@ export function baueJob(K, typ, w) {
     if (da.length < T.motive) return null; const a = nimm(da, w), b = T.motive > 1 ? nimm(da.filter(p => Math.hypot(p.x - a.x, p.z - a.z) > 8000 && Math.hypot(p.x - a.x, p.z - a.z) < 35000), w) : null; if (T.motive > 1 && !b) return null;
     ids = [S.id, a.id, ...(b ? [b.id] : []), S.id]; wo = { motiv: a.name + (b ? ' und ' + b.name : '') };
   }
-  const P = planFuer(ids, wetter); if (!P) return null;
+  const P = planFuer(ids, wetter, T.flugzeug); if (!P) return null;
   const [bild, name, text] = nimm(T.texte, w), fuell = t => t.replace('{ziel}', wo.ziel).replace('{motiv}', wo.motiv);
-  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', min: Math.round(P.R.zeit), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (1 + K.ruf / 200) / 5) * 5 };
+  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), min: Math.round(P.R.zeit), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (1 + K.ruf / 200) / 5) * 5 };
 }
 // Vier neue Angebote. Von jeder Art, die man fliegen darf, hängt möglichst eins da; ein Botenflug ist immer dabei
 export function neuesBrett(K) {

@@ -9,7 +9,7 @@
 // Für später (geführte Flüge mit Fluglehrerin, Konzept Abschnitt 17): lageBei und setzeInLuft brauchen nur einen Flugplan,
 // keine Reise. Zum Zurückspulen an eine Stelle, an der man wirklich war, gibt es standVon / standSetzen in rekorder.js.
 import { setze } from './physik.js';
-import { KN, FT, GRAD } from './flugzeuge.js';
+import { KN, FT, GRAD, FLUGZEUGE } from './flugzeuge.js';
 import { NN, bodenHoehe } from './region.js';
 import { planBei } from './flugplan.js';
 
@@ -18,19 +18,17 @@ export const FRUEH = 0.5;           // Stellen in der ersten halben Minute nach 
 export const NOCHMAL = 20;          // „Punkt zurück“: Ist man länger als so viele Sekunden hinter einem Ziel, geht es an dieses Ziel, sonst an das davor
 const BODEN_FREI = 180, BODEN_FREI_ANFLUG = 35;      // so viele Meter über dem Gelände ist man nach einem Sprung mindestens
 
-// Wie das Flugzeug in jedem Stück des Plans ungefähr eingestellt ist: Gas, Trimmung, Nase (Grad).
-// Nachgemessen mit `node tools/trimm.mjs`, dazwischen geschätzt. Passt es nicht ganz, pendelt das Flugzeug sich in ein paar Sekunden ein.
-function einstellung(J) {
-  if (J.art === 'steig') return { gas: 1, trimm: -0.18, nick: 9 };
-  if (J.art === 'reise') return { gas: 0.81, trimm: -0.72, nick: 0.8 };
-  if (J.art === 'sink') return { gas: 0.5, trimm: -0.72, nick: -2.5 };
+// Wie das Flugzeug in jedem Stück des Plans ungefähr eingestellt ist: Gas, Trimmung, Nase (Grad). Die Zahlen stehen je Muster in flugzeuge.js (lagen).
+// Passt es nicht ganz, pendelt das Flugzeug sich in ein paar Sekunden ein.
+function einstellung(J, T) {
+  const L = T.lagen, sinkt = J.steig < -100;
+  if (L[J.art]) return L[J.art];      // Steigflug, Reise, Sinkflug
   // Anflug: je langsamer und je mehr Klappen, desto mehr ist das Flugzeug schwanzlastig getrimmt
-  const sinkt = J.steig < -100;
-  if (J.klappen >= 30) return { gas: 0.64, trimm: -0.33, nick: -2.3 };
-  if (J.klappen >= 20) return { gas: sinkt ? 0.5 : 0.62, trimm: -0.37, nick: sinkt ? -1.7 : 1 };
-  if (J.klappen >= 10) return { gas: sinkt ? 0.45 : 0.66, trimm: -0.42, nick: sinkt ? -1.5 : 2 };
-  if (J.ias < 95) return { gas: sinkt ? 0.5 : 0.73, trimm: -0.45, nick: sinkt ? -1 : 2.5 };
-  return { gas: sinkt ? 0.5 : 0.81, trimm: -0.72, nick: sinkt ? -2.5 : 0.8 };
+  if (J.klappen >= 30) return L.k30;
+  if (J.klappen >= 20) return sinkt ? L.k20sink : L.k20;
+  if (J.klappen >= 10) return sinkt ? L.k10sink : L.k10;
+  if (J.ias < 95 * T.tempoMal) return sinkt ? L.rundeSink : L.runde;
+  return sinkt ? { ...L.sink, nick: -2.5 } : L.reise;
 }
 
 // Alle Stellen, zu denen man springen kann, der Reihe nach. Jede hat: nr, art, name, zeit (Minute der Stelle im Plan),
@@ -59,7 +57,7 @@ export function zielZurueck(ziele, minute) {
 // Wie liegt das Flugzeug nach `minute` Minuten laut Plan in der Luft? Das Ergebnis passt zu setze() in physik.js;
 // dazu `plan` = die Stelle im Flugplan (aus planBei) und `fuss` = Höhe über dem Meer.
 export function lageBei(F, minute) {
-  const J = planBei(F, minute), E = einstellung(J);
+  const J = planBei(F, minute), T = F.muster || FLUGZEUGE.lerche, E = einstellung(J, T);
   // Höhe laut Plan – aber nie näher am Gelände als nötig (der Plan kennt nur gerade Linien, die Berge nicht)
   const boden = Math.max(...[[0, 0], [400, 0], [-400, 0], [0, 400], [0, -400]].map(([a, b]) => bodenHoehe(J.x + a, J.z + b)));
   const hoehe = Math.max(J.hoehe * FT - NN, boden + (J.anflug ? BODEN_FREI_ANFLUG : BODEN_FREI));
@@ -67,7 +65,7 @@ export function lageBei(F, minute) {
   const tempo = J.ias * KN * (1 + J.hoehe / 1000 * 0.015);
   const bahn = Math.atan2(J.steig * FT / 60, tempo);
   const stufe = Math.max(0, Math.min(3, Math.round((J.klappen || 0) / 10)));
-  return { x: J.x, z: J.z, hoehe, kurs: J.steuer, tempo, bahn, nick: E.nick * GRAD, klappen: stufe, gas: E.gas, trimm: E.trimm, plan: J, fuss: (hoehe + NN) / FT };
+  return { x: J.x, z: J.z, hoehe, kurs: J.steuer, tempo, bahn, nick: E.nick * GRAD, klappen: stufe, gas: E.gas, trimm: E.trimm, fahrwerk: !!J.anflug && J.ias < 95 * T.tempoMal, plan: J, fuss: (hoehe + NN) / FT };
 }
 
 // Stellt das Flugzeug in die Luft (lage wie für setze) und gibt ihm den Wind mit, damit es nicht erst von ihm erfasst wird.

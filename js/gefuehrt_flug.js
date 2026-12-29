@@ -11,7 +11,7 @@ import { flugplan } from './flugplan.js';
 import { kn, roll, kursFehlt, R, T, zuLangsam, zuSchnell, zuSchraeg, verpasst } from './gefuehrthilfe.js';
 
 export const PLAN = { ids: ['lerchenfeld', 's:Starnberger See', 'koenigsdorf'], hoehe: 4000, sprit: 90 };
-export const planVon = P => ({ punkte: P.ids.map(punktVon), hoehe: P.hoehe, sprit: P.sprit });
+export const planVon = P => ({ punkte: P.ids.map(punktVon), hoehe: P.hoehe, sprit: P.sprit, ...(P.flugzeug ? { flugzeug: P.flugzeug } : {}) });
 const RUHIG = { aus: 0, kn: 0 }, Z = platzVon('koenigsdorf'), SEE = punktVon('s:Starnberger See');
 const F = flugplan(planVon(PLAN), RUHIG), AN = F.anflug, teil = art => AN.teile.find(t => t.art === art);
 const E = teil('einflug').a, B = teil('quer').a, EIN = teil('zufahrt').a;      // Einflugpunkt, Ende des Gegenanflugs, Anfang der Zufahrt

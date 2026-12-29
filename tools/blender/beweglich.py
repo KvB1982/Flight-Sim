@@ -5,11 +5,12 @@
 # Teil ist danach rundum zu, und zwischen Flügel und Ruder bleibt ein schmaler Spalt wie bei einem echten Flugzeug.
 #
 #   lerche(ordner)     : modelle/lerche_meshy.glb   → modelle/lerche_teile.glb (Rumpf, 4 Flügel-Ruder, Höhen- und Seitenruder, 3 Räder, Haube, Blätter)
+#   bussard(ordner)    : modelle/sperber_leicht.glb → modelle/bussard_teile.glb (größer, petrol, ohne festes Fahrwerk, bewegliche Ruder)
 #   propeller(ordner)  : modelle/sperber_leicht.glb, reiher_leicht.glb bekommen die Propellerblätter als eigene Teile
 #
 # Läuft über den Blender-Konnektor in einer offenen Sitzung (eigene Szene, alles andere bleibt, wie es ist; danach wird aufgeräumt):
 #   ns = {}; exec(compile(open('…/tools/blender/beweglich.py').read(), 'beweglich', 'exec'), ns); print(ns['lerche']('…/Flight-Sim'), ns['propeller']('…/Flight-Sim'))
-# oder ohne Fenster:  python tools/blender/beweglich.py <Ordner Flight-Sim> [lerche|propeller]
+# oder ohne Fenster:  python tools/blender/beweglich.py <Ordner Flight-Sim> [lerche|bussard|propeller]
 #
 # Alle Orte sind in Spiel-Achsen angegeben: x = zur linken Fläche, y = oben, z = vorn. Blender hat z oben: (x, y, z) → (x, −z, y).
 # Vorlage der Lerche: das ganze Modell von Meshy, nur noch in der Git-Geschichte:  git checkout f071b97 -- modelle/lerche_meshy.glb   (nicht wieder einchecken)
@@ -224,9 +225,96 @@ def propeller(ordner, nur=None, nach=None):
     return aus
 
 
+# ---------------------------------------------------------------- der Bussard 36 (aus dem Sperber)
+# Das Reiseflugzeug bekommt kein neues Modell von Meshy: Es ist der Sperber, etwas größer, ohne das feste Fahrwerk (das neue mit Gelenken baut
+# js/bussardbau.js aus Formen), in Petrol statt Rot und mit Rudern, die sich bewegen. Ab hier Meter, Nase nach +z wie bei der Lerche.
+B_MAL, B_SCHIEB, B_BLATT = 5.45, (0.0, 0.2, -1.4), 0.74
+B_KANTE = lambda a: -1.33 + (a - 0.9) * 0.068
+B_TIEF, B_KLAPPE, B_QUER = 0.36, (0.80, 2.75), (2.75, 4.35)
+B_HOEHE_Z, B_SEITE = -5.0, ((0.47, -5.0), (1.67, -5.42))
+
+
+def umfaerben(o):
+    """Alles Rote im Farbbild wird petrol, hell bleibt hell"""
+    import numpy as np
+    for m in o.data.materials:
+        for n in m.node_tree.nodes:
+            if n.type != 'TEX_IMAGE' or not any(l.to_socket.name == 'Base Color' for a in n.outputs for l in a.links):
+                continue
+            b = n.image; p = np.array(b.pixels[:], dtype=np.float32).reshape(-1, 4); r, g, bl = p[:, 0], p[:, 1], p[:, 2]
+            rot = np.clip((r - np.maximum(g, bl)) * 2.2, 0, 1); wert = np.maximum(r, 0.02)
+            for i, z in enumerate((0.02, 0.40, 0.50)):
+                p[:, i] = p[:, i] * (1 - rot) + z * wert * rot
+            b.pixels = p.ravel().tolist(); b.update(); b.pack()
+
+
+def bussard(ordner, ziel=None):
+    with Werkstatt() as w:
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ordner, 'modelle', 'sperber_leicht.glb')); alle = {x.name.split('.')[0]: x for x in w.S.objects if x.type == 'MESH'}
+        o, blatt = alle['fest'], alle['blatt0']; o.name = 'fest'; umfaerben(o)
+        dreh = Matrix(((0, 0, 1, 0), (0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 0, 1)))
+        inMeter = SPIEL @ Matrix.Translation(B_SCHIEB) @ Matrix.Scale(B_MAL, 4) @ dreh @ SPIEL.inverted()
+        for t in (o, blatt):
+            t.data.transform(inMeter @ t.matrix_world); t.parent = None; t.matrix_world = Matrix.Identity(4)
+            bm = bmesh.new(); bm.from_mesh(t.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4); bm.to_mesh(t.data); bm.free()
+        uvs = o.data.uv_layers.active.data
+        f = min((p for p in o.data.polygons if p.normal.z > 0.8), key=lambda p: (p.center - B(3.0, 0.0, -0.4)).length); weiss = uvs[f.loop_start].uv.copy()
+        # Das feste Fahrwerk ab: Hauptfahrwerk knapp unter der Flügelunterseite (sie steigt nach außen an), Bugrad knapp unter der Haube
+        unten = lambda a: -0.103 * B_MAL + 0.2 + (a - 0.25 * B_MAL) * 0.12 - 0.012
+        for sg in (1, -1):
+            a0, a1 = 1.15, 1.95
+            w.rechne(o, w.prisma([(sg * a0, unten(a0), 0.05), (sg * a1, unten(a1), 0.05), (sg * a1, -2, 0.05), (sg * a0, -2, 0.05)], (0, 0, -1.45), weiss), 'DIFFERENCE')
+        bug = [(3.0, -0.12), (2.32, -0.155), (2.0, -0.345), (1.6, -0.52), (1.3, -0.575), (0.7, -0.62)]      # (z, y) knapp unter der Haube
+        w.rechne(o, w.prisma([(-0.27, y, z) for z, y in bug[1:]] + [(-0.27, -2, 0.7), (-0.27, -2, 2.32)], (0.54, 0, 0), weiss), 'DIFFERENCE')
+        # was jetzt noch lose herumhängt (abgeschnittene Reste), fliegt weg: Nur das große Stück bleibt
+        bm = bmesh.new(); bm.from_mesh(o.data); offen, inseln = set(bm.verts), []
+        while offen:
+            a = offen.pop(); st, c = [a], [a]
+            while st:
+                for e in st.pop().link_edges:
+                    for b in e.verts:
+                        if b in offen:
+                            offen.discard(b); st.append(b); c.append(b)
+            inseln.append(c)
+        inseln.sort(key=len, reverse=True); weg = [v for c in inseln[1:] if max(v.co.z for v in c) < -0.25 for v in c]
+        bmesh.ops.delete(bm, geom=weg, context='VERTS'); bm.to_mesh(o.data); bm.free()
+        gel = lambda a: B_KANTE(a) + B_TIEF
+        def fluegel(sg, a0, a1, g):
+            a0, a1 = a0 - g, a1 + g
+            return w.prisma([(sg * a0, -0.55, gel(a0) + g), (sg * a1, -0.55, gel(a1) + g), (sg * a1, -0.55, -1.75), (sg * a0, -0.55, -1.75)], (0, 0.9, 0), weiss)
+        def hoehe(sg, g):
+            return w.prisma([(sg * (0.16 - g), -0.12, B_HOEHE_Z + g), (sg * 2.6, -0.12, B_HOEHE_Z + g), (sg * 2.6, -0.12, -6.2), (sg * (0.16 - g), -0.12, -6.2)], (0, 0.42, 0), weiss)
+        def seite(g):
+            (y0, z0), (y1, z1) = B_SEITE; z = lambda y: z0 + (y - y0) / (y1 - y0) * (z1 - z0) + g
+            return w.prisma([(-0.3, y0 - g, z(y0 - g)), (-0.3, 1.9, z(1.9)), (-0.3, 1.9, -6.5), (-0.3, y0 - g, -6.5)], (0.6, 0, 0), weiss)
+        schnitte = [(f'{n}{"L" if sg > 0 else "R"}', (lambda g, sg=sg, v=v: fluegel(sg, *v, g))) for sg in (1, -1) for n, v in (('klappe', B_KLAPPE), ('quer', B_QUER))]
+        schnitte += [('hoeheL', lambda g: hoehe(1, g)), ('hoeheR', lambda g: hoehe(-1, g)), ('seite', seite)]
+        fertig = {n: w.rechne(o, form(-SPALT), 'INTERSECT', n) for n, form in schnitte}
+        for n, form in schnitte:
+            w.rechne(o, form(SPALT), 'DIFFERENCE')
+        mitte_y = lambda t, a: (lambda ys: sum(ys) / len(ys))([v.co.z for v in t.data.vertices if abs(abs(v.co.x) - a) < 0.2])
+        for sg, s in ((1, 'L'), (-1, 'R')):
+            for n, (a0, a1) in (('klappe', B_KLAPPE), ('quer', B_QUER)):
+                t = fertig[n + s]; p = [(sg * a, mitte_y(t, a), gel(a)) for a in (a0 + 0.1, a1 - 0.1)]
+                achse = [b - a for a, b in zip(*p)]; w.gelenk(t, p[0], [-x for x in achse] if achse[0] < 0 else achse)
+        for n in ('hoeheL', 'hoeheR'):
+            w.gelenk(fertig[n], (0, 0.09, B_HOEHE_Z), (1, 0, 0))
+        w.gelenk(fertig['seite'], (0, *B_SEITE[0]), (0, B_SEITE[1][0] - B_SEITE[0][0], B_SEITE[1][1] - B_SEITE[0][1]))
+        nabe = tuple((Matrix.Translation(B_SCHIEB) @ Matrix.Scale(B_MAL, 4) @ dreh) @ Vector((-0.7155, -0.006, 0)))
+        blatt.name = 'blatt'; w.gelenk(blatt, nabe); blatt.data.transform(Matrix.Diagonal((B_BLATT, 1, B_BLATT, 1)))
+        teile = [o, blatt] + list(fertig.values())
+        for t in teile:
+            w.weich(t, 40)
+        bericht = {t.name: (dreiecke(t), zu(t)) for t in teile}
+        w.schreibe(ziel or os.path.join(ordner, 'modelle', 'bussard_teile.glb'), teile)
+    return f'Bussard: Teile (Dreiecke, offene Kanten): {bericht}; Nabe {nabe}'
+
+
 if __name__ == '__main__' and bpy.app.background:
     werte = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     if not werte[1:] or 'lerche' in werte:
         print(lerche(werte[0]))
+    if not werte[1:] or 'bussard' in werte:
+        print(bussard(werte[0]))
     if not werte[1:] or 'propeller' in werte:
         print(propeller(werte[0]))

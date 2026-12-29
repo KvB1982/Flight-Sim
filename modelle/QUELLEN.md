@@ -5,4 +5,5 @@
 | `pilot.glb`, `pilot_bewegungen.glb` | Kim aus dem Schwester-Spiel Police Quest (Figur aus 3D AI Studio, Bewegungen von Mixamo, umgerechnet) |
 | `dorf.bin`, `dorf.json`, `dorf.webp` | Häuser aus dem Schwester-Spiel Reitturnier (3D AI Studio), verkleinert mit `tools/dorfmodelle.mjs` |
 | `lerche_teile.glb` | Lerche 172, am 29.12.2026 in Blender in bewegliche Teile zerlegt (`tools/blender/beweglich.py`), erzeugt am 07.12.2026 mit Meshy 7 über 3D AI Studio aus einem selbst erzeugten Vorlage-Bild (ausgedachtes Flugzeug, keine Marke, kein Logo). Farbbild auf 1024 Punkte verkleinert mit `tools/glb_bild.py` |
+| `bussard_teile.glb` | Bussard 36, am 29.12.2026 in Blender aus `sperber_leicht.glb` gebaut (`tools/blender/beweglich.py`, Funktion `bussard`), ausgedacht |
 | `cockpit_*_leicht.glb`, `sperber`, `milan`, `falke`, `reiher`, `kranich`, `albatros` `_leicht.glb` | erzeugt am 07.12.2026 mit Meshy 7 über 3D AI Studio (ausgedacht, keine Marke), am 29.12.2026 in Blender 5.3 mit `tools/blender/leicht.py` verkleinert |

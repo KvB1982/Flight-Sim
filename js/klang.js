@@ -64,6 +64,13 @@ export class Klang {
     for (const [ab, hz] of [[0, 880], [0.16, 660]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.value = hz;
       g.gain.setValueAtTime(0.0001, t + ab); g.gain.linearRampToValueAtTime(0.08, t + ab + 0.01); g.gain.linearRampToValueAtTime(0.0001, t + ab + 0.13); o.connect(g); g.connect(this.aus); o.start(t + ab); o.stop(t + ab + 0.15); }
   }
+  // Das Fahrwerk fährt: ein Elektromotor surrt, am Ende rastet es ein
+  surr(sek) {
+    if (!this.ctx || this.stumm) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), tp = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(90, t); o.frequency.linearRampToValueAtTime(170, t + 0.4); o.frequency.setValueAtTime(170, t + sek - 0.3); o.frequency.linearRampToValueAtTime(110, t + sek);
+    tp.type = 'lowpass'; tp.frequency.value = 700; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.2); g.gain.setValueAtTime(0.09, t + sek - 0.1); g.gain.linearRampToValueAtTime(0.0001, t + sek);
+    o.connect(tp); tp.connect(g); g.connect(this.aus); o.start(t); o.stop(t + sek + 0.05); setTimeout(() => this.rumms(0.3), sek * 1000);
+  }
   // Ein paar helle Töne nach oben: neues Abzeichen (drei) oder neuer Rang (fünf)
   fanfare(gross) {
     if (!this.ctx || this.stumm) return;

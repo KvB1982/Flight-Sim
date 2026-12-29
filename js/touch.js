@@ -65,6 +65,7 @@ export function baueTouch(eingabe, tu) {
   knopf(pedale, '▶', 'pedal', () => { eingabe.pedal = 1; }, () => { eingabe.pedal = 0; });
   knopf(spalteL, 'Klappen ▼', 'blau klappenKnopf', () => eingabe.druecke('klappenAus'));
   knopf(spalteL, 'Klappen ▲', 'blau', () => eingabe.druecke('klappenEin'));
+  const radKnopf = knopf(spalteL, 'Räder', 'gruen', () => eingabe.druecke('fahrwerk')); radKnopf.style.display = 'none';
   knopf(spalteL, 'Bremse', 'rot', () => { eingabe.bremsKnopf = 1; }, () => { eingabe.bremsKnopf = 0; });
   const spalteR = el('div', 't-spalte', '', rechts);
   const apKnopf = knopf(spalteR, 'Autopilot', 'gruen', () => eingabe.druecke('apKasten'));      // klappt den Autopilot-Kasten auf und zu
@@ -103,7 +104,9 @@ export function baueTouch(eingabe, tu) {
   return {
     wurzel, zu: () => auf(false),
     // jedes Bild: Schubhebel nachführen; beim Neigen oder mit dem Handy braucht man den Knüppel auf dem Bildschirm nicht
-    zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot) {
+    // raeder: null = festes Fahrwerk (kein Knopf), sonst 0 = drin … 1 = draußen
+    zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot, raeder = null) {
+      radKnopf.style.display = raeder === null ? 'none' : ''; radKnopf.textContent = raeder > 0.98 ? 'Räder ✓' : raeder < 0.02 ? 'Räder drin' : 'Räder …'; radKnopf.classList.toggle('leuchtet', raeder > 0.98);
       plan = ueberland;
       // autopilot: null = gibt es gerade nicht (Flugschule), sonst true = er fliegt gerade mit
       apKnopf.style.display = autopilot === null ? 'none' : ''; apKnopf.classList.toggle('leuchtet', !!autopilot); apKnopf.textContent = autopilot ? 'Autopilot ✓' : 'Autopilot';

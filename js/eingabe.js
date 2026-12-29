@@ -6,11 +6,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const TASTEN_HILFE = [
   ['← →', 'Querruder: Schräglage und Kurve'], ['↓ / ↑', 'ziehen (Nase hoch) / drücken (Nase runter)'],
   ['Q / E', 'Seitenruder links / rechts (am Boden: lenken)'], ['W / S', 'mehr Gas / weniger Gas (auch Bild↑ Bild↓, Ziffern 0–9)'],
-  ['F / V', 'Klappen eine Stufe ausfahren / einfahren'], ['T / G', 'Trimmung: Nase schwerer / leichter (Shift+↑↓ geht auch)'],
+  ['F / V', 'Klappen eine Stufe ausfahren / einfahren'], ['Umschalt + F', 'Fahrwerk ein- und ausfahren (nur Bussard 36)'], ['T / G', 'Trimmung: Nase schwerer / leichter (Shift+↑↓ geht auch)'],
   ['B oder Leertaste', 'Radbremse'], ['C', 'Ansicht wechseln'],
     ['J / L, I / K', 'Blick nach links / rechts, hoch / runter (im Cockpit: K = nach hinten). Außen dreht sich die Kamera ums Flugzeug, + und − = näher und weiter'],
       ['U', 'Blick wieder geradeaus'], ['R', 'Flugweg der Platzrunde an / aus'], ['H', 'Hilfen: leicht, mittel, echt'], ['P', 'Pause'], ['N', 'neu anfangen (Menü)'],
-  ['Gamepad / Joystick', 'linker Knüppel = Höhe und Quer, rechter Knüppel = Seitenruder, Abzüge = Gas, A = Bremse, LB / RB = Klappen, Steuerkreuz = Trimmung, Y = Ansicht'],
+  ['Gamepad / Joystick', 'linker Knüppel = Höhe und Quer, rechter Knüppel = Seitenruder, Abzüge = Gas, A = Bremse, LB / RB = Klappen, Steuerkreuz = Trimmung, Y = Ansicht, X = Fahrwerk'],
   ['M / O / 1 2 3', 'Überlandflug: Karte auf und zu / Zeitraffer an und aus / Funkspruch wählen'],
   ['4 / 5 6 / 7', 'Überlandflug: nächstes Funkfeuer einstellen / Kurs am Funkfeuer 5° zurück und vor / Kurs direkt zum Funkfeuer. Im Überlandflug stellen die Ziffern nicht das Gas (dafür W und S)'],
   ['8 / 9 / 0', 'Überlandflug: im Flug springen – 9 = kurz vor die nächste Stelle des Flugplans, 8 = zur Stelle davor, 0 = Liste aller Stellen (Start, Reisehöhe, Wegpunkte, Sinkflug, Anflug)'],
@@ -48,6 +48,7 @@ export class Eingabe {
       if (apTaste) { ev.preventDefault(); if (!ev.repeat || ev.code === 'F9' || ev.code === 'F10') this.druecke(apTaste); return; }
       if (ev.repeat) return;
       this.taste[ev.code] = true;
+      if (ev.code === 'KeyF' && ev.shiftKey) { this.druecke('fahrwerk'); return; }      // Umschalt + F = Fahrwerk
       const k = { KeyF: 'klappenAus', KeyV: 'klappenEin', KeyC: 'kamera', KeyP: 'pause', KeyN: 'neu', KeyH: 'hilfe', KeyU: 'blickMitte', KeyR: 'weg', Escape: 'pause', KeyX: 'brett', KeyY: 'liste', KeyZ: 'liste', Enter: 'tun', KeyM: 'karte', KeyO: 'raffer', F2: 'marke', F1: 'unterlagen', F3: 'plankurz', F4: 'ils', F5: 'wetter', Tab: 'daten' }[ev.code];
       if (k) this.druecke(k);
       if (/^Digit\d$/.test(ev.code) && this.ziffer && this.ziffer(+ev.code.slice(5), ev.shiftKey)) return;      // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer
@@ -94,7 +95,7 @@ export class Eingabe {
     const gasTempo = b(7) - b(6);
     if (gasTempo) this.e.gas = clamp(this.e.gas + gasTempo * 0.6 * dt, 0, 1);
     // Knöpfe zählen nur beim Herunterdrücken, nicht solange sie gehalten werden
-    const jetzt = { klappenEin: b(4) > 0.5, klappenAus: b(5) > 0.5, kamera: b(3) > 0.5, pause: b(9) > 0.5 }, alt = this.padAlt || jetzt;
+    const jetzt = { klappenEin: b(4) > 0.5, klappenAus: b(5) > 0.5, kamera: b(3) > 0.5, pause: b(9) > 0.5, fahrwerk: b(2) > 0.5 }, alt = this.padAlt || jetzt;
     for (const k in jetzt) if (jetzt[k] && !alt[k]) this.druecke(k);
     this.padAlt = jetzt;
     g.benutzt = !!(g.quer || g.hoehe || g.seite || g.bremse || gasTempo);

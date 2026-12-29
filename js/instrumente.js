@@ -34,11 +34,11 @@ function zeiger(g, r, a, lang = 0.85, breit = 0.045, farbe = '#fff') {
 // Fahrtmesser: 0 oben, im Uhrzeigersinn. Bögen: weiß = Klappen erlaubt, grün = normal, gelb = nur in ruhiger Luft, rot = nie.
 function fahrt(g, x, y, r, f) {
   rund(g, x, y, r, 'kn');
-  const w = kn => -Math.PI / 2 + clamp(kn, 0, 190) / 190 * 330 * GRAD, v = f.T.v;
+  const v = f.T.v, bis = v.nie > 180 ? 220 : 190, w = kn => -Math.PI / 2 + clamp(kn, 0, bis) / bis * 330 * GRAD;
   bogen(g, r, w(v.abriss0), w(v.klappenMax), '#f2f2f2', 0.78); bogen(g, r, w(v.abriss), w(v.normalMax), '#2fbf4f'); bogen(g, r, w(v.normalMax), w(v.nie), '#f0c020');
   g.strokeStyle = '#e62e2e'; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(Math.cos(w(v.nie)) * r * 0.78, Math.sin(w(v.nie)) * r * 0.78); g.lineTo(Math.cos(w(v.nie)) * r * 0.95, Math.sin(w(v.nie)) * r * 0.95); g.stroke();
-  striche(g, r, w(0), w(180), 18, 0.12); striche(g, r, w(0), w(180), 36, 0.06, 0.012);
-  for (let k = 40; k <= 180; k += 20) zahl(g, r, w(k), String(k), 0.64, 0.15);
+  const oben = bis === 220 ? 200 : 180; striche(g, r, w(0), w(oben), oben / 10, 0.12); striche(g, r, w(0), w(oben), oben / 5, 0.06, 0.012);
+  for (let k = 40; k <= oben; k += 20) zahl(g, r, w(k), String(k), 0.64, 0.15);
   zeiger(g, r, w((f.iasZeigt ?? f.ias) / KN)); g.restore();
 }
 // Künstlicher Horizont: blau = Himmel, braun = Erde. Das kleine orange Flugzeug in der Mitte bist du.

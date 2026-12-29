@@ -4,7 +4,7 @@
 // Der Planer rechnet für jedes Bein: Kurs über Grund, Entfernung, den Steuerkurs gegen den Wind, Zeit und Sprit.
 // Im Flug sagt das Navi, wohin es zum nächsten Punkt geht und wie weit man neben der Linie ist.
 // Nord auf der Karte ist auch Nord auf dem Kompass (die kleine Abweichung der Kompassnadel lässt das Spiel weg).
-import { KN, FT, GRAD } from './flugzeuge.js';
+import { KN, FT, GRAD, FLUGZEUGE, musterVon } from './flugzeuge.js';
 import { dichte, RHO0 } from './physik.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, ort, NM, NN, hoechstesZwischen, platzVon } from './region.js';
 import { anflug, windDreieck, reiseGas, EBEN_VOR, RUNDE_HOCH } from './anflug.js';
@@ -72,13 +72,15 @@ export const AUSFLUEGE = [
 // Steigen: 700 Fuß je Minute mit 78 kn und Vollgas (50 Liter je Stunde). In der Platzrunde am Ziel fliegt man mit wenig Gas (22 Liter je Stunde);
 // wie lange der Anflug dauert, rechnet anflug.js Stück für Stück aus (Einflug, Gegenanflug, Queranflug, Endanflug).
 // Die Zahlen sind an der Lerche nachgemessen (künstlicher Pilot, tools/ueberland.mjs).
-export const REISE = { tempo: 100, verbrauch: 35, rollen: 3, reserve: 30, steigen: 700, steigTempo: 78, steigVerbrauch: 50, anflugVerbrauch: 22 };
+// Sie stehen je Muster in flugzeuge.js (T.reise). REISE = die Zahlen der Lerche; für einen Plan mit plan.flugzeug gelten die des Musters.
+export const REISE = FLUGZEUGE.lerche.reise;
 const auf100 = ft => Math.ceil(ft / 100 - 1e-9) * 100;
 // So weit darf man höchstens neben der Linie fliegen, damit es den Navigations-Stern gibt (in NM) – je nach Navi-Stufe
 export const NAVI_STUFEN = { leicht: 'Leicht: Das Navi zeigt Pfeil, Entfernung und Ablage', mittel: 'Mittel: nur die Karte (Taste M)', selbst: 'Selbst: nur Kurs und Stoppuhr vom Planzettel' };
 export const NAVI_GRENZE = { leicht: 1.0, mittel: 1.5, selbst: 2.0 };
 // plan = { punkte: [Punkt …], hoehe: Fuß über dem Meer, sprit: Liter im Tank }; wind = { aus: Grad, kn }
 export function rechne(plan, wind = { aus: 0, kn: 0 }) {
+  const M = musterVon(plan), REISE = M.reise;
   const P = plan.punkte, beine = [], wAus = wind.aus * GRAD, hinweise = [];
   // Oben ist die Luft dünner: Bei 100 kn auf dem Fahrtmesser ist das Flugzeug in 4500 Fuß in Wahrheit etwa 107 kn schnell
   const tas = REISE.tempo * Math.sqrt(RHO0 / dichte(plan.hoehe * FT));
@@ -100,7 +102,7 @@ export function rechne(plan, wind = { aus: 0, kn: 0 }) {
     // vom Ziel aus rückwärts über die Beine gehen, bis das abgeschnittene Stück erreicht ist
     while (i > 0 && ab > beine[i].strecke + 1e-9) { ab -= beine[i].strecke; abMin += beine[i].min; i--; }
     const b = beine[i], u = b.strecke ? clamp(1 - ab / b.strecke, 0, 1) : 0; abMin += Math.min(ab, b.strecke) / b.grund * 60;
-    A = anflug(Z, { x: b.von.x + (b.nach.x - b.von.x) * u, z: b.von.z + (b.nach.z - b.von.z) * u }, wind, auf100(Z.meer / FT + RUNDE_HOCH));
+    A = anflug(Z, { x: b.von.x + (b.nach.x - b.von.x) * u, z: b.von.z + (b.nach.z - b.von.z) * u }, wind, auf100(Z.meer / FT + RUNDE_HOCH), M.tempoMal);
     A.abNm = Math.min(EBEN_VOR, weit / 3); A.abMin = abMin; A.liter = A.teile.reduce((s, t) => s + t.min / 60 * (reiseGas(t.art) ? REISE.verbrauch : REISE.anflugVerbrauch), 0);
   }
   zeit += steigMin * (1 - REISE.steigTempo / tas) - abMin;
@@ -114,7 +116,7 @@ export function rechne(plan, wind = { aus: 0, kn: 0 }) {
   else if (plan.sprit < noetig) hinweise.push({ art: 'warn', text: `Knapp: Mit Reserve für ${REISE.reserve} Minuten wären ${Math.ceil(noetig)} Liter richtig.` });
   if (plan.hoehe < mindest) hinweise.push({ art: 'warn', text: `Zu tief geplant: Auf dem Weg liegt Gelände bis ${Math.round((mindest - 1000) / 100) * 100} ft. Flieg mindestens ${mindest} ft.` });
   if (beine.some(b => b.strecke < 2)) hinweise.push({ art: 'warn', text: 'Zwei Punkte liegen sehr dicht beieinander.' });
-  return { beine, weit, tas, zeit, zeitBeine, steigMin, anflug: A, liter, noetig, mindest, hinweise, ok: !hinweise.some(h => h.art === 'schlimm') };
+  return { reise: REISE, muster: M, beine, weit, tas, zeit, zeitBeine, steigMin, anflug: A, liter, noetig, mindest, hinweise, ok: !hinweise.some(h => h.art === 'schlimm') };
 }
 
 // ---------------------------------------------------------------- Das Navi im Flug

@@ -392,3 +392,7 @@ body.gefuehrt #funk { z-index: 9; } body.gefuehrt.mit-touch #funk { top: calc(ma
 .kZeile { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 15px; border-bottom: 1px solid #2c3b4a; } .kZeile b { color: #8fe6a3; white-space: nowrap; } .kZeile b.minus { color: #ff9a8f; } .kZeile.summe { border: 0; font-weight: 700; padding-top: 8px; }
 .abrechnung { background: #17202a; border: 1px solid #a98a4a; border-radius: 12px; padding: 12px 16px; margin: 10px 0; } .abrechnung p { margin: 6px 0 0; font-size: 14px; color: #cfe0ec; } .abrechnung .gut { color: #8fe6a3; font-weight: 700; font-size: 16px; } .kTitel { font-size: 18px; color: #ffe08a; }
 #karriereSeite .akStufe button { margin: 8px 0 0; }
+
+/* Drei Lampen für das Fahrwerk (Bussard 36): grün = Räder unten */
+#daten .dz[data-id="raeder"] b { color: #5fe07a; letter-spacing: 1px; } #daten .dz.warn[data-id="raeder"] b { color: #ff9a5a; }
+body.mit-touch #daten .dz { min-width: 48px; padding: 2px 3px; }
