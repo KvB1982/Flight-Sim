@@ -181,6 +181,13 @@ Review mit zehn Befunden und Plan (Claude Doc): https://claude.ai/artifact/LKBEN
 - Das Skript läuft auch über den Blender-Konnektor in einer offenen Sitzung: Es arbeitet in einer eigenen Szene und räumt nur seine eigenen Sachen weg (`Werkstatt`).
 - **Geprüft:** jedes Teil ohne offene Kanten, Standbilder mit vollem Ausschlag (Heck, Flügel, ganzes Flugzeug), Cockpit, Sperber und Reiher mit laufendem und stehendem Motor. **Nicht geprüft:** Bewegung, echtes iPad. Die Schnittflächen sind glatt und einfarbig, die Räder rollen weiter nicht.
 
+## Überraschungen unterwegs und Auftrag des Tages (seit 29.12.2026, Schritt 5 aus dem Review Spielspaß)
+
+- **`js/ereignisse.js`** (ohne three.js): Auf acht von zehn Überlandflügen (`CHANCE`) passiert genau eine Sache: Heißluftballon, Luftbild für die Zeitung, blasser Fluggast, Traktor auf der Bahn, Dunst. Das Spiel hält an und fragt mit zwei Knöpfen; ablehnen kostet nichts. **Ein neues Ereignis ist ein Eintrag in `EREIGNISSE`.** Während der Aufgabe zeigt der rosa Pfeil dorthin (`ziel`), die Abweichung von der Linie zählt nicht (`navi.frei`), und die Zeit wird gutgeschrieben (`reise.zugabe`). Umleiten auf einen anderen Platz: `Reise.leiteUm`, danach rechnet `ansicht.nachUmleitung` den Planzettel neu. Dunst senkt die Sicht in einer Minute auf 7 km. Ausschalten: Einstellungen → „Überraschungen unterwegs“ (`E.ueberraschung`). Nicht im geführten Flug. Test: `?ueberland=2&ereignis=ballon`.
+- **`js/auftraege.js`**: elf Aufträge, jeden Kalendertag ein anderer (`auftragFuer`), mit einer Bitte (`BITTEN`: sanft, ruhig, eilig, schön landen). Gelber Knopf auf der Startseite. Mit Auftrag an Bord wird nicht umgeleitet. Zählt einmal am Tag in der Pilotenakte (Abzeichen „Zuverlässig“ und „Offene Augen“). **Ein neuer Auftrag ist ein Eintrag in `AUFTRAEGE`.**
+- `js/ballonbild.js` baut den Ballon aus Formen, 1,5-mal so groß wie echt.
+- **Geprüft:** `node tools/unterwegs.mjs` (jedes Ereignis mit beiden Antworten in einem ganzen Flug, läuft auf GitHub mit), im Test-Browser vier Ereignisse und die Startseite als Standbilder mit angetippten Knöpfen. **Nicht geprüft:** von einem Menschen geflogen, echtes Gerät, „Der blasse Fluggast“ im Bild. Alle Zahlen geschätzt.
+
 ## Finger-Steuerung aufgeräumt (seit 29.12.2026, Schritt 3 aus dem Review Spielspaß)
 
 **Gilt vor älteren Angaben, wo Knöpfe und Kästen mit Finger-Steuerung liegen.** Vorher lagen oben 10 bis 13 Knöpfe, auf dem iPhone über Wind, Gas und Klappen, und Seitenruder, Trimmung und Knüppel mitten im Bild.

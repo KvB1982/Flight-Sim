@@ -373,3 +373,14 @@ body.gefuehrt #funk { z-index: 9; } body.gefuehrt.mit-touch #funk { top: calc(ma
   body.gefuehrt.gef-halt.mit-touch #funk { top: 6px; } body.gefuehrt.gef-halt.mit-funk #gef.unten { bottom: 6px; max-height: 50vh; } body.gefuehrt.gef-halt.mit-funk #gef.unten .gTipp { display: none; }
   body.gef-karte #flugkarte { height: 44vh; } body.gef-karte #fkText { font-size: 11px; }
 }
+
+/* ---- Überraschungen unterwegs und der Auftrag des Tages */
+#ereignis { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 520px); max-height: 92vh; overflow-y: auto; display: none; z-index: 9; background: rgba(23, 32, 42, 0.97); border: 2px solid #ffc43c; border-radius: 14px; padding: 16px 20px; box-shadow: 0 0 0 100vmax rgba(6, 10, 14, 0.45); }
+#ereignis.an { display: block; } #evTitel { font-size: 21px; color: #ffe08a; } #evText { font-size: 16px; line-height: 1.4; margin: 8px 0 14px; } #evKnoepfe { display: flex; gap: 10px; } #evKnoepfe button { flex: 1; margin: 0; min-height: 48px; font-size: 16px; }
+#evZeile { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); display: none; z-index: 6; background: rgba(92, 66, 10, 0.92); border: 1px solid #ffc43c; border-radius: 8px; padding: 6px 14px; font-size: 15px; font-weight: 600; max-width: min(60vw, 640px); pointer-events: none; }
+#evZeile.an { display: block; } body.mit-touch #evZeile { top: calc(max(8px, env(safe-area-inset-top)) + 48px); }
+@media (max-height: 500px) { #ereignis { padding: 10px 14px; } #evText { font-size: 14px; margin: 6px 0 10px; } #evZeile { font-size: 12.5px; padding: 4px 10px; max-width: 50vw; } }
+#bAuftrag { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; margin: 12px 0 0; padding: 12px 16px; border-radius: 12px; background: #4a3508; border-color: #ffc43c; }
+#bAuftrag i { font-style: normal; font-size: 34px; } #bAuftrag div { display: flex; flex-direction: column; gap: 2px; } #bAuftrag small { color: #ffe08a; font-size: 13px; } #bAuftrag b { font-size: 18px; } #bAuftrag span { font-size: 14px; color: #e6dcc4; } #bAuftrag em { font-style: normal; font-size: 13px; color: #ffc43c; }
+#bAuftrag.fertig { background: #17301f; border-color: #5fd07a; }
+@media (max-height: 500px) { body.mit-touch:not(.mit-liste) #meldungen { width: 58vw; left: 47%; } body.mit-touch .meldung { font-size: 13px; padding: 6px 10px; } }

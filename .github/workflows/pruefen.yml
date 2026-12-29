@@ -44,3 +44,5 @@ jobs:
         run: node tools/gefuehrt.mjs
       - name: Pilotenakte
         run: node tools/laufbahn.mjs
+      - name: Überraschungen unterwegs und Auftrag des Tages
+        run: node tools/unterwegs.mjs
