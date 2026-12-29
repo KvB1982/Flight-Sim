@@ -375,6 +375,11 @@ body.gefuehrt #funk { z-index: 9; } body.gefuehrt.mit-touch #funk { top: calc(ma
 }
 
 /* ---- Überraschungen unterwegs und der Auftrag des Tages */
+body:not(.mit-touch):has(#evZeile.an) #meldungen { top: 122px; }      /* sonst liegt die Zeile auf der ersten Meldung */
+@media (max-height: 500px) { body.mit-touch:has(#evZeile.an) #meldungen { top: 88px; } }
+#evKnopf { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); display: none; z-index: 6; margin: 0; min-height: 48px; padding: 8px 22px; font-size: 18px; font-weight: 700; background: #2f7d3a; border-color: #8fe6a3; }
+#evKnopf.an { display: block; } body.mit-touch #evKnopf { bottom: 96px; }      /* unten vor dem Brett: Oben stehen die Meldungen, und die Sicht nach vorn bleibt frei */
+@media (max-height: 500px) { body.mit-touch #evKnopf { bottom: 68px; min-height: 44px; padding: 6px 16px; font-size: 16px; } }
 #ereignis { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 520px); max-height: 92vh; overflow-y: auto; display: none; z-index: 9; background: rgba(23, 32, 42, 0.97); border: 2px solid #ffc43c; border-radius: 14px; padding: 16px 20px; box-shadow: 0 0 0 100vmax rgba(6, 10, 14, 0.45); }
 #ereignis.an { display: block; } #evTitel { font-size: 21px; color: #ffe08a; } #evText { font-size: 16px; line-height: 1.4; margin: 8px 0 14px; } #evKnoepfe { display: flex; gap: 10px; } #evKnoepfe button { flex: 1; margin: 0; min-height: 48px; font-size: 16px; }
 #evZeile { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); display: none; z-index: 6; background: rgba(92, 66, 10, 0.92); border: 1px solid #ffc43c; border-radius: 8px; padding: 6px 14px; font-size: 15px; font-weight: 600; max-width: min(60vw, 640px); pointer-events: none; }
