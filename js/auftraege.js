@@ -5,10 +5,10 @@ import { GRAD } from './flugzeuge.js';
 
 // Worauf es ankommt. ok(m, r): m = was der Auftrag gemessen hat, r = Ergebnis der Reise
 export const BITTEN = {
-  sanft: { text: 'Setz sanft auf: höchstens 220 Fuß pro Minute.', ok: m => m.sink !== null && m.sink <= 220, sag: m => m.sink === null ? 'keine Landung' : `aufgesetzt mit ${m.sink} Fuß pro Minute` },
-  ruhig: { text: 'Flieg ruhig: nie mehr als 32 Grad Schräglage.', ok: m => m.schraeg <= 32, sag: m => `größte Schräglage ${Math.round(m.schraeg)} Grad` },
-  eilig: { text: 'Es ist eilig: höchstens drei Minuten länger als im Plan.', ok: m => m.min <= m.plan + 3, sag: m => `${Math.round(m.min)} Minuten, geplant waren ${Math.round(m.plan)}` },
-  schoen: { text: 'Zeig eine schöne Landung mit mindestens 4 Sternen.', ok: m => m.sterne >= 4, sag: m => `Landung mit ${m.sterne} ${m.sterne === 1 ? 'Stern' : 'Sternen'}` }
+  sanft: { kurz: 'sanft gelandet', text: 'Setz sanft auf: höchstens 220 Fuß pro Minute.', ok: m => m.sink !== null && m.sink <= 220, sag: m => m.sink === null ? 'keine Landung' : `aufgesetzt mit ${m.sink} Fuß pro Minute` },
+  ruhig: { kurz: 'ruhig geflogen', text: 'Flieg ruhig: nie mehr als 32 Grad Schräglage.', ok: m => m.schraeg <= 32, sag: m => `größte Schräglage ${Math.round(m.schraeg)} Grad` },
+  eilig: { kurz: 'pünktlich', text: 'Es ist eilig: höchstens drei Minuten länger als im Plan.', ok: m => m.min <= m.plan + 3, sag: m => `${Math.round(m.min)} Minuten, geplant waren ${Math.round(m.plan)}` },
+  schoen: { kurz: 'schöne Landung', text: 'Zeig eine schöne Landung mit mindestens 4 Sternen.', ok: m => m.sterne >= 4, sag: m => `Landung mit ${m.sterne} ${m.sterne === 1 ? 'Stern' : 'Sternen'}` }
 };
 
 export const AUFTRAEGE = [

@@ -12,6 +12,8 @@ import { rechne, grad3, AUSFLUEGE, NAVI_STUFEN, punktVon } from './navigation.js
 import { Reise, RAFFER, LITER } from './ueberland.js';
 import { Unterwegs } from './ereignisse.js';
 import { Auftrag, AUFTRAEGE, BITTEN, auftragFuer, tagNr } from './auftraege.js';
+import * as KA from './karriere.js';
+import { maleKarriere, maleAbrechnung, euro } from './karriereansicht.js';
 import { baueBallon } from './ballonbild.js';
 import { planVon } from './gefuehrt_flug.js';
 import { ReiseAnsicht } from './reiseansicht.js';
@@ -23,7 +25,7 @@ import { maleNachflug } from './nachflug.js';
 import { SCHALTER, neueSysteme, schalte, anlassen, sysSchritt, sysRuder, liter } from './systeme.js';
 import { Ablauf, MODI, ladeBuch, ladeZustand, schreibeBuch, schreibeEintrag, minuten } from './checklisten.js';
 import { STELLEN, Geher, weltOrt } from './rundgang.js';
-import { buche, pruefe, lies, naechster } from './laufbahn.js';
+import { buche, pruefe, lies, naechster, rangVon } from './laufbahn.js';
 import { maleKopf, maleAkte, maleLohn } from './akteansicht.js';
 import { RUNDE as GEF_RUNDE, FLUEGE, Gefuehrt, ladeGefuehrt, merkeGefuehrt } from './gefuehrt.js';
 import { GefuehrtAnsicht } from './gefuehrtansicht.js';
@@ -132,7 +134,7 @@ function los(lektion, sofort) {
   ap.neu(); apAuf = false; ils.neu();
   unterricht = l ? new Unterricht(l) : null; spur = []; spurZeit = 0; marken = []; endeZeit = 0; lehrerZeit = 0; ergebnisAuf = false;
   const zustand = ganz ? ladeZustand(localStorage) : null;
-  const wName = l || gp ? 'ruhig' : !plan && !ganz && s.wetter ? s.wetter : E.wetter;      // der ILS-Start bringt sein eigenes Wetter mit
+  const wName = plan && plan.wetter ? plan.wetter : l || gp ? 'ruhig' : !plan && !ganz && s.wetter ? s.wetter : E.wetter;      // der ILS-Start bringt sein eigenes Wetter mit
   reise = plan ? new Reise(plan, WETTER[wName], gp ? { navi: 'leicht', gefuehrt: true } : { navi: E.navi, ganz: park }) : null;
   gef = gp ? new Gefuehrt(gp.gefuehrt, { ...gp, reise }) : null;
   f = neuesFlugzeug('lerche', ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : {}); luft = H ? pruefung.luft(WETTER) : neueLuft(WETTER[wName]); flug = new Flug();
@@ -142,7 +144,7 @@ function los(lektion, sofort) {
   if (verkehr) { verkehr.vorlauf(600); verkehr.raeume(spieler()); }
   // Stufe 5: Wolken, Sicht und Tageszeit. Die Wolkendecke liegt über dem Startplatz fest (in der Flugschule immer Tag und klar).
   const heimat = naechsterPlatz(f.p[0], f.p[2]).platz;
-  wetterJetzt = H ? pruefung.wetter(WETTER) : WETTER[wName]; zeitJetzt = l || gp ? 'tag' : H ? H.zeit || 'tag' : ZEITEN[E.zeit] ? E.zeit : 'tag'; deckeJetzt = wolkenDecke(wetterJetzt, heimat.hoehe);
+  wetterJetzt = H ? pruefung.wetter(WETTER) : WETTER[wName]; zeitJetzt = plan && plan.zeit ? plan.zeit : l || gp ? 'tag' : H ? H.zeit || 'tag' : ZEITEN[E.zeit] ? E.zeit : 'tag'; deckeJetzt = wolkenDecke(wetterJetzt, heimat.hoehe);
   welt.setzeWetter(wetterJetzt, heimat.hoehe, zeitJetzt);
   if (!plan && !ganz && !l && !gp && s.ils) { ils.waehle(ilsVon(...s.ils)); ils.meldungen.length = 0; }
   if (H && H.ils) { ils.waehle(ilsVon(...H.ils)); ils.meldungen.length = 0; }
@@ -158,7 +160,8 @@ function los(lektion, sofort) {
     if (park) { f.sys.spritSoll = Math.ceil(reise.rechnung.noetig); ablauf.ueberland = true; }
   }
   ansicht.neu(reise, f); ansicht.planUm(E.plankurz || !!gp); if (reise) reise.anzeige = ansicht;
-  tagAuftrag = plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
+  // Ein Job aus der Karriere bringt Bitte, Wetter und Tageszeit selbst mit; gemessen wird wie beim Auftrag des Tages
+  tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
   unterwegs = plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false, ohneUmleiten: !!tagAuftrag, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
   dunst = null; evZu();
   eingabe.e.gas = s.lage.gas || 0; eingabe.handyTrimm = 0;
@@ -263,6 +266,18 @@ function unterwegsSchritt(sek) {
     dunst ??= { t: 0, bild: 0, von: 45000, wetter: wetterJetzt, basis: naechsterPlatz(reise.start.mx, reise.start.mz).platz.hoehe }; dunst.t += sek; dunst.bild -= sek;
     if (dunst.t < 63 && dunst.bild <= 0) { dunst.bild = 1.5; const k = Math.min(1, dunst.t / 60); wetterJetzt = { ...dunst.wetter, sicht: Math.round(dunst.von * Math.pow(U.sicht / dunst.von, k)) }; welt.setzeWetter(wetterJetzt, dunst.basis, zeitJetzt); }
   }
+}
+// ---------------------------------------------------------------- Karriere (js/karriere.js): die Seite im Menü und der Start eines Jobs
+const karriereOffen = () => E.allesOffen || E.karriereFrei || rangVon(lies(localStorage)) >= 1;
+function losJob(j) {
+  const P = planVon({ ids: j.punkte, hoehe: j.hoehe, sprit: 0 }), noetig = rechne({ ...P, sprit: Infinity }, WETTER[j.wetter || 'ruhig']).noetig;
+  menueSeite = 'karriere'; los({ ...P, sprit: Math.min(200, Math.max(60, Math.ceil(noetig / 10) * 10 + 10)), bahn: true, job: j, wetter: j.wetter || 'ruhig', zeit: j.zeit || 'tag' });
+}
+function maleKarriereSeite() {
+  const K = KA.lade(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
+  $('kKarriere').textContent = offen ? `${KA.titel(K)} · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
+  maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { KA.neuesBrett(K); neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
+    pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) });
 }
 // Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug
 function schrittTun(N) {
@@ -452,11 +467,13 @@ function zeigePruefung() {
   const p = pruefung, H = p.H, r = p.ergebnis;
   rekEnde('herausforderung', { sterne: r.sterne });
   const vorher = ladeBeste(localStorage)[H.id] || 0; merkeBeste(localStorage, H.id, r.sterne);
+  // Ist das gerade die Prüfung für eine Lizenz der Karriere?
+  const LZ = KA.LIZENZEN.find(L => L.pruefung.aufgabe === H.id), KP = KA.lade(localStorage), neueLizenz = LZ && r.sterne >= LZ.pruefung.sterne && KA.bestanden(KP, LZ.id); if (neueLizenz) KA.merke(localStorage, KP);
   ergebnisAuf = true; pause = true; $('schule').classList.remove('an'); maleNotfall();
   $('eTitel').textContent = H.name + (r.sterne ? ' – geschafft!' : ' – noch nicht geschafft');
   $('eSterne').textContent = sterne(r.sterne, 3);
   $('eText').textContent = r.text + (p.m.landung && r.sterne < 3 ? ' Landung: ' + p.m.landung.note.text : '') + (r.sterne > vorher && vorher ? ' Neuer Bestwert!' : '') + ` (Flugzeit ${zeitText(r.zeit)})`;
-  $('eLandung').textContent = '💡 ' + H.tipp;
+  $('eLandung').textContent = neueLizenz ? `🎉 Prüfung bestanden! Neue Lizenz: ${LZ.name}. Das bringt dir: ${LZ.bringt}.` : '💡 ' + H.tipp;
   $('eFehlerTitel').style.display = ''; $('eFehlerTitel').textContent = 'Deine Ziele';
   $('eFehler').innerHTML = '';
   r.ziele.forEach((z, i) => { const li = document.createElement('li'); li.textContent = `${z.ok ? '✅' : '❌'} ${z.text} – ${z.wert}`; li.value = i + 1; $('eFehler').appendChild(li); });
@@ -708,13 +725,22 @@ function zeigeReise() {
   const R = reise, r = R.ergebnis(f), b = ablauf ? ablauf.ende(f, flug) : null;
   const eintrag = { datum: r.datum, dauer: b ? b.dauer : r.dauer, flugZeit: r.flugZeit, landung: r.landung, regeln: b ? b.regeln : r.sterne, ueberland: r.sterne, ganz: !!b, bruch: !!r.bruch, vergessen: b ? b.vergessen : [], strecke: `${r.von} → ${r.nach}`, nm: Math.round(r.strecke) };
   if (b) schreibeBuch(localStorage, eintrag, f); else schreibeEintrag(localStorage, eintrag);
+  const job = (R.planAnfang || R.plan).job;
   // Auftrag des Tages und Aufgabe unterwegs: stehen mit in der Auswertung und zählen für die Pilotenakte
   const A = tagAuftrag && tagAuftrag.ergebnis(r), U = unterwegs && unterwegs.ergebnis; r.mehr = [];
-  if (A) r.mehr.push({ ok: A.ok, text: `Auftrag „${tagAuftrag.A.name}“: ${A.text}` }); if (U) r.mehr.push({ ok: U.gut, text: `${U.name}: ${U.text}` });
-  buchen({ auftrag: A && A.ok ? tagAuftrag.tag : 0, ueberraschung: !!U && U.gut && !r.bruch, sauber: !!b && !b.bruch && b.regeln === 5, geplant: r.sterne >= 3, nm: r.amZiel && !R.gesprungen ? r.strecke : 0 }); rekEnde('überland', { sterne: r.sterne });
+  if (A) r.mehr.push({ ok: A.ok, text: `${job ? 'Bitte bei' : 'Auftrag'} „${tagAuftrag.A.name}“: ${A.text}` }); if (U) r.mehr.push({ ok: U.gut, text: `${U.name}: ${U.text}` });
+  buchen({ auftrag: A && A.ok && !job ? tagAuftrag.tag : 0, ueberraschung: !!U && U.gut && !r.bruch, sauber: !!b && !b.bruch && b.regeln === 5, geplant: r.sterne >= 3, nm: r.amZiel && !R.gesprungen ? r.strecke : 0 }); rekEnde('überland', { sterne: r.sterne });
   ergebnisAuf = true; pause = true; malePanels();
   ansicht.auswertung(f, r, b, () => los(R.planAnfang || R.plan), () => { menue(); planer.auf(); });
   zeigeLohn(false);
+  // Karriere: Lohn, Kosten, Ruf. Für den Auftrag des Tages gibt es ein kleines Trinkgeld aufs Konto (einmal am Tag)
+  const K = KA.lade(localStorage), n = flug.note, steht = r.bruch ? null : r.amZiel ? R.ziel.id : n && n.aufBahn ? n.platz : null;
+  if (job) {
+    r.motive = R.navi.punkte.slice(1, -1).every(p => p.getroffen); const AB = KA.rechneAb(K, job, r, !!A && A.ok, steht); KA.merke(localStorage, K); maleAbrechnung($('eLohn'), AB, K); if (AB.lizenz) klang.fanfare(true);
+    $('eTitel').textContent = `${job.name} – ${AB.geschafft ? 'erledigt' : 'nicht geschafft'}`; $('eWeiter').textContent = 'Zum Schwarzen Brett'; $('eWeiter').onclick = () => { menueSeite = 'karriere'; menue(); };
+    // Einen Job kann man nur einmal abrechnen, eine Prüfung darf man wiederholen
+    if (job.typ !== 'pruefung' || AB.lizenz) $('eNochmal').style.display = 'none';
+  } else if (A && A.ok && K.trinkgeld !== tagAuftrag.tag) { K.trinkgeld = tagAuftrag.tag; K.geld += KA.PREIS.tagesAuftrag; K.buch.unshift({ text: 'Auftrag des Tages: ' + tagAuftrag.A.name, betrag: KA.PREIS.tagesAuftrag }); KA.merke(localStorage, K); }
 }
 
 // ---------------------------------------------------------------- Kameras (js/kamera.js)
@@ -885,6 +911,7 @@ function maleMenue() {
   zeigeSeite(menueSeite);
   { const g = ladeGefuehrt(localStorage).runde, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt').textContent = g ? `${n} Schritte sitzen` : 'Hier fängst du am besten an'; }
   { const g = ladeGefuehrt(localStorage).koenigsdorf, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt2').textContent = g ? `${n} Schritte sitzen` : 'Am besten nach der geführten Platzrunde'; }
+  maleKarriereSeite();
   // Auftrag des Tages: jeden Tag ein anderer kleiner Flug mit einer Bitte
   { const tag = tagNr(), A = auftragFuer(tag), R = rechne(planVon(ausflugPlan(A)), WETTER[E.wetter]), da = lies(localStorage).a.auftragTag === tag, b = $('bAuftrag'); b.innerHTML = '<i></i><div><small></small><b></b><span></span><em></em></div>'; b.classList.toggle('fertig', da);
     b.querySelector('i').textContent = A.bild; b.querySelector('small').textContent = da ? 'Auftrag des Tages: erledigt ✔ Morgen kommt ein neuer.' : `Auftrag des Tages · etwa ${Math.round(R.zeit)} Minuten`;

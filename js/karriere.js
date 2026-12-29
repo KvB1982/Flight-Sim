@@ -1,0 +1,107 @@
+// Flugsimulator – die Karriere (Konzept Stufe 7, ohne Grafik): Geld, Ruf, Nebenjobs am Schwarzen Brett, Lizenzen.
+// Ablauf: Am Schwarzen Brett hängen vier Angebote von dem Platz, an dem dein Flugzeug gerade steht. Nach dem Flug kommt die Abrechnung
+// (Lohn, Bonus, Sprit, Landegebühr), und am Zielplatz hängen neue Angebote. Mit Geld und Ruf macht man Lizenzen, und die bringen neue Jobs.
+// Regeln: Man kann nie Schulden haben, und nichts, was man hat, wird einem wieder weggenommen. Alle Zahlen sind geschätzt (tools/karriere.mjs prüft sie).
+//
+// Ein neuer Job ist ein Eintrag in JOBS, eine neue Lizenz ein Eintrag in LIZENZEN.
+import { PLAETZE, platzVon, ORTE, SEEN, hoechstesZwischen, NN, NM } from './region.js';
+import { FT } from './flugzeuge.js';
+import { rechne, punktVon } from './navigation.js';
+import { flugplan } from './flugplan.js';
+import { routen } from './routen.js';
+import { WETTER } from './atmosphaere.js';
+import { BITTEN } from './auftraege.js';
+
+export const SPEICHER = 'flugsim.karriere.v1';
+export const PREIS = { liter: 2.2, bruch: 150, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60 };
+const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, brett: [], buch: [] };
+const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [] }; }
+export const merke = (speicher, K) => { try { speicher.setItem(SPEICHER, JSON.stringify(K)); } catch (e) { /* dann nur bis zum Schließen */ } return K; };
+export const hat = (K, id) => !id || K.lizenzen[id] === 'da';
+
+// ---------------------------------------------------------------- Die Jobs
+// brauch = Lizenz (oder null), satz = Lohn im Vergleich zum Botenflug, art: 'hin' (zu einem anderen Platz) oder 'rund' (zurück zum Start)
+// texte = [Bild, Name, Text]: Darin wird {ziel} (Platz) oder {motiv} (Wegpunkt) eingesetzt. bitten = worauf es ankommen kann (auftraege.js)
+export const JOBS = {
+  bote: { name: 'Botenflug', brauch: null, satz: 1, art: 'hin', bitten: ['sanft', 'eilig', 'ruhig'], texte: [['📦', 'Ein Paket nach {ziel}', 'Klein, schwer, und auf der Rechnung steht „eilig“.'], ['🧀', 'Käse nach {ziel}', 'Vier Laibe Bergkäse. Bei Hitze wird es im Cockpit ungemütlich.'], ['🔧', 'Werkzeug nach {ziel}', 'Ein Mechaniker hat seinen Koffer hier vergessen.'],
+    ['🌷', 'Blumen nach {ziel}', 'Zweihundert Tulpen für ein Fest. Geknickt will sie keiner.'], ['🩺', 'Laborproben nach {ziel}', 'Die Praxis braucht das Ergebnis noch heute.'], ['🐥', 'Küken nach {ziel}', 'Dreißig Stück, sehr laut und sehr empfindlich.']] },
+  foto: { name: 'Fotoflug', brauch: null, satz: 1.05, art: 'rund', motive: 1, bitten: ['ruhig'], texte: [['📷', 'Luftbild: {motiv}', 'Die Gemeinde braucht ein neues Bild für ihre Webseite. Hinfliegen, genau darüber, zurück.'], ['🗺️', 'Kartenbild: {motiv}', 'Das Vermessungsamt will wissen, was sich verändert hat.']] },
+  rundflug: { name: 'Rundflug mit Gästen', brauch: 'gaeste', satz: 1.35, art: 'rund', motive: 2, bitten: ['ruhig', 'sanft'], texte: [['👨‍👩‍👧', 'Familienrundflug: {motiv}', 'Drei Gäste, ein Fotoapparat und viele Fragen.'], ['💍', 'Verlobungsflug: {motiv}', 'Er ist schrecklich nervös. Sie ahnt noch nichts.'], ['🎁', 'Geschenkflug: {motiv}', 'Der Gutschein lag unter dem Weihnachtsbaum.']] },
+  nachtpost: { name: 'Nachtpost', brauch: 'nacht', satz: 1.6, art: 'hin', zeit: 'nacht', nurAsphalt: true, bitten: ['eilig', 'sanft'], texte: [['🌙', 'Nachtpost nach {ziel}', 'Morgen früh um sechs muss alles sortiert sein.'], ['🗞️', 'Die Morgenzeitung nach {ziel}', 'Druckfrisch und noch warm.']] },
+  kurier: { name: 'Schlechtwetter-Kurier', brauch: 'instrumente', satz: 2.1, art: 'hin', wetter: 'tief', nurGross: true, bitten: ['schoen', 'sanft'], texte: [['🌧️', 'Eilkurier nach {ziel}', 'Bei diesem Wetter fliegt sonst niemand. Du landest mit dem ILS.'], ['🏥', 'Medizin nach {ziel}', 'Die Wolken hängen tief, aber die Klinik wartet.']] }
+};
+
+// ---------------------------------------------------------------- Die Lizenzen
+// wenn = Bedingungen { text, ist(K), soll }, kosten = Prüfungsgebühr (einmal, auch wenn man die Prüfung wiederholt)
+// pruefung = ein Flug wie ein Job, oder { aufgabe: Kennung einer Herausforderung, sterne }
+export const LIZENZEN = [
+  { id: 'gaeste', bild: '👨‍👩‍👧', name: 'Gäste mitnehmen', titel: 'Rundflieger', kosten: 150, text: 'Mit Menschen an Bord fliegt man anders: ruhig und vorsichtig.', bringt: 'Rundflüge mit Gästen',
+    wenn: [{ text: 'Drei Jobs erledigt', ist: K => K.jobs, soll: 3 }],
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug mit Gästen', text: 'Der Prüfer spielt den Fluggast. Er mag keine steilen Kurven.', punkte: ['lerchenfeld', 's:Starnberger See', 'koenigsdorf'], hoehe: 4000, bitte: 'ruhig' } },
+  { id: 'nacht', bild: '🌙', name: 'Nachtflug', titel: 'Nachtflieger', kosten: 400, text: 'Nachts siehst du nur Lichter. Instrumente und Karte müssen sitzen.', bringt: 'Nachtpost, besser bezahlt',
+    wenn: [{ text: 'Lizenz „Gäste mitnehmen“', ist: K => hat(K, 'gaeste') ? 1 : 0, soll: 1 }, { text: 'Ruf 25', ist: K => K.ruf, soll: 25 }],
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug bei Nacht', text: 'Von Lerchenfeld nach Augsburg, im Dunkeln.', punkte: ['lerchenfeld', 'augsburg'], hoehe: 4000, bitte: 'sanft', zeit: 'nacht' } },
+  { id: 'instrumente', bild: '📡', name: 'Instrumentenflug', titel: 'Schlechtwetterflieger', kosten: 900, text: 'Landen, wenn man die Bahn erst im letzten Moment sieht.', bringt: 'Kurierflüge bei schlechtem Wetter, doppelt bezahlt',
+    wenn: [{ text: 'Lizenz „Nachtflug“', ist: K => hat(K, 'nacht') ? 1 : 0, soll: 1 }, { text: 'Ruf 40', ist: K => K.ruf, soll: 40 }], pruefung: { aufgabe: 'ilsnuernberg', sterne: 2, name: 'Prüfung: ILS bis zum Minimum' } }
+];
+export const lizenzVon = id => LIZENZEN.find(L => L.id === id);
+export const kannAnmelden = (K, L) => !K.lizenzen[L.id] && L.wenn.every(b => b.ist(K) >= b.soll) && K.geld >= L.kosten;
+export const titel = K => { let t = 'Aushilfspilot'; for (const L of LIZENZEN) if (hat(K, L.id)) t = L.titel; return t; };
+const bucht = (K, text, betrag) => { const vor = K.geld; K.geld = Math.max(0, Math.round(K.geld + betrag)); K.buch.unshift({ text, betrag: K.geld - vor }); K.buch.length = Math.min(K.buch.length, 40); return K.geld - vor; };
+// Zur Prüfung anmelden: Die Gebühr zahlt man einmal, wiederholen darf man so oft man will
+export function anmelden(K, id) { const L = lizenzVon(id); if (!L || !kannAnmelden(K, L)) return false; bucht(K, 'Prüfungsgebühr ' + L.name, -L.kosten); K.lizenzen[id] = 'angemeldet'; return true; }
+export function bestanden(K, id) { if (K.lizenzen[id] !== 'angemeldet') return false; K.lizenzen[id] = 'da'; K.ruf = klemme(K.ruf + 5, 0, 100); K.buch.unshift({ text: 'Neue Lizenz: ' + lizenzVon(id).name, betrag: 0 }); neuesBrett(K); return true; }
+
+// ---------------------------------------------------------------- Das Schwarze Brett
+const wuerfel = saat => () => { saat = (saat * 1664525 + 1013904223) % 4294967296; return saat / 4294967296; };
+const nimm = (liste, w) => liste[Math.floor(w() * liste.length)];
+const MILD = ['ruhig', 'ruhig', 'leicht', 'seite'];
+const istZiel = (P, T, K) => (!T.nurAsphalt || P.belag !== 'gras') && (!T.nurGross || P.gross) && (!P.tal || (K.ruf >= 50 && !T.wetter && !T.zeit));
+// Den Plan fertig machen: Höhe über allen Bergen, und zu kurz zum Steigen darf die Strecke auch nicht sein. null = geht nicht
+function planFuer(ids, wetter) {
+  const punkte = ids.map(punktVon), hoehe = Math.max(4000, rechne({ punkte, hoehe: 4000, sprit: Infinity }).mindest); if (hoehe > 9000) return null;
+  const plan = { punkte, hoehe, sprit: Infinity }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 185) return null;
+  const F = flugplan(plan, WETTER[wetter]); return !F.stuecke.length || F.gekuerzt ? null : { hoehe, R };
+}
+export function baueJob(K, typ, w) {
+  const T = JOBS[typ], S = platzVon(K.ort), wetter = T.wetter || nimm(T.zeit ? ['ruhig', 'leicht'] : MILD, w); let ids, wo;
+  if (T.art === 'hin') {
+    const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; return P !== S && d > 18 && d < (S.id === 'nuernberg' ? 170 : 115) && istZiel(P, T, K); }); if (!ziele.length) return null;      // Nürnberg liegt weit draußen
+    // nahe Plätze kommen öfter dran als ferne
+    const Z = ziele.map(P => [w() * (30 + Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000), P]).sort((a, b) => a[0] - b[0])[0][1];
+    const wege = routen(S.id, Z.id, 4000, WETTER[wetter]); ids = [...(nimm(wege.filter(r => r.ids.length < 5), w) || wege[0]).ids]; wo = { ziel: Z.name };
+  } else {
+    const da = [...ORTE.map(o => ({ id: 'o:' + o.name, ...o })), ...SEEN.map(s => ({ id: 's:' + s.name, ...s }))].filter(p => { const d = Math.hypot(p.x - S.mx, p.z - S.mz); return d > 11000 && d < 34000 && (hoechstesZwischen(S.mx, S.mz, p.x, p.z) + NN) / FT < 4500; });
+    if (da.length < T.motive) return null; const a = nimm(da, w), b = T.motive > 1 ? nimm(da.filter(p => Math.hypot(p.x - a.x, p.z - a.z) > 8000 && Math.hypot(p.x - a.x, p.z - a.z) < 35000), w) : null; if (T.motive > 1 && !b) return null;
+    ids = [S.id, a.id, ...(b ? [b.id] : []), S.id]; wo = { motiv: a.name + (b ? ' und ' + b.name : '') };
+  }
+  const P = planFuer(ids, wetter); if (!P) return null;
+  const [bild, name, text] = nimm(T.texte, w), fuell = t => t.replace('{ziel}', wo.ziel).replace('{motiv}', wo.motiv);
+  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', min: Math.round(P.R.zeit), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (1 + K.ruf / 200) / 5) * 5 };
+}
+// Vier neue Angebote. Von jeder Art, die man fliegen darf, hängt möglichst eins da; ein Botenflug ist immer dabei
+export function neuesBrett(K) {
+  const w = wuerfel(K.saat = (K.saat * 31 + 17) % 1000003), arten = Object.keys(JOBS).filter(t => hat(K, JOBS[t].brauch)), brett = [];
+  const reihe = ['bote', ...arten.filter(t => t !== 'bote').reverse(), ...Array.from({ length: 24 }, () => nimm(arten, w))];
+  for (const t of reihe) { if (brett.length >= 4) break; for (let i = 0; i < 4; i++) { const j = baueJob(K, t, w); if (j && !brett.some(b => b.name === j.name || b.punkte.join() === j.punkte.join())) { brett.push(j); break; } } }
+  K.brett = brett; return K;
+}
+
+// ---------------------------------------------------------------- Die Abrechnung nach dem Flug
+// r = Ergebnis der Reise (ueberland.js), bitteOk = Bitte erfüllt?, gelandetIn = Kennung des Platzes, an dem das Flugzeug jetzt steht (oder null)
+// Zurück: { zeilen: [{ text, betrag }], ruf (Veränderung), geschafft, lizenz }
+export function rechneAb(K, job, r, bitteOk, gelandetIn) {
+  const zeilen = [], bu = (text, betrag) => zeilen.push({ text, betrag: bucht(K, text, betrag) }), Z = platzVon(job.punkte[job.punkte.length - 1]), motive = job.typ === 'foto' || job.typ === 'rundflug';
+  const gesehen = !motive || r.motive, da = r.amZiel && !r.gesprungen && gesehen, ex = job.typ === 'pruefung'; let ruf = 0, lizenz = null;
+  if (da && !ex) { bu(job.name, job.lohn); if (bitteOk) bu(`Bonus: ${BITTEN[job.bitte].kurz}`, Math.round(job.lohn * PREIS.bonus / 5) * 5); }
+  if (r.liter > 0.5) bu(`${Math.round(r.liter)} Liter Sprit`, -Math.round(r.liter * PREIS.liter));
+  if (gelandetIn) bu(`Landegebühr ${platzVon(gelandetIn).name}`, -PREIS.gebuehr(platzVon(gelandetIn)));
+  if (r.bruch) bu('Werkstatt: dein Anteil', -PREIS.bruch);
+  if (da) { ruf = 1 + (r.landung >= 4 ? 1 : 0) + (bitteOk ? 1 : 0); if (!ex) { K.jobs++; K.je[job.typ] = (K.je[job.typ] || 0) + 1; } } else ruf = r.bruch ? -3 : r.gesprungen ? 0 : -1;
+  if (ex && da && r.sterne >= 3 && bitteOk) lizenz = job.lizenz;
+  const vor = K.ruf; K.ruf = klemme(K.ruf + ruf, 0, 100);
+  if (gelandetIn) K.ort = gelandetIn; neuesBrett(K); if (lizenz && !bestanden(K, lizenz)) lizenz = null;
+  return { zeilen, ruf: K.ruf - vor, geschafft: da, lizenz, warum: da ? '' : r.gesprungen ? 'Du bist im Flug gesprungen, deshalb gibt es keinen Lohn.' : r.amZiel && !gesehen ? 'Du warst nicht über dem Motiv, deshalb gibt es keinen Lohn.' : `Nicht in ${Z.name} angekommen, deshalb gibt es keinen Lohn.` };
+}
