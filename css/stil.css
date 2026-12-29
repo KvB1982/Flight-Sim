@@ -401,6 +401,7 @@ body.mit-touch #daten .dz { min-width: 48px; padding: 2px 3px; }
 
 /* ---- Aus dem zweiten Review (29.12.2026): Was man im Flug antippt, ist mindestens 44 Punkte hoch */
 .kNachricht { background: #3a2a12; border: 1px solid #ffc43c; border-radius: 10px; padding: 10px 14px; margin: 10px 0 0; }
+.kZiel { background: #14283a; border: 1px solid #3d7fb5; border-radius: 10px; padding: 10px 14px; margin: 10px 0 0; }
 body.mit-touch .gKnoepfe button, body.mit-touch #fuAntworten button, body.mit-touch #notfall button, body.mit-touch #sNeu, body.mit-touch #sGef button { min-height: 44px; }
 .zurueck { min-height: 44px; }
 @media (max-height: 500px) {

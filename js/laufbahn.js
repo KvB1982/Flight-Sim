@@ -2,25 +2,27 @@
 // Jeder Flug zählt, egal aus welchem Teil des Spiels: Lektion, Herausforderung, freier, ganzer oder geplanter Flug.
 //   buche(speicher, flug)  : trägt einen Flug ein (Flugzeit, Landungen, besuchte Plätze)
 //   lies(speicher)         : alles, was die Ränge und Abzeichen wissen müssen, in einem Zettel D
-//   RAENGE                 : vom Flugschüler zum Könner. Jeder Rang hat Bedingungen – ein neuer Rang ist ein Eintrag in der Liste.
+//   RAENGE                 : vom Flugschüler über den Berufspiloten zum Könner. Jeder Rang hat Bedingungen – ein neuer Rang ist ein Eintrag in der Liste.
 //   ABZEICHEN              : kleine Auszeichnungen – ein neues Abzeichen ist ein Eintrag in der Liste.
 //   pruefe(speicher)       : schaut nach, was neu dazugekommen ist, und merkt es sich
 //   naechster(D)           : was als Nächstes dran ist (für den großen Knopf auf der Startseite)
-// Die Ränge sind der Anfang der Karriere aus dem Konzept (Abschnitt 13). Berufspilot und Kapitän kommen mit den neuen Flugzeugen dazu.
+// Eine Leiter für alles (seit 29.12.2026): Ab „Alleinflieger“ gehören auch die Jobs und Lizenzen der Karriere (js/karriere.js) zum Weg.
 import { LEKTIONEN, ladeStand } from './schule.js';
 import { HERAUSFORDERUNGEN, ladeBeste } from './herausforderungen.js';
 import { ladeGefuehrt } from './gefuehrt.js';
 import { ladeBuch } from './checklisten.js';
 import { AUSFLUEGE } from './navigation.js';
 import { PLAETZE, platzVon } from './region.js';
+import { lade as ladeKarriere, hat, kannAnmelden, lizenzVon } from './karriere.js';
 
 export const SPEICHER = 'flugsim.laufbahn.v1';
-const LEER = { v: 1, zeit: 0, fluege: 0, nm: 0, landungen: 0, gut: 0, fuenf: 0, weich: null, serie: 0, serieBest: 0, nacht: 0, ils: 0, geplant: 0, sauber: 0, auftraege: 0, auftragTag: 0, ueberraschungen: 0, plaetze: {}, rang: 0, abzeichen: {} };
+const LEER = { v: 2, zeit: 0, fluege: 0, nm: 0, landungen: 0, gut: 0, fuenf: 0, weich: null, serie: 0, serieBest: 0, nacht: 0, ils: 0, geplant: 0, sauber: 0, auftraege: 0, auftragTag: 0, ueberraschungen: 0, plaetze: {}, rang: 0, abzeichen: {} };
 
 const merke = (speicher, a) => { try { speicher.setItem(SPEICHER, JSON.stringify(a)); } catch (e) { /* kein Speicher: dann zählt es nur bis zum Schließen */ } };
 // Die Akte laden. Beim allerersten Mal wird das alte Flugbuch übernommen, damit frühere Flüge nicht verloren sind.
 export function ladeAkte(speicher) {
-  try { const a = JSON.parse(speicher.getItem(SPEICHER)); if (a && a.v) return { ...LEER, ...a, plaetze: { ...a.plaetze }, abzeichen: { ...a.abzeichen } }; } catch (e) { /* dann eben neu */ }
+  // Fassung 1 kannte den Berufspiloten noch nicht: Wer dort Könner (4) war, bleibt es (5)
+  try { const a = JSON.parse(speicher.getItem(SPEICHER)); if (a && a.v) return { ...LEER, ...a, v: 2, rang: a.v < 2 && a.rang === 4 ? 5 : a.rang || 0, plaetze: { ...a.plaetze }, abzeichen: { ...a.abzeichen } }; } catch (e) { /* dann eben neu */ }
   const a = { ...LEER, plaetze: {}, abzeichen: {} };
   for (const b of ladeBuch(speicher)) {
     a.fluege++; a.zeit += b.flugZeit || 0; a.nm += b.bruch ? 0 : b.nm || 0;
@@ -65,11 +67,11 @@ export function lies(speicher) {
   const a = ladeAkte(speicher), schule = ladeStand(speicher), beste = ladeBeste(speicher);
   const st = id => beste[id] || 0;
   const gef = ladeGefuehrt(speicher).runde, gefFlug = ladeGefuehrt(speicher).koenigsdorf;
-  return { a, schule, st, gefuehrt: !!(gef && gef.ganz), gefuehrtFlug: !!(gefFlug && gefFlug.ganz), lektionen: LEKTIONEN.filter(l => schule[l.id]).length, sterne: HERAUSFORDERUNGEN.reduce((s, H) => s + st(H.id), 0), plaetze: Object.keys(a.plaetze).length };
+  return { a, schule, st, K: ladeKarriere(speicher), gefuehrt: !!(gef && gef.ganz), gefuehrtFlug: !!(gefFlug && gefFlug.ganz), lektionen: LEKTIONEN.filter(l => schule[l.id]).length, sterne: HERAUSFORDERUNGEN.reduce((s, H) => s + st(H.id), 0), plaetze: Object.keys(a.plaetze).length };
 }
 
 // ---------------------------------------------------------------- Ränge
-// Eine Bedingung: { text, ist(D), soll, tu(D) } – tu sagt, womit man ihr näher kommt: { art, id, titel, text } (art: gefuehrt, lektion, frei, ausflug, herausforderung)
+// Eine Bedingung: { text, ist(D), soll, tu(D) } – tu sagt, womit man ihr näher kommt: { art, id, titel, text } (art: gefuehrt, lektion, frei, ausflug, herausforderung, karriere)
 const alsLektion = D => { const l = LEKTIONEN.find(x => !D.schule[x.id]) || LEKTIONEN[LEKTIONEN.length - 1]; return { art: 'lektion', id: l.id, titel: 'Lektion ' + l.name.replace(' · ', ': '), text: l.kurz }; };
 const alsHerausforderung = id => () => { const H = HERAUSFORDERUNGEN.find(x => x.id === id); return { art: 'herausforderung', id, titel: H.name, text: H.kurz }; };
 // Der erste Ausflug, der zu einem Platz führt, an dem man noch nie gelandet ist – die kurzen und leichten zuerst
@@ -78,13 +80,26 @@ function alsAusflug(D) {
   const ziel = A => A.punkte[A.punkte.length - 1], neu = LEICHT.find(i => platzVon(ziel(AUSFLUEGE[i])) && !D.a.plaetze[ziel(AUSFLUEGE[i])]), nr = neu ?? LEICHT[0];
   return { art: 'ausflug', id: nr, titel: AUSFLUEGE[nr].name, text: AUSFLUEGE[nr].text };
 }
+// Ein Job am Schwarzen Brett: Welchen man nimmt, sucht man sich auf der Seite „Karriere“ selbst aus
+const alsJob = text => ({ art: 'karriere', id: 'job', titel: 'Job vom Schwarzen Brett', text });
+const jobs = () => alsJob('Such dir einen Flug aus. Du wirst dafür bezahlt.');
+// Der Weg zu einer Lizenz: Prüfung fliegen, sonst anmelden, sonst die Lizenz davor, sonst Jobs für Geld und Ruf
+function alsLizenz(id, D) {
+  const L = lizenzVon(id), K = D.K;
+  if (K.lizenzen[id]) return { art: 'karriere', id, titel: L.pruefung.name, text: 'Du bist angemeldet. Wiederholen kostet nichts.' };
+  if (kannAnmelden(K, L)) return { art: 'karriere', id, titel: `Lizenz „${L.name}“`, text: 'Geld und Ruf reichen. Melde dich zur Prüfung an.' };
+  const davor = L.wenn.find(b => b.lizenz && !hat(K, b.lizenz)); if (davor) return alsLizenz(davor.lizenz, D);
+  const fehlt = L.wenn.filter(b => b.ist(K) < b.soll).map(b => b.text); if (K.geld < L.kosten) fehlt.push(`${L.kosten - K.geld} € mehr`);
+  return alsJob(`Für die Lizenz „${L.name}“ fehlt noch: ${fehlt.join(', ')}.`);
+}
+const lizenz = id => ({ text: `Lizenz „${lizenzVon(id).name}“`, ist: D => hat(D.K, id) ? 1 : 0, soll: 1, tu: D => alsLizenz(id, D) });
 const landeUebung = () => ({ art: 'frei', id: 'anflug', titel: 'Landen üben', text: 'Du beginnst 4 km vor der Bahn und landest.' });
 const naechsteHerausforderung = D => { const H = HERAUSFORDERUNGEN.find(x => !D.st(x.id)) || HERAUSFORDERUNGEN.find(x => D.st(x.id) < 3) || HERAUSFORDERUNGEN[0]; return alsHerausforderung(H.id)(); };
 const kann = (id, text) => ({ text, ist: D => Math.min(1, D.st(id)), soll: 1, tu: alsHerausforderung(id) });
 
 export const RAENGE = [
   { id: 'schueler', name: 'Flugschüler', bild: '🎒', text: 'Alles beginnt am Boden.', bedingungen: [] },
-  { id: 'allein', name: 'Alleinflieger', bild: '🧢', text: 'Du kannst ein Flugzeug ganz allein starten und landen.',
+  { id: 'allein', name: 'Alleinflieger', bild: '🧢', text: 'Du kannst ein Flugzeug ganz allein starten und landen. Am Schwarzen Brett hängen jetzt Jobs für dich.',
     bedingungen: [
       { text: 'Die geführte Platzrunde mit Jule', ist: D => D.gefuehrt || D.schule.allein ? 1 : 0, soll: 1, tu: () => ({ art: 'gefuehrt', id: 'runde', titel: 'Geführte Platzrunde', text: 'Jule fliegt mit, hält das Spiel an und erklärt jeden Handgriff.' }) },
       { text: 'Alle acht Lektionen der Flugschule', ist: D => D.lektionen, soll: LEKTIONEN.length, tu: alsLektion }
@@ -92,19 +107,25 @@ export const RAENGE = [
   { id: 'privat', name: 'Privatpilot', bild: '🕶️', text: 'Du findest fremde Plätze und bringst Leute sicher ans Ziel.',
     bedingungen: [
       { text: 'Der geführte Flug nach Königsdorf', ist: D => D.gefuehrtFlug || D.a.geplant ? 1 : 0, soll: 1, tu: () => ({ art: 'gefuehrt', id: 'koenigsdorf', titel: 'Geführter Flug nach Königsdorf', text: 'Mit Jule zu einem anderen Platz: Plan lesen, funken, Kurs halten, sinken, landen.' }) },
+      { text: 'Drei Jobs vom Schwarzen Brett', ist: D => D.K.jobs, soll: 3, tu: jobs },
+      lizenz('gaeste'),
       { text: 'Fünf gute Landungen (mindestens 3 Sterne)', ist: D => D.a.gut, soll: 5, tu: landeUebung },
-      { text: 'Ein geplanter Flug mit mindestens 3 Sternen', ist: D => D.a.geplant, soll: 1, tu: alsAusflug },
       { text: 'Auf drei verschiedenen Plätzen gelandet', ist: D => D.plaetze, soll: 3, tu: alsAusflug },
       kann('seitenwind', 'Herausforderung „Starker Seitenwind“ geschafft'),
       kann('notlandung', 'Herausforderung „Notlandung im Feld“ geschafft')
     ] },
   { id: 'instrument', name: 'Instrumentenflieger', bild: '🌙', text: 'Nacht und Wolken halten dich nicht mehr auf.',
     bedingungen: [
-      kann('nacht', 'Herausforderung „Nachtlandung“ geschafft'), kann('decke', 'Herausforderung „Durch die Wolken“ geschafft'),
-      kann('durchstarten', 'Herausforderung „Durchstarten“ geschafft'), kann('ilsnuernberg', 'Herausforderung „ILS bis zum Minimum“ geschafft'),
+      kann('nacht', 'Herausforderung „Nachtlandung“ geschafft'), lizenz('nacht'), kann('decke', 'Herausforderung „Durch die Wolken“ geschafft'),
+      kann('durchstarten', 'Herausforderung „Durchstarten“ geschafft'), lizenz('instrumente'),
       { text: 'Zwei Stunden in der Luft', ist: D => Math.floor(D.a.zeit / 60), soll: 120, einheit: 'min', tu: alsAusflug }
     ] },
-  { id: 'koenner', name: 'Könner', bild: '🏅', text: 'Die Lerche kann dir nichts mehr vormachen. In der Karriere warten Bussard und Habicht.',
+  { id: 'beruf', name: 'Berufspilot', bild: '🧑‍✈️', text: 'Du fliegst schnelle und große Flugzeuge und lebst davon.',
+    bedingungen: [
+      lizenz('bussard'), lizenz('habicht'),
+      { text: 'Fünf Reisen mit Bussard oder Habicht', ist: D => (D.K.je.reise || 0) + (D.K.je.charter || 0), soll: 5, tu: () => alsJob('Nimm eine Geschäftsreise oder einen Charterflug.') }
+    ] },
+  { id: 'koenner', name: 'Könner', bild: '🏅', text: 'Dir kann kein Flugzeug mehr etwas vormachen.',
     bedingungen: [
       { text: '60 Sterne in den Herausforderungen', ist: D => D.sterne, soll: 60, tu: naechsteHerausforderung },
       { text: 'Auf acht verschiedenen Plätzen gelandet', ist: D => D.plaetze, soll: 8, tu: alsAusflug },
@@ -114,8 +135,9 @@ export const RAENGE = [
 export const erfuellt = (b, D) => b.ist(D) >= b.soll;
 // Wie weit ist man auf dem Weg zu einem Rang? 0…1, jede Bedingung zählt gleich viel
 export const anteil = (R, D) => R.bedingungen.length ? R.bedingungen.reduce((s, b) => s + Math.min(1, b.ist(D) / b.soll), 0) / R.bedingungen.length : 1;
-// Welcher Rang ist erreicht? Die Ränge gehen der Reihe nach – und einen erreichten Rang verliert man nie wieder.
-export function rangVon(D) { let n = 0; while (RAENGE[n + 1] && RAENGE[n + 1].bedingungen.every(b => erfuellt(b, D))) n++; return Math.max(n, Math.min(D.a.rang || 0, RAENGE.length - 1)); }
+// Welcher Rang ist erreicht? Die Ränge gehen der Reihe nach, und einen erreichten Rang verliert man nie wieder: Gezählt wird ab dort weiter,
+// auch wenn ein früherer Rang inzwischen neue Bedingungen hat.
+export function rangVon(D) { let n = Math.min(D.a.rang || 0, RAENGE.length - 1); while (RAENGE[n + 1] && RAENGE[n + 1].bedingungen.every(b => erfuellt(b, D))) n++; return n; }
 
 // Was ist als Nächstes dran? Die erste offene Bedingung des nächsten Rangs. Ist alles geschafft: die Herausforderungen mit den wenigsten Sternen.
 export function naechster(D) {
