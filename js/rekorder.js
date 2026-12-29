@@ -14,7 +14,7 @@ export const LAENGE_MAX = 45 * 60;   // länger als 45 Minuten wird nicht mitges
 export const KURZ = 10;              // Flüge unter 10 Sekunden werden nicht gemerkt
 export const MERKEN = 12;            // so viele Flüge bleiben auf dem Gerät
 
-const WOMIT = ['Tastatur', 'Handy', 'Neigen', 'Touch', 'Gamepad'], HILFEN = ['leicht', 'mittel', 'echt'];
+const WOMIT = ['Tastatur', 'Handy', 'Neigen', 'Touch', 'Gamepad'], HILFEN = ['leicht', 'mittel', 'echt', 'locker'];      // neue Stufen hinten anhängen, sonst liest man alte Aufzeichnungen falsch
 
 // Jede Spalte: Name, womit malgenommen wird (gespeichert werden ganze Zahlen, das spart viel Platz), und woher der Wert kommt.
 // f = Flugzeug, c = { e: Eingabe des Piloten, a: was nach der Hilfe ans Flugzeug geht, funk, roh: [rollGrad, nickGrad], hilfe, womit, raffer }

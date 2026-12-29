@@ -133,10 +133,12 @@ function melde(text, art = 'info', sek = 6) {
 }
 
 // ---------------------------------------------------------------- Flug beginnen
-let menueSeite = 'start'; // welche Seite des Menüs offen ist (siehe zeigeSeite)
+let kurzJetzt = false;     // zeigt die Daten-Tabelle in diesem Flug nur das Wichtigste? (beim Start gefragt, siehe datenKurz)
+let wetterFuer = null, menueSeite = 'start'; // welche Seite des Menüs offen ist (siehe zeigeSeite)
 // los(lektion, sofort): lektion = eine Lektion der Flugschule, ein Plan (Überlandflug), 'ganz', eine Herausforderung oder null (freier Flug).
 // Bei einer Herausforderung kommt zuerst die Lage-Karte; sofort = gleich los (Knopf „Gleich nochmal“).
 function los(lektion, sofort) {
+  kurzJetzt = datenKurz(); jobZeit = 0;
   rekEnde('neu');
   const gp = lektion && lektion.gefuehrt ? lektion : null;      // geführter Flug: { gefuehrt: RUNDE, art, ab, nur }
   if (gefKam) { E.kamera = gefKam; gefKam = null; }
@@ -271,7 +273,7 @@ const sonderBild = new SonderBild(welt.szene), sonderTaste = () => { if (!pause 
 $('evKnopf').onclick = () => { $('evKnopf').blur(); sonderTaste(); };
 function unterwegsSchritt(sek) {
   const U = unterwegs; if (U.sonder) sonderBild.schritt(f, sek); if (reise.fertig) { $('evZeile').classList.remove('an'); $('evKnopf').classList.remove('an'); return; }
-  if (tagAuftrag) tagAuftrag.schritt(f);
+  if (tagAuftrag) tagAuftrag.schritt(f); jobMerken(sek);
   U.schritt(f, sek);
   for (const m of U.meldungen.splice(0)) { melde(m.text, m.art, 9); if (m.art === 'gut') klang.fanfare(false); }
   if (U.zustand === 'karte' && !evPause) {
@@ -288,11 +290,19 @@ function unterwegsSchritt(sek) {
     if (dunst.t < 63 && dunst.bild <= 0) { dunst.bild = 1.5; const k = Math.min(1, dunst.t / 60); wetterJetzt = { ...dunst.wetter, sicht: Math.round(dunst.von * Math.pow(U.sicht / dunst.von, k)) }; welt.setzeWetter(wetterJetzt, dunst.basis, zeitJetzt); }
   }
 }
+// Alle fünf Sekunden in der Luft: im Stand der Karriere vermerken, dass dieser Job gerade läuft (siehe inDerLuft in js/karriere.js)
+let jobZeit = 0;
+function jobMerken(sek) {
+  const job = (reise.planAnfang || reise.plan).job; jobZeit -= sek; if (!job || jobZeit > 0 || reise.fertig || ergebnisAuf || flug.flugZeit <= 5) return; jobZeit = 5;
+  KA.merke(localStorage, KA.inDerLuft(KA.lade(localStorage), job, reise.spritStart - f.sprit / LITER));
+}
 // ---------------------------------------------------------------- Karriere (js/karriere.js): die Seite im Menü und der Start eines Jobs
 // Bussard und Habicht darf man fliegen, sobald man in der Karriere die Lizenz dafür hat (oder alles freigeschaltet ist)
 const flugzeugDa = art => !FLUGZEUGE[art].lizenz || !!E.allesOffen || KA.hat(KA.lade(localStorage), FLUGZEUGE[art].lizenz);
 const flugzeugJetzt = () => FLUGZEUGE[E.flugzeug] && FLUGZEUGE[E.flugzeug].lizenz && flugzeugDa(E.flugzeug) ? E.flugzeug : null;      // null = die Lerche
 const tankeFuer = (noetig, mindestens, art) => Math.min(art ? literVoll(art) : 200, Math.max(mindestens, Math.ceil(noetig / 10) * 10 + 10));
+// Anfänger = noch kein Alleinflieger und nichts von Hand freigeschaltet: Das Menü klappt ein, was man erst später braucht
+const anfaenger = () => !karriereOffen();
 const karriereOffen = () => E.allesOffen || E.karriereFrei || rangVon(lies(localStorage)) >= 1;
 function losJob(j) {
   const P = planVon({ ids: j.punkte, hoehe: j.hoehe, sprit: 0, flugzeug: j.flugzeug }), noetig = rechne({ ...P, sprit: Infinity }, WETTER[j.wetter || 'ruhig']).noetig;
@@ -787,6 +797,8 @@ welt.szene.add(ballon);
 const kam = new Kamera(welt, lerche, eingabe, E), blick = kam.blick;
 const gefAnsicht = new GefuehrtAnsicht(welt.kamera, lerche.cockpit, { navi: () => ansicht.naviOrt, weiter: gefWeiter, nochmal: gefNochmal, get touch() { return !!touch; } });
 const daten = new DatenTafel($('daten'));
+// Kurze Daten-Tabelle: bis zum Alleinflieger von allein, danach (oder wenn man selbst wählt) nach der Einstellung E.datenKurz
+const datenKurz = () => E.datenKurz ?? anfaenger();
 const V = new THREE.Vector3();          // Hilfs-Punkt für die Schilder beim Außencheck
 
 // ---------------------------------------------------------------- Malfläche für Instrumente
@@ -912,7 +924,7 @@ function bild(sek, ohneBild) {
   if (gef && !imMenue) gefBild(sek);
   maleAp();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
-  daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
+  daten.kurz = kurzJetzt && !gef; daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
   messeSchule();
   // Unter dem gemalten Brett ist kein Platz: Dort sitzen Gas und Knüppel über den Uhren, sonst unten in den Ecken bei den Daumen
   document.body.classList.toggle('brett-gemalt', !!touch && E.kamera === 'cockpit' && !geher && !blick.brettWeg && !blick.d3);
@@ -949,6 +961,11 @@ function zeigeSeite(name) {
 for (const b of document.querySelectorAll('#menue [data-zu]')) b.onclick = () => zeigeSeite(b.dataset.zu);
 function maleMenue() {
   zeigeSeite(menueSeite);
+  { // Für Anfänger liegt „Der ganze Flug“ unter „Für später“, und die Wetterwahl ist zugeklappt
+    const neu = anfaenger(), g = document.querySelector('#menue [data-zu="ganz"]'), ort = neu ? $('spaeter').querySelector('.kacheln') : document.querySelector('[data-seite="start"] > .kacheln');
+    if (g.parentElement !== ort) ort.insertBefore(g, neu ? null : ort.querySelector('[data-zu="herausforderungen"]')); $('spaeter').style.display = neu ? '' : 'none';
+    $('wetterKopf').textContent = `Wetter und Tageszeit: ${WETTER[E.wetter].name}, ${ZEITEN[E.zeit].name}`; if (wetterFuer !== neu) { wetterFuer = neu; $('wetterKasten').open = !neu; }
+  }
   { const g = ladeGefuehrt(localStorage).runde, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt').textContent = g ? `${n} Schritte sitzen` : 'Hier fängst du am besten an'; }
   { const g = ladeGefuehrt(localStorage).koenigsdorf, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt2').textContent = g ? `${n} Schritte sitzen` : 'Am besten nach der geführten Platzrunde'; }
   maleKarriereSeite();
@@ -1014,6 +1031,7 @@ function maleMenue() {
   $('bWeg').textContent = 'Flugweg in der Luft zeigen: ' + (E.weg ? 'an' : 'aus'); $('bWeg').classList.toggle('an', !!E.weg);
   $('bModell').textContent = 'Lerche: ' + (E.modell !== false ? 'fertiges 3D-Modell' : 'selbst gebaut'); $('bModell').classList.toggle('an', E.modell !== false);
   $('bCockpit').textContent = 'Cockpit: ' + (E.cockpit3d !== false ? '3D' : 'gemaltes Brett'); $('bCockpit').classList.toggle('an', E.cockpit3d !== false);
+  $('bDatenKurz').textContent = 'Daten-Tabelle zeigt: ' + (datenKurz() ? 'das Wichtigste' : 'alles');
   $('bDaten').textContent = 'Daten-Tabelle im Flug: ' + (E.daten !== false ? 'an' : 'aus') + ' (Tab)'; $('bDaten').classList.toggle('an', E.daten !== false);
   // Was auf den Kacheln der Startseite unten steht: der Stand je Modul
   const geschafft = LEKTIONEN.filter(l => stand[l.id]).length;
@@ -1113,6 +1131,7 @@ $('eMenue').onclick = menue;
 $('bWeg').onclick = () => { E.weg = !E.weg; merke(); maleMenue(); };
 $('bModell').onclick = () => { E.modell = E.modell === false; merke(); maleMenue(); };
 $('bCockpit').onclick = () => { E.cockpit3d = E.cockpit3d === false; merke(); maleMenue(); };
+$('bDatenKurz').onclick = () => { E.datenKurz = !datenKurz(); merke(); maleMenue(); };
 $('bDaten').onclick = () => { E.daten = E.daten === false; merke(); maleMenue(); };
 $('bUeberraschung').onclick = () => { E.ueberraschung = E.ueberraschung === false; merke(); maleMenue(); };
 $('bVerkehr').onclick = () => { E.verkehr = E.verkehr === false; merke(); maleMenue(); };
@@ -1166,6 +1185,7 @@ document.body.classList.toggle('mit-touch', !!touch);
 window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, schrittTun, get gef() { return gef; }, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
   }, planer, ansicht, unterlagen, zeigeReise, springe, sprungSchritt, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
+if (KA.aufraeumen(localStorage)) menueSeite = 'karriere';      // die Seite wurde mitten in einem Job neu geladen: abrechnen und die Nachricht zeigen
 maleMenue();
 if (frage.has('herausforderung')) { const H = herausforderungVon(frage.get('herausforderung')); if (H) { menueSeite = 'herausforderungen'; los(H, frage.has('sofort')); } }
 else if (frage.has('lektion')) { const l = LEKTIONEN.find(x => x.id === frage.get('lektion')); if (l) los(l); }

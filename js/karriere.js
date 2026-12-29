@@ -12,13 +12,14 @@ import { routen } from './routen.js';
 import { WETTER } from './atmosphaere.js';
 import { BITTEN } from './auftraege.js';
 import { LACKIERUNGEN, AUSBAUTEN, hatLack, hatAusbau } from './hangar.js';
+import { KUNDEN, MEHR_JE_HERZ, kundeVon, herzen, herzDazu } from './kunden.js';
 
 export const SPEICHER = 'flugsim.karriere.v1';
 export const PREIS = { liter: 2.2, bruch: 150, bruchVersichert: 50, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60, suche: 15 };
-const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [], lacke: {}, lack: 'werk', ausbau: {} };
+const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [], lacke: {}, lack: 'werk', ausbau: {}, kunden: {}, laeuft: null };
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k, lacke: { ...k.lacke }, ausbau: { ...k.ausbau } }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [], lacke: {}, ausbau: {} }; }
+export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k, lacke: { ...k.lacke }, ausbau: { ...k.ausbau }, kunden: { ...k.kunden } }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [], lacke: {}, ausbau: {}, kunden: {} }; }
 export const merke = (speicher, K) => { try { speicher.setItem(SPEICHER, JSON.stringify(K)); } catch (e) { /* dann nur bis zum Schließen */ } return K; };
 export const hat = (K, id) => !id || K.lizenzen[id] === 'da';
 
@@ -89,7 +90,8 @@ function planFuer(ids, wetter, flugzeug, mindestens = 4000) {
   const plan = { punkte, hoehe, sprit: Infinity, flugzeug }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 0.86 * literVoll(flugzeug)) return null;
   const F = flugplan(plan, WETTER[wetter]); return !F.stuecke.length || F.gekuerzt ? null : { hoehe, R };
 }
-export function baueJob(K, typ, w) {
+// kunde = ein Stammkunde (js/kunden.js) oder null
+export function baueJob(K, typ, w, kunde = null) {
   const T = JOBS[typ], S = platzVon(K.ort), wetter = T.wetter || nimm(T.zeit ? ['ruhig', 'leicht'] : MILD, w); let ids, wo;
   if (T.art === 'hin') {
     const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; const [von, bis] = T.weit || [18, S.id === 'nuernberg' ? 170 : 115]; return P !== S && d > von && d < bis && istZiel(P, T, K); }); if (!ziele.length) return null;      // Nürnberg liegt weit draußen
@@ -102,8 +104,8 @@ export function baueJob(K, typ, w) {
     ids = [S.id, a.id, ...(b ? [b.id] : []), S.id]; wo = { motiv: a.name + (b ? ' und ' + b.name : '') };
   }
   const P = planFuer(ids, wetter, T.flugzeug, T.hoehe); if (!P) return null;
-  const [bild, name, text, spruch] = nimm(T.texte, w), fuell = t => t.replace('{ziel}', wo.ziel).replace('{motiv}', wo.motiv);
-  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), ...(T.sonder ? { sonder: T.sonder } : {}), ...(spruch ? { spruch } : {}), min: Math.round(P.R.zeit) + (T.dazu || 0), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (T.gast && hatAusbau(K, 'sitze') ? 1.15 : 1) * (1 + K.ruf / 200) / 5) * 5 };
+  const T1 = nimm(T.texte, w), n = kunde ? herzen(K, kunde.id) : 0, [bild, name, text, spruch] = kunde ? [kunde.bild, kunde.jobs[typ][0], n ? kunde.saetze[n - 1] : `${kunde.name} fragt zum ersten Mal an.`, kunde.jobs[typ][1]] : T1, fuell = t => t.replace('{ziel}', wo.ziel).replace('{motiv}', wo.motiv);
+  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), ...(T.sonder ? { sonder: T.sonder } : {}), ...(spruch ? { spruch } : {}), ...(kunde ? { kunde: kunde.id } : {}), min: Math.round(P.R.zeit) + (T.dazu || 0), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (T.gast && hatAusbau(K, 'sitze') ? 1.15 : 1) * (1 + n * MEHR_JE_HERZ) * (1 + K.ruf / 200) / 5) * 5 };
 }
 // Vier neue Angebote (mit der Anzeige in der Zeitung fünf). Von jeder Art, die man fliegen darf, hängt möglichst eins da; ein Botenflug ist immer dabei
 export function neuesBrett(K) {
@@ -111,7 +113,9 @@ export function neuesBrett(K) {
   // Nach dem Botenflug kommt einer der gut bezahlten Jobs, danach alles bunt gemischt
   const misch = l => l.map(t => [w(), t]).sort((a, b) => a[0] - b[0]).map(q => q[1]), rest = arten.filter(t => t !== 'bote'), teuer = misch(rest.filter(t => ['reise', 'charter', 'nachtpost', 'kurier'].includes(t))).slice(0, 1);
   const reihe = ['bote', ...teuer, ...misch(rest.filter(t => !teuer.includes(t))), ...Array.from({ length: 24 }, () => nimm(arten, w))];
-  for (const t of reihe) { if (brett.length >= platz) break; for (let i = 0; i < 4; i++) { const j = baueJob(K, t, w); if (j && !brett.some(b => b.name === j.name || b.punkte.join() === j.punkte.join())) { brett.push(j); break; } } }
+  // Etwa jedes zweite Angebot kommt von einem Stammkunden, jeder hat höchstens eins
+  const wer = t => { const wahl = KUNDEN.filter(k => k.jobs[t] && !brett.some(b => b.kunde === k.id)), zahl = w(); return wahl.length && zahl < 0.5 ? wahl[Math.floor(zahl * 2 * wahl.length)] : null; };
+  for (const t of reihe) { if (brett.length >= platz) break; for (let i = 0; i < 4; i++) { const k = wer(t), j = baueJob(K, t, w, k); if (j && !brett.some(b => b.name === j.name || b.punkte.join() === j.punkte.join())) { brett.push(j); break; } } }
   K.brett = brett; return K;
 }
 
@@ -120,15 +124,21 @@ export function neuesBrett(K) {
 export const suchPreis = K => K.frei !== false ? 0 : PREIS.suche;
 export function andereAngebote(K) { const p = suchPreis(K); if (K.geld < p) return false; if (p) bucht(K, 'Andere Angebote gesucht', -p); K.frei = false; neuesBrett(K); return true; }
 // Einen Job in der Luft abbrechen: verflogener Sprit und ein Punkt Ruf (bei einer Prüfung nur der Sprit). K.nachricht steht einmal auf der Karriere-Seite.
-export function brichAb(K, job, liter) {
+export function brichAb(K, job, liter, neuGeladen) {
+  K.laeuft = null;
   const s = liter > 0.5 ? bucht(K, `Abgebrochen: ${job.name}, ${Math.round(liter)} Liter Sprit`, -Math.round(liter * PREIS.liter)) : 0, vor = K.ruf; if (job.typ !== 'pruefung') K.ruf = klemme(K.ruf - 1, 0, 100);
-  K.nachricht = `„${job.name}“ abgebrochen. Sprit: ${-s} €${K.ruf < vor ? ', Ruf: −1' : ''}. Der Job hängt noch am Brett.`; return K;
+  K.nachricht = `„${job.name}“ ${neuGeladen ? 'wurde mitten im Flug beendet' : 'abgebrochen'}. Sprit: ${-s} €${K.ruf < vor ? ', Ruf: −1' : ''}. Der Job hängt noch am Brett.`; return K;
 }
+
+// Damit man dem nicht durch Neuladen der Seite entkommt: Solange ein Job in der Luft ist, steht er im Stand (laeuft). Beim nächsten Start räumt aufraeumen auf.
+export const inDerLuft = (K, job, liter) => { K.laeuft = { name: job.name, typ: job.typ, liter: Math.round(liter * 10) / 10 }; return K; };
+export function aufraeumen(speicher) { const K = lade(speicher); if (!K.laeuft) return false; brichAb(K, K.laeuft, K.laeuft.liter, true); merke(speicher, K); return true; }
 
 // ---------------------------------------------------------------- Die Abrechnung nach dem Flug
 // r = Ergebnis der Reise (ueberland.js), bitteOk = Bitte erfüllt?, gelandetIn = Kennung des Platzes, an dem das Flugzeug jetzt steht (oder null)
 // Zurück: { zeilen: [{ text, betrag }], ruf (Veränderung), geschafft, lizenz }
 export function rechneAb(K, job, r, bitteOk, gelandetIn) {
+  K.laeuft = null;
   const zeilen = [], bu = (text, betrag) => zeilen.push({ text, betrag: bucht(K, text, betrag) }), Z = platzVon(job.punkte[job.punkte.length - 1]), motive = job.typ === 'foto' || job.typ === 'rundflug' || !!job.sonder;
   const gesehen = !motive || r.motive, da = r.amZiel && !r.gesprungen && gesehen, ex = job.typ === 'pruefung'; let ruf = 0, lizenz = null;
   if (da && !ex) { bu(job.name, job.lohn); if (bitteOk) bu(`Bonus: ${BITTEN[job.bitte].kurz}`, Math.round(job.lohn * PREIS.bonus / 5) * 5); }
@@ -137,7 +147,9 @@ export function rechneAb(K, job, r, bitteOk, gelandetIn) {
   if (r.bruch) bu('Werkstatt: dein Anteil', -(hatAusbau(K, 'schutz') ? PREIS.bruchVersichert : PREIS.bruch));
   if (da) { ruf = 1 + (r.landung >= 4 ? 1 : 0) + (bitteOk ? 1 : 0); if (!ex) { K.jobs++; K.je[job.typ] = (K.je[job.typ] || 0) + 1; } } else ruf = r.bruch ? -3 : r.gesprungen ? 0 : -1;
   if (ex && da && r.sterne >= 3 && bitteOk) lizenz = job.lizenz;
+  // Ein Stammkunde ist zufrieden, wenn auch seine Bitte erfüllt ist
+  const herz = da && bitteOk && job.kunde ? herzDazu(K, job.kunde) : null; if (herz && herz.geschenk) bu(`Geschenk von: ${kundeVon(job.kunde).name}`, herz.geschenk);
   const vor = K.ruf; K.ruf = klemme(K.ruf + ruf, 0, 100);
   if (gelandetIn) K.ort = gelandetIn; K.frei = true; neuesBrett(K); if (lizenz && !bestanden(K, lizenz)) lizenz = null;
-  return { zeilen, ruf: K.ruf - vor, geschafft: da, lizenz, warum: da ? '' : r.gesprungen ? 'Du bist im Flug gesprungen, deshalb gibt es keinen Lohn.' : r.amZiel && !gesehen ? job.sonder ? 'Unterwegs hat es nicht geklappt, deshalb gibt es keinen Lohn.' : 'Du warst nicht über dem Motiv, deshalb gibt es keinen Lohn.' : `Nicht in ${Z.name} angekommen, deshalb gibt es keinen Lohn.` };
+  return { zeilen, ruf: K.ruf - vor, geschafft: da, lizenz, herz, warum: da ? '' : r.gesprungen ? 'Du bist im Flug gesprungen, deshalb gibt es keinen Lohn.' : r.amZiel && !gesehen ? job.sonder ? 'Unterwegs hat es nicht geklappt, deshalb gibt es keinen Lohn.' : 'Du warst nicht über dem Motiv, deshalb gibt es keinen Lohn.' : `Nicht in ${Z.name} angekommen, deshalb gibt es keinen Lohn.` };
 }
