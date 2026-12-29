@@ -30,7 +30,7 @@ function einheit(art) {
   return EINHEIT[art];
 }
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(0, 0, 0, 'YXZ'), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), NM = new THREE.Matrix3(), FB = new THREE.Color();
-class Formen {
+export class Formen {
   constructor() { this.p = []; this.n = []; this.c = []; this.basis = null; }
   get leer() { return !this.p.length; }
   // Form (Einheitsgröße 1) mit Mitte (x, y, z), Größe (sx, sy, sz), Drehung um y (d), dann x (rx), dann z (rz)
@@ -62,7 +62,7 @@ class Formen {
   }
 }
 let STOFF = null, BODEN_STOFF = null;
-const formenStoff = () => STOFF || (STOFF = mitWolkenSchatten(new THREE.MeshLambertMaterial({ vertexColors: true }), 'formen'));
+export const formenStoff = () => STOFF || (STOFF = mitWolkenSchatten(new THREE.MeshLambertMaterial({ vertexColors: true }), 'formen'));
 const bodenStoff = () => BODEN_STOFF || (BODEN_STOFF = mitWolkenSchatten(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }), 'formenboden'));
 
 // ---------------------------------------------------------------- Schilder und Hallentore (ein gemaltes Bild je Platz)
@@ -372,15 +372,15 @@ function abfertigung(E, F, G, T, o) {
 }
 // Lage eines Flugzeugs: alles in f() steht in seinem Maß (x = links, z = vorn)
 const amFlugzeug = (F, o, f) => F.mit(o.x, 0, o.z, o.d, 0, f);
-function schleppFahrzeug(F, z) {
+export function schleppFahrzeug(F, z) {
   F.kiste(0, 0.25, z, 2.6, 0.95, 5.2, 0xf2f2ee); F.kiste(0, 1.2, z + 1.2, 1.9, 0.9, 1.5, 0x2b3540); F.kiste(0, 0.3, z - 3.6, 0.16, 0.16, 2.2, 0x777777);
   for (const a of [1.25, -1.25]) for (const b of [1.6, -1.6]) F.teil('rolle6', a, 0.45, z + b, 0.9, 0.35, 0.9, 0x1a1a1a, 0, 0, Math.PI / 2);
 }
-function gepaeckZug(F, x, z, n) {
+export function gepaeckZug(F, x, z, n) {
   F.kiste(x, 0.2, z + 3.4, 1.4, 1.0, 2.6, GELB); F.kiste(x, 1.2, z + 3.0, 1.2, 0.7, 1.0, 0x2b3540);
   for (let i = 0; i < n; i++) { F.kiste(x, 0.45, z - i * 3.2, 1.6, 0.14, 2.8, 0x555a5f); F.kiste(x, 0.6, z - i * 3.2, 1.5, 1.5, 1.55, i % 2 ? ALU : 0xc4ccd3); F.kiste(x, 2.1, z - i * 3.2, 1.7, 0.08, 2.9, [0x2c4f8a, 0xd8352a, 0x2c6a3a][i % 3]); }
 }
-function tankwagen(F, x, z) {
+export function tankwagen(F, x, z) {
   F.kiste(x, 0.5, z, 2.5, 0.5, 10, 0x3f4449); F.teil('rolle', x, 2.1, z - 1.2, 2.4, 7, 2.4, 0xf2f2ee, 0, Math.PI / 2); F.kiste(x, 1.0, z + 3.9, 2.5, 2.3, 2.1, 0x2c6a3a); F.kiste(x, 2.2, z + 4.96, 2.2, 0.9, 0.04, 0x26323c);
   for (const b of [3.8, -1.5, -3.6]) for (const a of [1.15, -1.15]) F.teil('rolle6', x + a, 0.5, z + b, 1, 0.4, 1, 0x1a1a1a, 0, 0, Math.PI / 2);
 }
@@ -389,11 +389,11 @@ function hubwagen(F, x, z, hoch) {                    // Bordküche: Kasten auf 
   for (const a of [-1.3, 1.3]) F.teil('kiste', x + a * 0.2, hoch / 2, z, 0.2, hoch * 1.05, 0.25, 0x777777, 0, 0, a * 0.5);
   for (const a of [1.6, -3.6]) for (const b of [1.15, -1.15]) F.teil('rolle6', x + a, 0.5, z + b, 0.4, 1, 1, 0x1a1a1a);
 }
-function foerderband(F, x, z, hoch) {
+export function foerderband(F, x, z, hoch) {
   F.kiste(x, 0.3, z, 6.5, 0.7, 1.9, 0xf0c22e); F.teil('kiste', x + 0.6, hoch / 2 + 0.6, z, 7.6, 0.25, 1.0, 0x2a2a2a, 0, 0, Math.atan2(hoch - 1, 7));
   for (const a of [2.2, -2.2]) for (const b of [0.9, -0.9]) F.teil('rolle6', x + a, 0.4, z + b, 0.35, 0.8, 0.8, 0x1a1a1a);
 }
-function bus(F, x, z, d) {
+export function bus(F, x, z, d) {
   F.mit(x, 0, z, d, 0, () => { F.kiste(0, 0.35, 0, 2.6, 2.7, 12, 0xf2f2ee); F.kiste(0, 1.5, 0, 2.64, 1.1, 11.4, 0x26323c); F.kiste(0, 0.75, 0, 2.63, 0.3, 12.02, 0x2c4f8a);
     for (const b of [4, -4]) for (const a of [1.2, -1.2]) F.teil('rolle6', a, 0.5, b, 1, 0.4, 1, 0x1a1a1a, 0, 0, Math.PI / 2); });
 }

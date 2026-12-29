@@ -56,5 +56,7 @@ jobs:
         run: node tools/bussard.mjs habicht
       - name: Verkehrsflugzeug Reiher 72 (Messwerte, Landung, Überlandflug)
         run: node tools/bussard.mjs reiher
+      - name: Umlauf und Abfertigung am Tor
+        run: node tools/umlauf.mjs
       - name: Bodenkarte und Vorfeld-Licht
         run: node tools/boden.mjs
