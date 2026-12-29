@@ -123,5 +123,12 @@ for (const art of ['voll', 'kurz', 'ohne']) {
 }
 }
 // ---- 7. Lernstand
-{ const d = {}, sp = { getItem: k => d[k] ?? null, setItem: (k, v) => { d[k] = v; } }; merkeGefuehrt(sp, 'runde', { gas: 'ueben', papi: 'ueben' }, true); merkeGefuehrt(sp, 'runde', { papi: 'sitzt' }, false); const a = ladeGefuehrt(sp).runde; ok('Lernstand', a.ganz === 1 && a.noten.gas === 'ueben' && a.noten.papi === 'sitzt'); }
+{ const d = {}, sp = { getItem: k => d[k] ?? null, setItem: (k, v) => { d[k] = v; } }, alle = n => Object.fromEntries(RUNDE.schritte.filter(x => !NUR_LESEN(x)).map((x, i) => [x.id, i < n || x.id === 'abfangen' ? 'sitzt' : 'ueben']));
+  merkeGefuehrt(sp, RUNDE, { gas: 'sitzt', papi: 'ueben' }, true); merkeGefuehrt(sp, RUNDE, { papi: 'sitzt' }, false); let a = ladeGefuehrt(sp).runde;
+  ok('Nur durchgetippt zählt nicht als geschafft', a.ganz === 0 && a.durch === 1 && a.noten.papi === 'sitzt');
+  merkeGefuehrt(sp, RUNDE, alle(9), false); a = ladeGefuehrt(sp).runde; ok('Nachgeübt: Landung und zwei Drittel der Schritte sitzen, jetzt geschafft', a.ganz === 1 && a.neu); }
+{ // Einzeln üben: Wer nichts tut, bekommt kein Lob; wer steuert, schon
+  const nr = RUNDE.schritte.findIndex(x => x.id === 'papi'), probe = e => { const f = neuesFlugzeug('lerche'), flug = new Flug(), G = new Gefuehrt(RUNDE, { ab: nr, nur: true }); G.beginne(f, flug); f.gas = G.neuesGas; G.weiter(f);
+    for (let t = 0; t < 100 && G.zustand === 'flug'; t += TAKT) { schritt(f, mitHilfe(e, f, 'leicht', TAKT, true), TAKT, { wind: () => [0, 0, 0], boden: bodenHoehe }); flug.schritt(f, TAKT); G.schritt(f, TAKT, e); } return G; };
+  const lahm = probe({ hoehe: 0, quer: 0, seite: 0, gas: RUNDE.schritte[nr].lage.gas, bremse: 0 }); ok('Einzeln üben ohne eigenes Zutun: kein Lob', lahm.vonAllein && !lahm.noten.papi, JSON.stringify([lahm.zustand, lahm.noten])); }
 console.log(schlecht ? `\n${schlecht} Fehler.` : '\nAlles in Ordnung.'); process.exit(schlecht ? 1 : 0);

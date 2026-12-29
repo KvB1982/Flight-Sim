@@ -76,14 +76,16 @@ export function mitHilfe(e, f, stufe, dt, fuesse) {
     // Trimmung wandert langsam dem Knüppel nach: Wer die Nase lange irgendwo hinhält, muss bald nicht mehr drücken oder ziehen.
     // Sie geht aber nur so weit, dass das Flugzeug losgelassen nie langsamer als etwa 60 Knoten wird.
     f.trimm = clamp(f.trimm + a.hoehe * 0.1 * dt, -1, Math.max(f.trimm, 0.3));
+    // Dicht über dem Boden ist die Hilfe strenger: tief = 1 am Boden, 0 ab 15 m (50 ft). Dort höchstens 8° Schräglage und kaum Nase runter – sonst streift der Flügel
+    const tief = clamp(1 - f.hoeheGrund / 15, 0, 1);
     // Nicht zu steil: Über 15° Nase hoch und unter 12° Nase runter hält die Hilfe dagegen
     const hochRate = -f.w[0];
-    a.hoehe = clamp(a.hoehe, clamp((-0.21 - f.nick) * 6 - hochRate * 1.2, -1, 1), clamp((0.26 - f.nick) * 6 - hochRate * 1.2, -0.4, 1));
+    a.hoehe = clamp(a.hoehe, clamp((-0.21 + 0.17 * tief - f.nick) * 6 - hochRate * 1.2, -1, 1), clamp((0.26 - f.nick) * 6 - hochRate * 1.2, -0.4, 1));
     // Nicht zu langsam: Kurz bevor die Strömung abreißt, lässt die Hilfe nicht weiter ziehen
     const frei = fluegel(f.T, f.alpha, f.klappen)[3] - f.alpha;                 // so viele Grad (im Bogenmaß) sind noch Luft bis zum Abriss
     if (frei < 0.07) a.hoehe = Math.min(a.hoehe, clamp((frei - 0.035) * 20, -0.5, 1));
     // Schräglage begrenzen und beim Loslassen sanft aufrichten
-    const grenze = 35 * Math.PI / 180, rollRate = f.w[2] * Math.sign(f.roll);    // rollRate + = wird noch schräger
+    const grenze = (35 - 27 * tief) * Math.PI / 180, rollRate = f.w[2] * Math.sign(f.roll);    // rollRate + = wird noch schräger
     if (Math.sign(a.quer) === Math.sign(f.roll) && a.quer !== 0) a.quer = Math.sign(a.quer) * Math.min(Math.abs(a.quer), clamp((grenze - Math.abs(f.roll)) * 4 - rollRate * 0.6, -1, 1));
     if (Math.abs(e.quer) < 0.06) {
       h.quer = clamp((h.quer || 0) - f.roll * 0.8 * dt, -0.3, 0.3);        // was dauerhaft schief zieht, wird ausgeglichen

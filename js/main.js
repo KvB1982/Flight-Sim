@@ -27,7 +27,7 @@ import { Ablauf, MODI, ladeBuch, ladeZustand, schreibeBuch, schreibeEintrag, min
 import { STELLEN, Geher, weltOrt } from './rundgang.js';
 import { buche, pruefe, lies, naechster, rangVon } from './laufbahn.js';
 import { maleKopf, maleAkte, maleLohn } from './akteansicht.js';
-import { RUNDE as GEF_RUNDE, FLUEGE, Gefuehrt, ladeGefuehrt, merkeGefuehrt } from './gefuehrt.js';
+import { RUNDE as GEF_RUNDE, FLUEGE, Gefuehrt, GENUG, geschafft, ladeGefuehrt, merkeGefuehrt } from './gefuehrt.js';
 import { GefuehrtAnsicht } from './gefuehrtansicht.js';
 import { Pilot } from './pilot.js';
 import { Flug, BRUCH_TEXT } from './flug.js';
@@ -119,9 +119,12 @@ const umwelt = { wind: (p, t) => luft.wind([p[0], p[1] - bodenHoehe(p[0], p[2]),
 
 // ---------------------------------------------------------------- Meldungen oben im Bild
 function melde(text, art = 'info', sek = 6) {
+  // Steht genau diese Meldung noch da, bleibt sie einfach länger stehen – sonst stapelt sich dieselbe Warnung über den Knöpfen
+  const alt = [...$('meldungen').children].find(m => m.textContent === text && !m.classList.contains('weg'));
+  if (alt) { clearTimeout(alt.uhr); alt.uhr = setTimeout(() => { alt.classList.add('weg'); setTimeout(() => alt.remove(), 600); }, sek * 1000); return; }
   const m = document.createElement('div'); m.className = 'meldung ' + art; m.textContent = text; $('meldungen').appendChild(m);
   while ($('meldungen').children.length > 3) $('meldungen').firstChild.remove();
-  setTimeout(() => { m.classList.add('weg'); setTimeout(() => m.remove(), 600); }, sek * 1000);
+  m.uhr = setTimeout(() => { m.classList.add('weg'); setTimeout(() => m.remove(), 600); }, sek * 1000);
 }
 
 // ---------------------------------------------------------------- Flug beginnen
@@ -171,7 +174,7 @@ function los(lektion, sofort) {
   ansicht.neu(reise, f); ansicht.planUm(E.plankurz || !!gp); if (reise) reise.anzeige = ansicht;
   // Ein Job aus der Karriere bringt Bitte, Wetter und Tageszeit selbst mit; gemessen wird wie beim Auftrag des Tages
   tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
-  unterwegs = plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false, ohneUmleiten: !!tagAuftrag, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
+  unterwegs = plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false, ohneUmleiten: !!tagAuftrag, gast: !tagAuftrag || !!tagAuftrag.A.gast || !!(KA.JOBS[tagAuftrag.A.typ] || {}).gast, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
   dunst = null; evZu();
   eingabe.e.gas = f.gas || s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true); gefAnsicht.zu();
@@ -284,12 +287,13 @@ const tankeFuer = (noetig, mindestens, art) => Math.min(art ? literVoll(art) : 2
 const karriereOffen = () => E.allesOffen || E.karriereFrei || rangVon(lies(localStorage)) >= 1;
 function losJob(j) {
   const P = planVon({ ids: j.punkte, hoehe: j.hoehe, sprit: 0, flugzeug: j.flugzeug }), noetig = rechne({ ...P, sprit: Infinity }, WETTER[j.wetter || 'ruhig']).noetig;
+  { const K = KA.lade(localStorage); if (K.nachricht) { K.nachricht = null; KA.merke(localStorage, K); } }
   menueSeite = 'karriere'; los({ ...P, sprit: tankeFuer(noetig, 60, j.flugzeug), bahn: true, job: j, wetter: j.wetter || 'ruhig', zeit: j.zeit || 'tag' });
 }
 function maleKarriereSeite() {
   const K = KA.lade(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
   $('kKarriere').textContent = offen ? `${KA.titel(K)} · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
-  maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { KA.neuesBrett(K); neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
+  maleKarriere($('karriereSeite'), K, offen, { fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
     pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) });
 }
 // Den nächsten Schritt beginnen: eine Lektion, ein Start im freien Flug, eine Herausforderung oder ein fertiger Ausflug
@@ -301,8 +305,8 @@ function schrittTun(N) {
   else losAusflug(AUSFLUEGE[N.id]);
 }
 // ---------------------------------------------------------------- Geführter Flug: Jule erklärt, hält an, spult zurück
-function gefSchritt(sek) {
-  gef.schritt(f, sek);
+function gefSchritt(sek, steuer) {
+  gef.schritt(f, sek, steuer);
   for (const t of gef.sagen.splice(0)) { $('sLehrer').textContent = t; $('sLehrer').className = 'warn'; lehrerZeit = 7 + t.length * 0.05; }
   lehrerZeit -= sek; if (lehrerZeit <= 0) $('sLehrer').textContent = '';
 }
@@ -333,9 +337,10 @@ window.addEventListener('keydown', ev => {
 // Am Ende: kein Notenblatt, sondern die Liste der Schritte. Jeder lässt sich einzeln üben.
 function zeigeGefuehrt() {
   const G = gef, ganz = !G.nur && !G.ab; gefAnsicht.zu(); ansicht.zu(); rekEnde('geführt'); ergebnisAuf = true; pause = true; $('schule').classList.remove('an');
-  const st = merkeGefuehrt(localStorage, G.F.id, G.noten, ganz)[G.F.id], L = G.liste().map(x => ({ ...x, note: st.noten[x.id] })), gut = L.filter(x => x.note === 'sitzt').length;
-  $('eTitel').textContent = ganz ? G.F.geschafft : 'Geübt: ' + G.F.schritte[G.ab].ziel; $('eSterne').textContent = '';
-  $('eText').textContent = `${gut} von ${L.length} Schritten sitzen.` + (gut < L.length ? ' Tippe einen Schritt an, um ihn einzeln zu üben – du beginnst dann gleich an der richtigen Stelle.' : ' Jetzt kannst du es ohne Halt fliegen.');
+  const st = merkeGefuehrt(localStorage, G.F, G.noten, ganz)[G.F.id], gutGenug = geschafft(G.F, ganz ? G.noten : st.noten), L = G.liste().map(x => ({ ...x, note: st.noten[x.id] })), gut = L.filter(x => x.note === 'sitzt').length;
+  $('eTitel').textContent = st.neu || (ganz && gutGenug) ? G.F.geschafft : ganz ? 'Einmal ganz herum! Jetzt üben wir noch ein bisschen.' : 'Geübt: ' + G.F.schritte[G.ab].ziel; $('eSterne').textContent = '';
+  $('eText').textContent = (G.vonAllein ? 'Das ging von allein gut, weil das Flugzeug schon richtig eingestellt war. Flieg den Schritt noch einmal und steuere selbst. ' : '') + `${gut} von ${L.length} Schritten sitzen.`
+    + (!st.ganz ? ` Geschafft ist der Flug, wenn die Landung und ${Math.ceil(L.length * GENUG)} Schritte sitzen.` : '') + (gut < L.length ? ' Tippe einen Schritt an, um ihn einzeln zu üben – du beginnst dann gleich an der richtigen Stelle.' : ' Jetzt kannst du es ohne Halt fliegen.');
   $('eLandung').textContent = ''; $('eBild').style.display = 'none'; $('eLeg').style.display = 'none'; $('eFehlerTitel').style.display = ''; $('eFehlerTitel').textContent = 'Deine Schritte'; $('eFehler').innerHTML = '';
   for (const x of L) { const li = document.createElement('li'), b = document.createElement('button'); b.className = 'klein gSchritt ' + (x.note || ''); b.textContent = `${x.note === 'sitzt' ? '✔ sitzt' : x.note ? '↺ nochmal üben' : '· noch offen'}: ${x.ziel}`; b.onclick = () => los({ gefuehrt: G.F, ab: x.nr, nur: true }); li.appendChild(b); $('eFehler').appendChild(li); }
   const art = G.nur ? 'voll' : G.art === 'voll' ? 'kurz' : 'ohne';
@@ -368,6 +373,8 @@ function zeigeFrei() {
   zeigeLohn(false); $('ergebnis').classList.add('an');
 }
 function menue() {
+  // Einen Job mitten in der Luft abbrechen: Der Sprit ist verflogen, und der Kunde ist enttäuscht. Am Boden vor dem Start kostet es nichts.
+  { const job = reise && (reise.planAnfang || reise.plan).job; if (job && !ergebnisAuf && flug.flugZeit > 5) { const K = KA.lade(localStorage); KA.brichAb(K, job, reise.spritStart - f.sprit / LITER); KA.merke(localStorage, K); } }
   rekEnde('menü'); if (gebucht) { const n = pruefe(localStorage); lohnOffen = { rang: n.rang || lohnOffen.rang, abzeichen: [...lohnOffen.abzeichen, ...n.abzeichen] }; gebucht = null; }
   if (gefKam) { E.kamera = gefKam; gefKam = null; } gef = null; gefAnsicht.zu(); document.body.classList.remove('gefuehrt');
   ap.neu(); pause = true; imMenue = true; reise = null; unterwegs = null; tagAuftrag = null; evZu(); pruefung = null; $('notfall').classList.remove('an'); verkehr = null; ansicht.neu(null, null); unterricht = null; ablauf = null; geher = null; brettAuf = false; ergebnisAuf = false;
@@ -883,7 +890,7 @@ function bild(sek, ohneBild) {
     if (unterricht) schuleSchritt(sek);
     if (pruefung) pruefSchritt(sek * mal, ilsErg);
     if (ablauf) ganzSchritt(sek);
-    if (gef) gefSchritt(sek);
+    if (gef) gefSchritt(sek, e);
     if (!gef && !unterricht && !pruefung && !ablauf && !reise) freiSchritt(sek);
     if (reise) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.schritt(f, sek * mal, flug, ablauf); if (unterwegs) unterwegsSchritt(sek * mal); }
     else if (!geher) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.freiSchritt(f, sek); }      // ohne Plan: nur die Karte (Taste M) mitführen
@@ -924,6 +931,7 @@ function wahl(id, liste, schluessel, text) {
 // nach einem Flug kommt man wieder auf die Seite des Moduls, mit dem man geflogen ist.
 function zeigeSeite(name) {
   menueSeite = name;
+  $('menue').classList.toggle('unterseite', name !== 'start');
   for (const d of document.querySelectorAll('#menue .mSeite')) d.classList.toggle('an', d.dataset.seite === name);
   $('menue').scrollTop = 0;
 }
@@ -934,7 +942,8 @@ function maleMenue() {
   { const g = ladeGefuehrt(localStorage).koenigsdorf, n = g ? Object.values(g.noten).filter(x => x === 'sitzt').length : 0; $('kGefuehrt2').textContent = g ? `${n} Schritte sitzen` : 'Am besten nach der geführten Platzrunde'; }
   maleKarriereSeite();
   // Auftrag des Tages: jeden Tag ein anderer kleiner Flug mit einer Bitte
-  { const tag = tagNr(), A = auftragFuer(tag), R = rechne(planVon(ausflugPlan(A)), WETTER[E.wetter]), da = lies(localStorage).a.auftragTag === tag, b = $('bAuftrag'); b.innerHTML = '<i></i><div><small></small><b></b><span></span><em></em></div>'; b.classList.toggle('fertig', da);
+  { const tag = tagNr(), A = auftragFuer(tag), R = rechne(planVon(ausflugPlan(A)), WETTER[E.wetter]), da = lies(localStorage).a.auftragTag === tag, b = $('bAuftrag'); b.innerHTML = '<i></i><div><small></small><b></b><span></span><em></em></div>'; b.classList.toggle('fertig', da); b.classList.toggle('spaeter', rangVon(lies(localStorage)) < 1);      // für Flugschüler klein: Zuerst kommt der Lernweg
+    
     b.querySelector('i').textContent = A.bild; b.querySelector('small').textContent = da ? 'Auftrag des Tages: erledigt ✔ Morgen kommt ein neuer.' : `Auftrag des Tages · etwa ${Math.round(R.zeit)} Minuten`;
     b.querySelector('b').textContent = A.name; b.querySelector('span').textContent = A.text; b.querySelector('em').textContent = BITTEN[A.bitte].text; b.onclick = () => losAusflug(A, { auftrag: A.id, tag }); }
   // Fertige Ausflüge: ein Tipp, und es geht los. ✔ = am Ziel schon einmal gelandet
@@ -956,13 +965,14 @@ function maleMenue() {
   });
   // Herausforderungen: nach Gruppen, alle gleich offen, mit den besten Sternen
   const best = ladeBeste(localStorage), hk = $('wHerausf'); hk.innerHTML = ''; let summe = 0;
+  const ANFANG = ['ziellandung', 'abend', 'platzrunde'];      // drei leichte zum Anfangen, gesperrt ist nichts
   for (const G of GRUPPEN) {
     const kopf = document.createElement('h3'); kopf.className = 'gruppe'; kopf.innerHTML = '<b></b> <span></span>'; kopf.querySelector('b').textContent = G.name; kopf.querySelector('span').textContent = G.text; hk.appendChild(kopf);
     const reihe = document.createElement('div'); reihe.className = 'lektionen'; hk.appendChild(reihe);
     for (const H of HERAUSFORDERUNGEN.filter(h => h.gruppe === G.id)) {
       const st = best[H.id] || 0, b = document.createElement('button'); summe += st;
       b.className = 'lektion' + (st ? ' fertig' : ''); b.innerHTML = `<b></b><span></span><i>${st ? sterne(st, 3) : best[H.id + ':versuche'] ? '☆☆☆' : 'neu'}</i>`;
-      b.querySelector('b').textContent = H.name; b.querySelector('span').textContent = H.kurz;
+      b.querySelector('b').textContent = (!st && ANFANG.includes(H.id) ? '🌱 ' : '') + H.name; b.querySelector('span').textContent = H.kurz + (!st && ANFANG.includes(H.id) ? ' · gut zum Anfangen' : '');
       b.onclick = () => los(H); reihe.appendChild(b);
     }
   }

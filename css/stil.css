@@ -398,3 +398,16 @@ body.gefuehrt #funk { z-index: 9; } body.gefuehrt.mit-touch #funk { top: calc(ma
 body.mit-touch #daten .dz { min-width: 48px; padding: 2px 3px; }
 /* Auf dem iPhone ist mit zwei Motoren kein Platz für alle Zellen */
 @media (max-height: 500px) { #daten:has([data-id="motoren"]) .dz:is([data-id="nick"], [data-id="trimm"]) { display: none; } }
+
+/* ---- Aus dem zweiten Review (29.12.2026): Was man im Flug antippt, ist mindestens 44 Punkte hoch */
+.kNachricht { background: #3a2a12; border: 1px solid #ffc43c; border-radius: 10px; padding: 10px 14px; margin: 10px 0 0; }
+body.mit-touch .gKnoepfe button, body.mit-touch #fuAntworten button, body.mit-touch #notfall button, body.mit-touch #sNeu, body.mit-touch #sGef button { min-height: 44px; }
+.zurueck { min-height: 44px; }
+@media (max-height: 500px) {
+  body.mit-touch #fuAntworten { gap: 4px; } body.mit-touch #notfall { gap: 4px; } body.mit-touch #fuKopf { font-size: 12px; }
+  /* Unterseiten im Menü: nur „Zurück“ und der Seitentitel in einer Zeile, ohne den großen Kopf */
+  #menue.unterseite h1, #menue.unterseite .unter { display: none; } #menue.unterseite .karte { padding-top: 8px; }
+  #menue.unterseite .zurueck { float: left; margin: 0 14px 0 0; } #menue.unterseite h2.titel { margin: 0; line-height: 44px; font-size: 19px; } #menue.unterseite h2.titel + * { clear: left; }
+}
+#bAuftrag.spaeter { padding: 6px 14px; background: #2a2416; border-color: #6b5a2c; min-height: 44px; } #bAuftrag.spaeter i { font-size: 22px; } #bAuftrag.spaeter b { font-size: 15px; } #bAuftrag.spaeter span, #bAuftrag.spaeter em { display: none; }
+@media (max-height: 500px) { body.mit-touch.mit-funk #meldungen, body.mit-touch.mit-funk.mit-daten #meldungen { top: 256px; } }

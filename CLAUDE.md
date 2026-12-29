@@ -182,6 +182,18 @@ Review mit zehn Befunden und Plan (Claude Doc): https://claude.ai/artifact/LKBEN
 - Das Skript läuft auch über den Blender-Konnektor in einer offenen Sitzung: Es arbeitet in einer eigenen Szene und räumt nur seine eigenen Sachen weg (`Werkstatt`).
 - **Geprüft:** jedes Teil ohne offene Kanten, Standbilder mit vollem Ausschlag (Heck, Flügel, ganzes Flugzeug), Cockpit, Sperber und Reiher mit laufendem und stehendem Motor. **Nicht geprüft:** Bewegung, echtes iPad. Die Schnittflächen sind glatt und einfarbig, die Räder rollen weiter nicht.
 
+## Zweites Review (29.12.2026, Fable 5.2) und was daraus wurde
+
+Befunde und Reihenfolge (Claude Doc): https://claude.ai/artifact/VG5Q3cD8oAgazk7Bkv8qTG. Punkt 1 und ein Teil von Punkt 2 sind gebaut. **Gilt vor älteren Angaben zu diesen Stellen.**
+
+- **Geführte Flüge:** „Geschafft“ (und die Bedingung für den Rang) gibt es nur, wenn man einmal ganz herum ist, die Landung sitzt und zwei Drittel der Schritte sitzen (`geschafft`, `GENUG` in `js/gefuehrt.js`); fehlende Schritte darf man einzeln nachüben. Wer das beim Einzel-Üben ohne eine einzige Eingabe schafft, bekommt kein Lob (`vonAllein`). `verpasst(was, wie, woran)`: am Boden `woran` angeben, sonst steht dort die Straße in der Luft.
+- **Einstieg:** In der geführten Platzrunde kommt das Vollgas nach der ersten Karte. Höhenmesser und Horizont erklärt Jule erst nach dem Abheben und vor der ersten Kurve. Der Auftrag des Tages ist bis zum Alleinflieger klein; drei Herausforderungen tragen 🌱 (`ANFANG` in `js/main.js`).
+- **Karriere:** Andere Angebote gibt es einmal je Flug umsonst, danach 15 € (`andereAngebote`). Einen Job in der Luft über „Menü“ abbrechen kostet den Sprit und einen Punkt Ruf (`brichAb`); wer die Seite neu lädt, entkommt dem noch. Der blasse Fluggast kommt nur, wenn jemand mitfliegt (`gast` in `JOBS` und `AUFTRAEGE`).
+- **Hilfe „Leicht“ dicht über dem Boden** (`tief` in `js/hilfen.js`): unter 50 ft höchstens 8 bis 35° Schräglage und kaum Nase runter. Vorher endete voll Querruder gleich nach dem Abheben mit einem Bruch.
+- **iPhone:** Jules Knöpfe, Funk-Antworten, Notfall-Knöpfe und „Neu anfangen“ sind mindestens 44 Punkte hoch, Unterseiten im Menü haben nur eine Zeile Kopf (`#menue.unterseite`). Dieselbe Meldung stapelt sich nicht mehr (`melde`).
+- **Offen aus dem Review:** eine Leiter statt zwei (Pilotenakte und Karriere), Ziele fürs Geld, neue Job-Arten, Einstiegs-Texte weiter kürzen, Vertonung (3D AI Studio ohne Guthaben), Zwischenstufe zwischen „Leicht“ und „Mittel“.
+- **Geprüft:** alle Prüfwerkzeuge, im Test-Browser im iPad- und iPhone-Format mit angetippten Knöpfen. **Nicht geprüft:** echtes Gerät, ein Kind.
+
 ## Karriere, Teil 1a: Geld, Ruf, Nebenjobs, Lizenzen (Stufe 7, seit 29.12.2026)
 
 - **`js/karriere.js`** (ohne three.js, Stand in `flugsim.karriere.v1`): Das Flugzeug steht an einem Platz (`ort`), dort hängen vier Angebote am Schwarzen Brett (`neuesBrett`, aus `JOBS` gewürfelt: Botenflug, Fotoflug, Rundflug mit Gästen, Nachtpost, Schlechtwetter-Kurier). Ein Job ist ein Überlandflug mit eigenem Wetter und eigener Tageszeit (`plan.job`, `plan.wetter`, `plan.zeit` in `los`) und einer Bitte aus `BITTEN` (Bonus 30 %). Nach dem Flug rechnet `rechneAb` Lohn, Bonus, Sprit, Landegebühr, Werkstatt und Ruf ab, das Flugzeug steht dann am Zielplatz. **Neuer Job = Eintrag in `JOBS`, neue Lizenz = Eintrag in `LIZENZEN`.**

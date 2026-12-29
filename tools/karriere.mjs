@@ -1,6 +1,6 @@
 // Prüft die Karriere (js/karriere.js):  node tools/karriere.mjs  [laut]
 // Angebote an jedem Platz, Abrechnung, Lizenzen, und ein ausgedachter Pilot, der Job für Job durch die ganze Karriere fliegt.
-import { lade, merke, neuesBrett, baueJob, rechneAb, anmelden, bestanden, kannAnmelden, hat, titel, JOBS, LIZENZEN, PREIS } from '../js/karriere.js';
+import { lade, merke, neuesBrett, baueJob, rechneAb, anmelden, andereAngebote, brichAb, bestanden, kannAnmelden, hat, titel, JOBS, LIZENZEN, PREIS } from '../js/karriere.js';
 import { PLAETZE, platzVon } from '../js/region.js';
 import { rechne, punktVon } from '../js/navigation.js';
 import { WETTER } from '../js/atmosphaere.js';
@@ -54,4 +54,6 @@ for (const [name, guete, bitte, pech] of [['mittelgut', 3.3, 0.6, 0.05], ['Anfä
   }
   ok(`Karriere „${name}“: alle Lizenzen in 4 bis 20 Spielstunden`, LIZENZEN.every(L => hat(K, L.id)) && min > 240 && min < 1200, `${fluege} Flüge, ${(min / 60).toFixed(1)} Stunden, ${JSON.stringify(da)}, Ruf ${K.ruf}, ${titel(K)}, ${leer}-mal pleite`);
 }
+{ const K = neuesBrett(lade(neu())), g = K.geld; ok('Andere Angebote: einmal je Flug umsonst, dann 15 €, ohne Geld gar nicht', andereAngebote(K) && K.geld === g && andereAngebote(K) && K.geld === g - 15 && (K.geld = 5, !andereAngebote(K)));
+  const K2 = neuesBrett(lade(neu())), r = K2.ruf; brichAb(K2, K2.brett[0], 10); ok('In der Luft abgebrochen: Sprit und ein Punkt Ruf', K2.geld === 120 - 22 && K2.ruf === r - 1 && /abgebrochen/.test(K2.nachricht)); }
 console.log(schlecht ? `\n${schlecht} Fehler.` : '\nAlles in Ordnung.'); process.exit(schlecht ? 1 : 0);

@@ -24,7 +24,7 @@ const note = (sterne, platz = 'lerchenfeld', sink = 150, aufBahn = true) => ({ s
   for (; schritte < 300; schritte++) {
     const D = lies(s); if (rangVon(D) === RAENGE.length - 1) break;
     const N = naechster(D), vorher = anteil(RAENGE[rangVon(D) + 1], D);
-    if (N.art === 'gefuehrt') { if (!FLUEGE[N.id]) { ok('Geführten Flug gibt es', false, N.id); break; } merkeGefuehrt(s, N.id, {}, true); buche(s, { zeit: 280, landungen: [note(3)] }); }
+    if (N.art === 'gefuehrt') { if (!FLUEGE[N.id]) { ok('Geführten Flug gibt es', false, N.id); break; } merkeGefuehrt(s, FLUEGE[N.id], Object.fromEntries(FLUEGE[N.id].schritte.map(x => [x.id, 'sitzt'])), true); buche(s, { zeit: 280, landungen: [note(3)] }); }
     else if (N.art === 'lektion') { if (!LEKTIONEN.find(l => l.id === N.id)) { ok('Lektion gibt es', false, N.id); break; } merkeStand(s, N.id, 2); buche(s, { zeit: 200, landungen: [] }); }
     else if (N.art === 'herausforderung') { if (!HERAUSFORDERUNGEN.find(h => h.id === N.id)) { ok('Herausforderung gibt es', false, N.id); break; } merkeBeste(s, N.id, 2); buche(s, { zeit: 180, landungen: [note(4)] }); }
     else if (N.art === 'frei') { if (!STARTS[N.id]) { ok('Start gibt es', false, N.id); break; } buche(s, { zeit: 150, landungen: [note(3)] }); }

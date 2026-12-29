@@ -13,8 +13,8 @@ import { WETTER } from './atmosphaere.js';
 import { BITTEN } from './auftraege.js';
 
 export const SPEICHER = 'flugsim.karriere.v1';
-export const PREIS = { liter: 2.2, bruch: 150, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60 };
-const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, brett: [], buch: [] };
+export const PREIS = { liter: 2.2, bruch: 150, gebuehr: P => P.gross ? 35 : P.belag === 'gras' ? 5 : 12, bonus: 0.3, tagesAuftrag: 60, suche: 15 };
+const START = { v: 1, geld: 120, ruf: 10, ort: 'lerchenfeld', lizenzen: {}, jobs: 0, je: {}, saat: 7, frei: true, brett: [], buch: [] };
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function lade(speicher) { try { const k = JSON.parse(speicher.getItem(SPEICHER)); if (k && k.v && platzVon(k.ort)) return { ...START, ...k }; } catch (e) { /* neue Karriere */ } return { ...START, lizenzen: {}, je: {}, brett: [], buch: [] }; }
@@ -28,9 +28,9 @@ export const JOBS = {
   bote: { name: 'Botenflug', brauch: null, satz: 1, art: 'hin', bitten: ['sanft', 'eilig', 'ruhig'], texte: [['📦', 'Ein Paket nach {ziel}', 'Klein, schwer, und auf der Rechnung steht „eilig“.'], ['🧀', 'Käse nach {ziel}', 'Vier Laibe Bergkäse. Bei Hitze wird es im Cockpit ungemütlich.'], ['🔧', 'Werkzeug nach {ziel}', 'Ein Mechaniker hat seinen Koffer hier vergessen.'],
     ['🌷', 'Blumen nach {ziel}', 'Zweihundert Tulpen für ein Fest. Geknickt will sie keiner.'], ['🩺', 'Laborproben nach {ziel}', 'Die Praxis braucht das Ergebnis noch heute.'], ['🐥', 'Küken nach {ziel}', 'Dreißig Stück, sehr laut und sehr empfindlich.']] },
   foto: { name: 'Fotoflug', brauch: null, satz: 1.05, art: 'rund', motive: 1, bitten: ['ruhig'], texte: [['📷', 'Luftbild: {motiv}', 'Die Gemeinde braucht ein neues Bild für ihre Webseite. Hinfliegen, genau darüber, zurück.'], ['🗺️', 'Kartenbild: {motiv}', 'Das Vermessungsamt will wissen, was sich verändert hat.']] },
-  rundflug: { name: 'Rundflug mit Gästen', brauch: 'gaeste', satz: 1.35, art: 'rund', motive: 2, bitten: ['ruhig', 'sanft'], texte: [['👨‍👩‍👧', 'Familienrundflug: {motiv}', 'Drei Gäste, ein Fotoapparat und viele Fragen.'], ['💍', 'Verlobungsflug: {motiv}', 'Er ist schrecklich nervös. Sie ahnt noch nichts.'], ['🎁', 'Geschenkflug: {motiv}', 'Der Gutschein lag unter dem Weihnachtsbaum.']] },
-  reise: { name: 'Geschäftsreise', brauch: 'bussard', satz: 1.5, art: 'hin', weit: [55, 175], flugzeug: 'bussard', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft'], texte: [['💼', 'Chefin nach {ziel}', 'Um drei beginnt ihre Sitzung. Mit der Bahn wäre sie zu spät.'], ['🎤', 'Eine Sängerin nach {ziel}', 'Sie singt sich auf dem Rücksitz schon einmal ein.'], ['🧑‍⚕️', 'Ein Ärzteteam nach {ziel}', 'Drei Leute, viel Gepäck und keine Zeit für den Stau.']] },
-  charter: { name: 'Charterflug', brauch: 'habicht', satz: 2.2, art: 'hin', weit: [75, 240], flugzeug: 'habicht', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft', 'schoen'], texte: [['⚽', 'Eine Fußballmannschaft nach {ziel}', 'Die halbe jedenfalls. Die andere Hälfte fährt Bus und ärgert sich.'], ['🎬', 'Filmteam nach {ziel}', 'Fünf Leute, neun Koffer und eine Kamera, die niemand außer ihnen anfassen darf.'], ['🏥', 'Spenderorgan nach {ziel}', 'Eine Kühlbox, ein Arzt, und in der Klinik läuft schon die Uhr.']] },
+  rundflug: { name: 'Rundflug mit Gästen', gast: true, brauch: 'gaeste', satz: 1.35, art: 'rund', motive: 2, bitten: ['ruhig', 'sanft'], texte: [['👨‍👩‍👧', 'Familienrundflug: {motiv}', 'Drei Gäste, ein Fotoapparat und viele Fragen.'], ['💍', 'Verlobungsflug: {motiv}', 'Er ist schrecklich nervös. Sie ahnt noch nichts.'], ['🎁', 'Geschenkflug: {motiv}', 'Der Gutschein lag unter dem Weihnachtsbaum.']] },
+  reise: { name: 'Geschäftsreise', gast: true, brauch: 'bussard', satz: 1.5, art: 'hin', weit: [55, 175], flugzeug: 'bussard', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft'], texte: [['💼', 'Chefin nach {ziel}', 'Um drei beginnt ihre Sitzung. Mit der Bahn wäre sie zu spät.'], ['🎤', 'Eine Sängerin nach {ziel}', 'Sie singt sich auf dem Rücksitz schon einmal ein.'], ['🧑‍⚕️', 'Ein Ärzteteam nach {ziel}', 'Drei Leute, viel Gepäck und keine Zeit für den Stau.']] },
+  charter: { name: 'Charterflug', gast: true, brauch: 'habicht', satz: 2.2, art: 'hin', weit: [75, 240], flugzeug: 'habicht', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft', 'schoen'], texte: [['⚽', 'Eine Fußballmannschaft nach {ziel}', 'Die halbe jedenfalls. Die andere Hälfte fährt Bus und ärgert sich.'], ['🎬', 'Filmteam nach {ziel}', 'Fünf Leute, neun Koffer und eine Kamera, die niemand außer ihnen anfassen darf.'], ['🏥', 'Spenderorgan nach {ziel}', 'Eine Kühlbox, ein Arzt, und in der Klinik läuft schon die Uhr.']] },
   nachtpost: { name: 'Nachtpost', brauch: 'nacht', satz: 1.6, art: 'hin', zeit: 'nacht', nurAsphalt: true, bitten: ['eilig', 'sanft'], texte: [['🌙', 'Nachtpost nach {ziel}', 'Morgen früh um sechs muss alles sortiert sein.'], ['🗞️', 'Die Morgenzeitung nach {ziel}', 'Druckfrisch und noch warm.']] },
   kurier: { name: 'Schlechtwetter-Kurier', brauch: 'instrumente', satz: 2.1, art: 'hin', wetter: 'tief', nurGross: true, bitten: ['schoen', 'sanft'], texte: [['🌧️', 'Eilkurier nach {ziel}', 'Bei diesem Wetter fliegt sonst niemand. Du landest mit dem ILS.'], ['🏥', 'Medizin nach {ziel}', 'Die Wolken hängen tief, aber die Klinik wartet.']] }
 };
@@ -96,6 +96,16 @@ export function neuesBrett(K) {
   K.brett = brett; return K;
 }
 
+// Andere Angebote suchen: einmal je Flug umsonst, danach kostet jedes Herumtelefonieren etwas (sonst würfelt man, bis der beste Job dahängt).
+// Wer das Geld nicht hat, bekommt keine neuen; ein Botenflug hängt immer da. Zurück: hat es geklappt?
+export const suchPreis = K => K.frei !== false ? 0 : PREIS.suche;
+export function andereAngebote(K) { const p = suchPreis(K); if (K.geld < p) return false; if (p) bucht(K, 'Andere Angebote gesucht', -p); K.frei = false; neuesBrett(K); return true; }
+// Einen Job in der Luft abbrechen: verflogener Sprit und ein Punkt Ruf (bei einer Prüfung nur der Sprit). K.nachricht steht einmal auf der Karriere-Seite.
+export function brichAb(K, job, liter) {
+  const s = liter > 0.5 ? bucht(K, `Abgebrochen: ${job.name}, ${Math.round(liter)} Liter Sprit`, -Math.round(liter * PREIS.liter)) : 0, vor = K.ruf; if (job.typ !== 'pruefung') K.ruf = klemme(K.ruf - 1, 0, 100);
+  K.nachricht = `„${job.name}“ abgebrochen. Sprit: ${-s} €${K.ruf < vor ? ', Ruf: −1' : ''}. Der Job hängt noch am Brett.`; return K;
+}
+
 // ---------------------------------------------------------------- Die Abrechnung nach dem Flug
 // r = Ergebnis der Reise (ueberland.js), bitteOk = Bitte erfüllt?, gelandetIn = Kennung des Platzes, an dem das Flugzeug jetzt steht (oder null)
 // Zurück: { zeilen: [{ text, betrag }], ruf (Veränderung), geschafft, lizenz }
@@ -109,6 +119,6 @@ export function rechneAb(K, job, r, bitteOk, gelandetIn) {
   if (da) { ruf = 1 + (r.landung >= 4 ? 1 : 0) + (bitteOk ? 1 : 0); if (!ex) { K.jobs++; K.je[job.typ] = (K.je[job.typ] || 0) + 1; } } else ruf = r.bruch ? -3 : r.gesprungen ? 0 : -1;
   if (ex && da && r.sterne >= 3 && bitteOk) lizenz = job.lizenz;
   const vor = K.ruf; K.ruf = klemme(K.ruf + ruf, 0, 100);
-  if (gelandetIn) K.ort = gelandetIn; neuesBrett(K); if (lizenz && !bestanden(K, lizenz)) lizenz = null;
+  if (gelandetIn) K.ort = gelandetIn; K.frei = true; neuesBrett(K); if (lizenz && !bestanden(K, lizenz)) lizenz = null;
   return { zeilen, ruf: K.ruf - vor, geschafft: da, lizenz, warum: da ? '' : r.gesprungen ? 'Du bist im Flug gesprungen, deshalb gibt es keinen Lohn.' : r.amZiel && !gesehen ? 'Du warst nicht über dem Motiv, deshalb gibt es keinen Lohn.' : `Nicht in ${Z.name} angekommen, deshalb gibt es keinen Lohn.` };
 }

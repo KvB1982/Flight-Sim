@@ -1,6 +1,6 @@
 // Flugsimulator – die Karriere auf dem Bildschirm: die Seite „Karriere“ (Kopf, Schwarzes Brett, Lizenzen, Kontobuch) und die Abrechnung
 // nach dem Flug. Gerechnet wird in js/karriere.js.
-import { LIZENZEN, hat, kannAnmelden, titel, lizenzVon } from './karriere.js';
+import { LIZENZEN, hat, kannAnmelden, titel, lizenzVon, suchPreis } from './karriere.js';
 import { BITTEN } from './auftraege.js';
 import { platzVon } from './region.js';
 import { FLUGZEUGE } from './flugzeuge.js';
@@ -16,6 +16,7 @@ export function maleKarriere(k, K, offen, tu) {
     el('p', '', 'Zahlende Kunden vertrauen nur jemandem, der allein fliegen kann. Schaff zuerst den Rang „Alleinflieger“: die geführte Platzrunde und die acht Lektionen der Flugschule.', k);
     el('button', '', '🎓 Zur Flugschule', k).onclick = tu.schule; el('button', 'klein', 'Ich kann schon fliegen: Karriere jetzt freischalten', k).onclick = tu.frei; return;
   }
+  if (K.nachricht) el('p', 'kNachricht', K.nachricht, k);
   const z = el('div', 'akZahlen', null, k);
   for (const [wert, was] of [[euro(K.geld), 'auf dem Konto'], [`${K.ruf} von 100`, 'Ruf'], [titel(K), `${K.jobs} ${K.jobs === 1 ? 'Job' : 'Jobs'} erledigt`], [platzVon(K.ort).name, 'hier steht dein Flugzeug']]) { const d = el('div', '', null, z); el('b', '', wert, d); el('span', '', was, d); }
   el('h2', '', `Schwarzes Brett in ${platzVon(K.ort).name}`, k);
@@ -26,7 +27,7 @@ export function maleKarriere(k, K, offen, tu) {
     el('em', '', euro(j.lohn), x);
   }
   if (!K.brett.length) el('p', '', 'Hier hängt gerade nichts. Schau nach neuen Angeboten.', b);
-  el('button', 'klein', '↻ Andere Angebote ansehen', k).onclick = tu.neueAngebote;
+  { const p = suchPreis(K), b = el('button', 'klein', p ? `↻ Andere Angebote suchen (${euro(p)})` : '↻ Andere Angebote suchen (einmal je Flug umsonst)', k); b.disabled = K.geld < p; b.onclick = tu.neueAngebote; }
   el('p', 'hinweis', 'Vom Lohn gehen Sprit und Landegebühr ab. Je besser dein Ruf, desto höher der Lohn. Neue Angebote gibt es dort, wo du landest.', k);
   el('h2', '', 'Lizenzen', k);
   for (const L of LIZENZEN) {
