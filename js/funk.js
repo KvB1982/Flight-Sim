@@ -110,8 +110,9 @@ export class Funk {
     while (!this.fertig && SPRUECHE[this.nr].vorbei(f, l)) this.nr++; }
   // jedes Bild: Ist ein Funkspruch dran? Ist einer verpasst?
   schritt(f, l, dt) {
-    if (this.fertig) return;
+    if (this.fertig || (this.gesperrt && !this.frage)) return;      // gesperrt: Jule sagt, wann gefunkt wird
     const S = SPRUECHE[this.nr];
+    if (this.ohne && this.ohne.includes(S.id)) { this.nr++; return; }      // im geführten Flug übernimmt Jule manche Meldung
     this.wart -= dt;
     if (!this.frage) {
       if (S.vorbei(f, l)) { this.verpasst.push(S.name); this.nr++; this.stufe = 0; return; }

@@ -2,18 +2,24 @@
 // Den Ablauf rechnet js/gefuehrt.js. Hier steht nur, wo auf dem Bildschirm die Dinge liegen, auf die Jule zeigt (orte).
 import { NUR_LESEN } from './gefuehrt.js';
 import { brettOrte } from './instrumente.js';
+import { ORTE, anflugStrasse } from './gefuehrt_flug.js';
 
 const THREE = window.THREE, $ = id => document.getElementById(id);
 const el = (tag, cls, text, eltern) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (eltern) eltern.appendChild(e); return e; };
 const UHR = { fahrt: 'fahrt', hoehe: 'hoehe', horizont: 'horizont', vario: 'vario', kurs: 'kurs' };                        // Uhr im Brett
 const ZELLE = { fahrt: 'fahrt', hoehe: 'hoehe', vario: 'steig', kurs: 'kurs', gas: 'gas', klappen: 'klappen' };              // Zelle in der Daten-Tabelle
 const KNOPF = { gas: '.touch .schub', klappen: '.touch .klappenKnopf' };                                                    // Hebel und Knöpfe der Finger-Steuerung
+const KASTEN = { plan: '#plankurz.an', funk: '#funk.an', karte: '#flugkarte.an' };                                          // Kästen im Flug von A nach B
+let STRASSE = null;
 // Dinge draußen: Punkte in der Welt (Lerchenfeld, Bahn 36). f = Flugzeug, für alles, was vor der Nase liegt
 const DRAUSSEN = {
   windsack: () => [[27, 3, 200], [33, 8, 200]],
   mitte: f => { const z = Math.max(f.p[2] + 60, 20); return [[-6, 0, z], [6, 0, z], [0, 0, Math.max(z + 60, 990)]]; },
   bahnende: () => [[-14, 0, 1000], [14, 0, 1000], [0, 9, 1000]],
   bahn: () => [[-14, 0, 0], [14, 0, 0], [-14, 0, 1000], [14, 0, 1000]],
+  aufsetzpunkt: () => ORTE.aufsetzpunkt, bahnendeK: () => ORTE.bahnendeK,
+  // das Stück der hellen Straße etwa 900 m voraus
+  strasse: f => { STRASSE ??= anflugStrasse(); let n = 0, d = 1e9; STRASSE.forEach((p, i) => { const e = Math.hypot(p.x - f.p[0], p.z - f.p[2]); if (e < d) { d = e; n = i; } }); const p = STRASSE[Math.min(STRASSE.length - 1, n + 36)]; return [[p.x - 30, p.y - 22, p.z], [p.x + 30, p.y + 22, p.z]]; },
   papi: () => [[18, 0, 150], [33, 0, 150], [26, 4, 150]]
 };
 
@@ -34,7 +40,8 @@ export class GefuehrtAnsicht {
     };
     if (UHR[name] && d3) { const u = this.cockpit.ort(UHR[name]); punkte(u, 4); }
     else if (UHR[name] && brett) { const B = brettOrte(W, H), [x, y] = B[UHR[name]]; r.push([x - B.r - 4, y - B.r - 4, B.r * 2 + 8, B.r * 2 + 8]); }
-    if (KNOPF[name]) dom(KNOPF[name]);
+    if (KNOPF[name]) dom(KNOPF[name]); if (KASTEN[name]) dom(KASTEN[name]);
+    if (name === 'navi') { const n = this.tu.navi(); if (n) r.push([n[0] - 4, n[1] - 4, n[2] + 8, n[3] + 8]); }
     if (!r.length && d3 && (name === 'gas' || name === 'klappen')) punkte(this.cockpit.ort(name), 14);
     if (ZELLE[name]) dom(`#daten.an [data-id="${ZELLE[name]}"]`);
     if (DRAUSSEN[name]) punkte(DRAUSSEN[name](f), 16);

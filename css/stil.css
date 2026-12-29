@@ -331,7 +331,7 @@ h3.gruppe { margin: 18px 0 6px; font-size: 16px; } h3.gruppe b { color: #ffc43c;
 .gKnoepfe { display: flex; gap: 10px; margin-top: 10px; position: sticky; bottom: -14px; padding: 6px 0 2px; background: rgba(23, 32, 42, 0.97); } .gKnoepfe button { flex: 1; font-weight: 700; padding: 12px; }
 #sGef { display: flex; gap: 8px; align-self: center; pointer-events: auto; } #sGef button { padding: 8px 14px; font-size: 14px; background: rgba(20, 28, 36, 0.85); color: #e9eef2; }
 body.gefuehrt #meldungen, body.gefuehrt .t-oben .knopf:not(.menueKnopf), body.gefuehrt .t-rechts .t-spalte, body.gefuehrt .t-pedale { display: none; }
-#bGefuehrt { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; margin-top: 12px; background: #1f5fae; border-color: #46dcff; } #bGefuehrt b { font-size: 20px; } #bGefuehrt span { font-size: 14px; color: #dcebfb; } #bGefuehrt em { font-style: normal; font-size: 13px; color: #ffc43c; }
+#bGefuehrt, #bGefuehrt2 { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; margin-top: 12px; background: #1f5fae; border-color: #46dcff; } #bGefuehrt b, #bGefuehrt2 b { font-size: 20px; } #bGefuehrt span, #bGefuehrt2 span { font-size: 14px; color: #dcebfb; } #bGefuehrt2 em, #bGefuehrt em { font-style: normal; font-size: 13px; color: #ffc43c; }
 button.gSchritt { font-size: 15px; padding: 8px 12px; margin: 3px 0; color: #e9eef2; text-align: left; } .gSchritt.sitzt { border-color: #5fd07a; } .gSchritt.ueben { border-color: #ffc43c; }
 @media (max-height: 500px) { #gef { max-height: 62vh; padding: 8px 12px 10px; width: min(64vw, 680px); } #gef p { font-size: 13px; margin-top: 4px; } #gef .gWarum { display: none; } #gef .gTipp, #gef details, #gef details p { font-size: 12px; } #gef.unten { bottom: 50px; max-height: 47vh; } .gKnoepfe button { padding: 8px; font-size: 14px; } .gKopf b { font-size: 14px; } #sGef button { padding: 6px 10px; font-size: 12px; } }
 
@@ -360,4 +360,16 @@ body.mit-touch:not(.brett-gemalt) #notfall { top: max(110px, calc(var(--feuer-un
   body.mit-touch:not(.in-schule) #daten:not(.cockpit):not(.oben) { top: calc(max(8px, env(safe-area-inset-top)) + 40px); }
   body.mit-touch.mit-daten:has(#daten:not(.cockpit):not(.oben)) #plankurz { top: calc(max(8px, env(safe-area-inset-top)) + 82px); }
   body.mit-touch.mit-daten:has(#daten:not(.cockpit):not(.oben)) #plankurz table { display: none; }
+}
+
+/* ---- Geführter Flug nach Königsdorf: grüne Funk-Antwort, Karte oben, damit Jules Karte darunter passt. Fertige Ausflüge: Knopf und „Plan“ */
+#fuAntworten button.richtig { border-color: #5fd07a; background: rgba(38, 92, 56, 0.9); }
+body.gef-karte #flugkarte { top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); height: 46vh; } body.gef-karte #flugkarte button { display: none; }
+body.gefuehrt #funk { z-index: 9; } body.gefuehrt.mit-touch #funk { top: calc(max(var(--schule-unten, 0px), 56px) + 8px); }
+#wAusfluege { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); } .ausflug { display: flex; gap: 6px; } .ausflug .lektion { flex: 1; margin: 0; } .ausflug .klein { align-self: stretch; margin: 0; }
+@media (min-height: 501px) { body.gefuehrt.mit-touch #plankurz.an { top: calc(max(var(--schule-unten, 0px), 150px) + 8px); } body.gefuehrt.gef-halt.mit-touch #plankurz.an { top: 104px; } }
+@media (max-height: 500px) {      /* iPhone: im Flug zeigt die Daten-Tabelle das Soll, der Planzettel ist nur beim Erklären zu sehen */
+  body.gefuehrt:not(.gef-halt) #plankurz.an { display: none; }
+  body.gefuehrt.gef-halt.mit-touch #funk { top: 6px; } body.gefuehrt.gef-halt.mit-funk #gef.unten { bottom: 6px; max-height: 50vh; } body.gefuehrt.gef-halt.mit-funk #gef.unten .gTipp { display: none; }
+  body.gef-karte #flugkarte { height: 44vh; } body.gef-karte #fkText { font-size: 11px; }
 }

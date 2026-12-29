@@ -8,6 +8,7 @@ import { Landschaft } from './landschaft.js';
 import { baueFlugplatz, modelleNachbauen } from './flugplatzbau.js';
 import { flaechen } from './flugplaetze.js';
 import { WetterBild } from './wetterbild.js';
+import { anflugStrasse } from './gefuehrt_flug.js';
 import { Himmel, Schlagschatten, mitWolkenSchatten } from './himmel.js';
 
 const THREE = window.THREE;
@@ -66,7 +67,7 @@ export class Welt {
     this.szene.fog = new THREE.Fog(0xbcd3e6, 4000, 95000);            // klare Sicht: Von München aus sieht man die Alpen
     this.baueHimmel(); this.baueLicht(); this.baueGelaende(); this.bauePlatz(); this.baueSchatten();
     // Flugwege in der Luft: die Platzrunde (Tore alle 600 m) und der Anflug-Tunnel (Tore alle 250 m). main.js schaltet sie an und aus.
-    this.wege = { runde: this.baueWeg(platzrunde(), 600, 34, 22), anflug: this.baueWeg(anflugweg(), 250, 26, 17) }; this.weg = this.wege.runde;
+    this.wege = { runde: this.baueWeg(platzrunde(), 600, 34, 22), anflug: this.baueWeg(anflugweg(), 250, 26, 17), koenigsdorf: this.baueWeg(anflugStrasse(), 500, 32, 22) }; this.weg = this.wege.runde;
     this.wetterBild = new WetterBild(this);      // Wolkendecke, Sicht, Nacht und Lichter (Stufe 5, js/wetterbild.js)
     this.groesse();
     window.addEventListener('resize', () => this.groesse());
@@ -164,7 +165,7 @@ export class Welt {
   // damit man sie wie eine Straße unter sich sieht (genau auf Augenhöhe wäre sie nur ein Strich). Wer über ihr bleibt
   // und durch die Tore fliegt, fliegt richtig. Nah am Boden (Start und Aufsetzen) hört sie auf.
   baueWeg(punkte, torAbstand, RB, RH) {
-    const TIEFER = 28, BREIT = 46, P = punkte.filter(p => p.y > TIEFER + 8), gr = new THREE.Group();
+    const TIEFER = 28, BREIT = 46, P = punkte.filter(p => p.y - (p.b || 0) > TIEFER + 8), gr = new THREE.Group();
     const ort = [], uv = [], idx = [];
     P.forEach((p, i) => {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = (b.z - a.z) / l, nz = -(b.x - a.x) / l;
