@@ -131,6 +131,31 @@ FLUGZEUGE.habicht = { ...FLUGZEUGE.bussard,
   kurz: 'Zwei Motoren, sechs Plätze, noch schneller. Räder: Umschalt + F oder Knopf „Räder“. Abheben mit 82 kn, Endanflug 92 bis 99 kn. Fällt ein Motor aus, nie langsamer als 75 kn.',
   schild: ['HABICHT 58', 'Lerchenwerke · zweimotorig', 'RÄDER HÖCHSTENS 150 KN · KLAPPEN 130 KN', 'EIN MOTOR: NIE LANGSAMER ALS 75 KN', 'EIN MOTOR: BESTES STEIGEN MIT 100 KN']
 };
+// Der Reiher 72: Verkehrsflugzeug mit zwei Propeller-Turbinen und 72 Sitzen (Stufe 8, Linie). Dasselbe Muster, das als anderer Verkehr herumfliegt.
+// Gut 20 Tonnen: Er reagiert träge und braucht lange, bis er schneller oder langsamer wird. Landen kann er nur auf langen Bahnen (bahnMin, Meter).
+// cockpit = so weit vor und über dem Schwerpunkt sitzt die Kabine der Piloten; heimat = von diesem Platz aus startet der freie Flug; turbine = kein Kolbenmotor, das Gas kommt mit Verzögerung.
+FLUGZEUGE.reiher = { ...FLUGZEUGE.habicht,
+  name: 'Reiher 72', leer: 13500, zuladung: 5800, tank: 5000, traeg: [340000, 520000, 230000],
+  flaeche: 61, spann: 27, tiefe: 2.3, ca0: 0.42, caMax: 1.72, caKlappe: 1.0, caMaxKlappe: 1.0, cw0: 0.031, cwK: 0.034, cwKlappe: 0.055, cwFahrwerk: 0.018,
+  motoren: [3.95, -3.95], leistung: 4200000, propGut: 0.86, propV0: 60, propDreh: 0.02, verbrauch: 0.32, leerlauf: 420, vollDreh: 1200, turbine: true,
+  cmRuder: 1.9, cmDreh: -24, cnGier: -0.16, cnSeite: 0.1, trimmMitte: 0.07, trimmWeg: 0.062, propBremse: 4.8, ruderWeichAb: 75, seiteWeichAb: 75, fahrwerkTempo: 0.14, klappenTempo: 0.1,
+  raeder: [
+    { ort: [0, -2.35, 10.2], feder: 110000, daempf: 20000, lenkt: true },
+    { ort: [2.05, -2.35, -0.35], feder: 620000, daempf: 82000, bremst: true },
+    { ort: [-2.05, -2.35, -0.35], feder: 620000, daempf: 82000, bremst: true }
+  ],
+  sporn: { ort: [0, -0.35, -9.6], feder: 900000, daempf: 90000, bruchAb: 2.0 },
+  huelle: [['Flügel', 13.4, 1.5, 0.5], ['Flügel', -13.4, 1.5, 0.5], ['Propeller', 3.95, -0.7, 3], ['Propeller', -3.95, -0.7, 3], ['Bauch', 0, -1.35, 0]],
+  lastMax: 4.2, lastMin: -1.6, lastMaxKlappen: 3.2,
+  v: { abriss0: 86, abriss: 107, abheben: 110, steigen: 150, gleiten: 140, anflug: 110, klappenMax: 160, normalMax: 215, nie: 250, fahrwerkMax: 170, vEin: 100, vEinSteig: 130 },
+  reise: { tempo: 200, verbrauch: 860, rollen: 40, reserve: 30, steigen: 1300, steigTempo: 155, steigVerbrauch: 1500, anflugVerbrauch: 640 },
+  lagen: { steig: { gas: 1, trimm: -0.35, nick: 7.6 }, reise: { gas: 0.78, trimm: -0.85, nick: 1.2 }, sink: { gas: 0.52, trimm: -0.83, nick: -1.1 }, k30: { gas: 0.53, trimm: -0.25, nick: 0.2 },
+    k20: { gas: 0.68, trimm: -0.21, nick: 3.6 }, k20sink: { gas: 0.48, trimm: -0.21, nick: 1.4 }, k10: { gas: 0.7, trimm: -0.13, nick: 5.2 }, k10sink: { gas: 0.47, trimm: -0.13, nick: 3.3 },
+    runde: { gas: 0.72, trimm: -0.18, nick: 6.3 }, rundeSink: { gas: 0.5, trimm: -0.18, nick: 4 } },
+  trimmStart: 0, klappenStart: 1, autopilot: { langsam: 112, tempo: [110, 220] }, tempoMal: 1.7, wahl: 'Reiher 72', lizenz: 'reiher', bahnMin: 1700, cockpit: [0, 0.03, 10.1], auge: [0.25, 0.75, 9.95], heimat: 'muenchen',
+  kurz: 'Verkehrsflugzeug mit 72 Sitzen und zwei Turbinen. Schwer und träge: alles früh machen. Abheben mit 110 kn, Endanflug 110 bis 118 kn, nur auf den großen Flughäfen.',
+  schild: ['REIHER 72', 'Lerchenwerke · Verkehrsflugzeug', 'RÄDER HÖCHSTENS 170 KN · KLAPPEN 160 KN', 'EIN MOTOR: NIE LANGSAMER ALS 100 KN', 'EIN MOTOR: BESTES STEIGEN MIT 130 KN']
+};
 // Welches Muster gehört zu einem Flugplan? (ohne Angabe die Lerche)
 export const musterVon = plan => FLUGZEUGE[plan && plan.flugzeug] || FLUGZEUGE.lerche;
 // So viele Liter passen in den Tank (ein Liter Flugbenzin wiegt 0,72 kg)

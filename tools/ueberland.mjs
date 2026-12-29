@@ -18,7 +18,7 @@ import { Pilot, GRAD, wickel } from './pilot.mjs';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const imKnoten = typeof process !== 'undefined' && !!process.argv && /ueberland\.mjs$/.test(process.argv[1] || ''), argumente = imKnoten ? process.argv : [];
-const laut = argumente.includes('laut'), nur = (argumente.find(a => a.startsWith('nur=')) || '').slice(4);
+const laut = argumente.includes('laut') || !!process.env.LAUT, nur = (argumente.find(a => a.startsWith('nur=')) || '').slice(4);
 let schlecht = 0;
 const pruefe = (name, ok, mehr = '') => { if (!ok) schlecht++; console.log(`${ok ? '  ok ' : 'FALSCH'}  ${name}${mehr ? '   ' + mehr : ''}`); };
 
@@ -33,7 +33,7 @@ export const planAus = (ids, hoehe, sprit = 90) => ({ punkte: ids.map(punktVon),
 export function reisePilot(p, s, f, dt, R, m, opt = {}) {
   m.phase ??= 'start'; const V = f.T.tempoMal, RE = f.T.reise;      // andere Muster fliegen schneller
   if (f.T.fahrwerkEin) f.fahrwerkRaus = f.hoeheGrund < 60 && m.phase === 'start' || m.phase === 'anflug' || m.phase === 'final';
-  const Z = R.ziel, ende = opt.falscheBahn ? 1 - R.endeZiel : R.endeZiel, yReise = R.plan.hoehe * FT - NN;
+  const Z = R.ziel, ende = opt.falscheBahn ? 1 - R.endeZiel : R.endeZiel, yReise = f.T.turbine && R.navi.letztes && R.navi.lage(f).weit < 42000 ? Math.min(R.plan.hoehe * FT - NN, Z.hoehe + 700) : R.plan.hoehe * FT - NN;
   const zu = (x, z, grenze = 25) => p.kurs(s, kursVon(s.x, s.z, x, z) + clamp(wickel(s.kurs - f.spur), -0.35, 0.35), grenze);
   // Funk: nach zwei Sekunden die richtige Antwort wählen
   if (R.funk.frage && opt.funk !== false) { m.funkT = (m.funkT || 0) + dt; if (m.funkT > 2) { m.funkT = 0; R.funk.waehle(R.funk.frage.antworten.findIndex(a => a.richtig)); } }
@@ -44,7 +44,7 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
     if (f.amBoden && opt.funk !== false && R.funk.nr === 0) { p.e.gas = 0; p.e.bremse = 1; return; }
     p.e.gas = 1;
     if (f.amBoden) { p.e.seite = clamp(0.06 * -L.quer - 1.6 * wickel(s.kurs - bk) - 0.5 * f.wende, -1, 1); p.flaeche(s, 0); if (f.ias > 55 * V * KN) p.nase(s, 8 * GRAD); else p.e.hoehe = 0; }
-    else { p.tempoMitNase(s, 75 * V * KN, dt); p.kurs(s, bk, 15); if (s.y - S.hoehe > 150) m.phase = 'reise'; }
+    else { if (f.T.turbine && f.ias < 70 * V * KN) p.nase(s, 7 * GRAD); else p.tempoMitNase(s, 75 * V * KN, dt); p.kurs(s, bk, 15); if (s.y - S.hoehe > 60 && f.T.turbine) f.klappenStufe = 0; if (s.y - S.hoehe > 150) m.phase = 'reise'; }
     return;
   }
   if (m.phase === 'reise') {
@@ -59,8 +59,8 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
     if (opt.raffer && !R.raffer && L.entlang > 6000 && L.weit > 9000 && Math.abs(L.ablage) < 500 && Math.abs(s.y - yReise) < 40 && Math.abs(s.roll) < 0.1 && !m.rafferAus) { p.e.hoehe = 0; p.e.quer = 0; if (R.rafferAn(f)) m.raffer = (m.raffer || 0) + 1; }
     if (R.navi.letztes && L.weit < 13000) {
       // Anflug vorbereiten: ein Punkt 4 km vor der Bahn; kommt man von der falschen Seite, erst seitlich daneben
-      const A = platzWelt(Z, 0, ende ? Z.lang + 4000 : -4000), bk = bahnKurs(Z, ende), LL = bahnLage(Z, ende, s.x, s.z);
-      m.weg = [A]; if (LL.laengs > -2500) { const seite = LL.quer >= 0 ? -1 : 1, [bx, bz] = platzWelt(Z, seite * 2600 * (ende ? -1 : 1), ende ? Z.lang + 4000 : -4000);
+      const FERN = f.T.turbine ? 8000 : 4000, A = platzWelt(Z, 0, ende ? Z.lang + FERN : -FERN), bk = bahnKurs(Z, ende), LL = bahnLage(Z, ende, s.x, s.z);
+      m.weg = [A]; if (LL.laengs > -2500) { const seite = LL.quer >= 0 ? -1 : 1, [bx, bz] = platzWelt(Z, seite * 2600 * (ende ? -1 : 1), ende ? Z.lang + FERN : -FERN);
         m.weg.unshift([bx, bz]); if (LL.laengs > 0) { const [cx, cz] = platzWelt(Z, seite * 2600 * (ende ? -1 : 1), ende ? Z.lang - 1500 : 1500); m.weg.unshift([cx, cz]); } }
       m.phase = 'anflug'; m.bk = bk;
     }
@@ -68,24 +68,24 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
   }
   if (m.phase === 'anflug') {
     const [zx, zz] = m.weg[0];
-    zu(zx, zz, 28); p.hoeheMitNase(s, Z.hoehe + 300, dt); p.e.gas = clamp(0.5 + 0.03 * (85 * V * KN - s.ias), 0.15, 1);
+    const tur = f.T.turbine; zu(zx, zz, tur ? 24 : 28); p.hoeheMitNase(s, Z.hoehe + (tur ? 420 : 300), dt); if (tur && f.ias < 155 * KN) f.klappenStufe = 1; p.e.gas = clamp((tur ? 0.72 : 0.5) + 0.03 * (85 * V * KN - s.ias), 0.15, 1);
     const LL = bahnLage(Z, ende, s.x, s.z);
-    if (Math.hypot(zx - s.x, zz - s.z) < (m.weg.length > 1 ? 700 : 900)) m.weg.shift();
-    if (!m.weg.length || (m.weg.length === 1 && LL.laengs < -2200 && LL.laengs > -4600 && Math.abs(LL.quer) < 250 && Math.abs(wickel(s.kurs - m.bk)) < 0.5)) { m.phase = 'final'; f.klappenStufe = 2; }
+    if (Math.hypot(zx - s.x, zz - s.z) < (tur ? 1300 : m.weg.length > 1 ? 700 : 900)) m.weg.shift();
+    if (!m.weg.length || (m.weg.length === 1 && LL.laengs < -2200 && LL.laengs > (tur ? -8500 : -4600) && Math.abs(LL.quer) < (tur ? 350 : 250) && Math.abs(wickel(s.kurs - m.bk)) < 0.5)) { m.phase = 'final'; f.klappenStufe = 2; }
     return;
   }
   // Endanflug und Landung
   const bk = m.bk, L = bahnLage(Z, ende, s.x, s.z), links = -L.quer, vLinks = f.v[0] * Math.cos(bk) + f.v[2] * Math.sin(bk);
   if (f.amBoden && L.laengs > 0) m.unten = true;
   if (m.unten) { p.e.gas = 0; p.e.bremse = f.ias < 40 * V * KN ? 0.7 : 0; p.e.hoehe = 0; p.e.seite = clamp(0.06 * links - 1.6 * wickel(s.kurs - bk) - 0.5 * f.wende, -1, 1); p.flaeche(s, 0); return; }
-  const hg = s.y - Z.hoehe - 1.1, soll = Math.max(0, Z.zielpunkt - L.laengs) * Math.tan(3 * GRAD);
-  if (hg > 4) {
-    p.flaeche(s, clamp(1.4 * wickel(bk + clamp(0.012 * links, -0.4, 0.4) - f.spur), -20 * GRAD, 20 * GRAD));
+  const gr = f.T.turbine, hg = s.y - Z.hoehe - (gr ? 2.2 : 1.1), AB = gr ? 9 : 4, soll = Math.max(0, Z.zielpunkt - L.laengs) * Math.tan(3 * GRAD);
+  if (hg > AB) {
+    p.flaeche(s, clamp((gr ? 1.1 : 1.4) * wickel(bk + clamp((gr ? 0.0022 : 0.012) * links, -0.4, 0.4) - f.spur), -20 * GRAD, 20 * GRAD));
     p.tempoMitNase(s, 66 * V * KN, dt);
     const fehl = (soll - hg) * 0.12 - f.grund * Math.tan(3 * GRAD) - s.steig;
     m.ig2 = clamp((m.ig2 ?? 0.5) + fehl * 0.012 * dt, 0, 1); p.e.gas = clamp(m.ig2 + 0.05 * fehl, 0, 1);
   } else {
-    p.e.gas = 0; p.nase(s, (0.5 + (4 - hg) * 1.6) * GRAD);
+    p.e.gas = 0; p.nase(s, (gr ? 3 + (AB - hg) * 0.45 : 0.5 + (4 - hg) * 1.6) * GRAD);
     p.e.seite = clamp(-3 * wickel(s.kurs - bk), -1, 1); p.flaeche(s, clamp(0.08 * vLinks + 0.02 * links, -0.2, 0.2));
   }
 }
@@ -106,7 +106,7 @@ export function fliege(plan, wetterName = 'ruhig', opt = {}) {
     for (const x of R.meldungen.splice(0)) log.push(`${Math.round(t)} s  ${x.text}`);
     for (const x of R.funk.sagen.splice(0)) log.push(`${Math.round(t)} s  ${x.wer}: ${x.text}`);
     for (const x of flug.meldungen.splice(0)) log.push(`${Math.round(t)} s  ${x.text}`);
-    if (laut && (tLog -= TAKT) <= 0) { tLog = 60;
+    if (laut && (tLog -= TAKT) <= 0) { tLog = +(process.env.TL || 60);
       log.push(`${Math.round(t)} s  ${m.phase}  ${Math.round(f.ias / KN)} kn  ${Math.round((f.p[1] + NN) / FT)} ft  Kurs ${Math.round(f.kurs / GRAD)}  → ${R.navi.ziel.name} ${(R.navi.lage(f).weit / NM).toFixed(1)} NM  ab ${Math.round(R.navi.lage(f).ablage)} m`); }
   }
   return { R, f, m, log, e: R.ergebnis(f), rafferZeit, rafferKurs, rafferHoehe };

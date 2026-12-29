@@ -115,6 +115,7 @@ export function rechne(plan, wind = { aus: 0, kn: 0 }) {
   if (plan.sprit < liter) hinweise.push({ art: 'schlimm', text: `Zu wenig Sprit: Der Flug braucht etwa ${Math.ceil(liter)} Liter, getankt sind ${Math.round(plan.sprit)}.` });
   else if (plan.sprit < noetig) hinweise.push({ art: 'warn', text: `Knapp: Mit Reserve für ${REISE.reserve} Minuten wären ${Math.ceil(noetig)} Liter richtig.` });
   if (plan.hoehe < mindest) hinweise.push({ art: 'warn', text: `Zu tief geplant: Auf dem Weg liegt Gelände bis ${Math.round((mindest - 1000) / 100) * 100} ft. Flieg mindestens ${mindest} ft.` });
+  if (M.bahnMin) for (const Q of [S, Z]) if (Q && Q.lang < M.bahnMin) hinweise.push({ art: 'schlimm', text: `Die Bahn in ${Q.name} ist nur ${Q.lang} m lang. Der ${M.name} braucht mindestens ${M.bahnMin} m.` });
   if (beine.some(b => b.strecke < 2)) hinweise.push({ art: 'warn', text: 'Zwei Punkte liegen sehr dicht beieinander.' });
   return { reise: REISE, muster: M, beine, weit, tas, zeit, zeitBeine, steigMin, anflug: A, liter, noetig, mindest, hinweise, ok: !hinweise.some(h => h.art === 'schlimm') };
 }

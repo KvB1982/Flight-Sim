@@ -73,7 +73,7 @@ const flieger = { lerche }; let maschine = lerche;
 function nimmFlugzeug(art) {
   if (!flieger[art]) { flieger[art] = baueReiseflugzeug(art); flieger[art].lackiere(lackVon(KA.lade(localStorage))); welt.szene.add(flieger[art].gruppe); }
   const neu = flieger[art]; if (neu === maschine) return;
-  maschine.gruppe.visible = false; neu.cockpit = lerche.cockpit; neu.gruppe.add(lerche.cockpit.gruppe); maschine = kam.lerche = neu;
+  maschine.gruppe.visible = false; neu.cockpit = lerche.cockpit; neu.gruppe.add(lerche.cockpit.gruppe); lerche.cockpit.gruppe.position.set(...(FLUGZEUGE[art].cockpit || [0, 0, 0])); maschine = kam.lerche = neu;
 }
 const lackiereAlle = () => { const L = lackVon(KA.lade(localStorage)); for (const a in flieger) flieger[a].lackiere(L); };      // die Lackierung aus dem Hangar (js/hangar.js)
 lackiereAlle();
@@ -115,7 +115,7 @@ function ansageFuer(P) {
 const hilfeMinJetzt = () => unterricht ? unterricht.l.hilfeMin : pruefung ? pruefung.H.hilfeMin : null;
 const hilfeJetzt = () => { if (gef) return 'leicht'; const m = hilfeMinJetzt(); return m && STUFEN.indexOf(E.hilfe) < STUFEN.indexOf(m) ? m : E.hilfe; };
 // Welcher Flugweg in der Luft gehört zu diesem Flug? In der Lektion sagt es die Lektion, sonst der Startort.
-const wegJetzt = () => gef ? gef.F.weg : geher || reise || pruefung || (!unterricht && E.start === 'ils') ? null : unterricht ? unterricht.l.weg : E.start === 'anflug' ? 'anflug' : 'runde';      // beim ILS-Anflug fliegt man nach Instrumenten, ohne Tunnel
+const wegJetzt = () => gef ? gef.F.weg : geher || reise || pruefung || (!unterricht && E.start === 'ils') ? null : unterricht ? unterricht.l.weg : f && f.T.heimat ? null : E.start === 'anflug' ? 'anflug' : 'runde';      // beim ILS-Anflug fliegt man nach Instrumenten, ohne Tunnel
 // Überlandflug (Stufe 4): die Reise mit Navi und Funk. Was man davon sieht, malt die ReiseAnsicht (js/reiseansicht.js).
 let reise = null;
 // Was unterwegs passiert (js/ereignisse.js) und der Auftrag des Tages (js/auftraege.js). evPause = das Spiel steht, weil gerade gefragt wird
@@ -162,6 +162,7 @@ function los(lektion, sofort) {
   const art = plan && plan.flugzeug ? plan.flugzeug : H && H.flugzeug ? H.flugzeug : !l && !gp && !H && !ganz && !plan && flugzeugJetzt() || 'lerche'; nimmFlugzeug(art);
   f = neuesFlugzeug(art, ganz ? { sprit: zustand.sprit } : plan ? { sprit: plan.sprit * LITER } : H && H.flugzeug ? { sprit: 200 } : {}); luft = H ? pruefung.luft(WETTER) : neueLuft(WETTER[wName]); flug = new Flug();
   setze(f, plan ? reise.startLage() : { boden: 0, ...(H ? s.lage : startLage(s.lage, f.T)) });
+  if (!plan && !H && f.T.heimat) { f.nn = NN; f.trimm = s.lage.tempo ? f.trimm : f.T.trimmStart; }      // große Flugzeuge starten im freien Flug von ihrem eigenen Flughafen
   // Die anderen Flugzeuge: Die Welt läuft schon zehn Minuten, dann wird rund um dich Platz gemacht
   vbild.neu(); verkehr = !l && !H && !gp && E.verkehr !== false ? new Verkehr(WETTER[wName], { saat: 1 + Math.floor(Math.random() * 1e6) }) : null;
   if (verkehr) { verkehr.vorlauf(600); verkehr.raeume(spieler()); }
@@ -169,7 +170,7 @@ function los(lektion, sofort) {
   const heimat = naechsterPlatz(f.p[0], f.p[2]).platz;
   wetterJetzt = H ? pruefung.wetter(WETTER) : WETTER[wName]; zeitJetzt = plan && plan.zeit ? plan.zeit : l || gp ? 'tag' : H ? H.zeit || 'tag' : ZEITEN[E.zeit] ? E.zeit : 'tag'; deckeJetzt = wolkenDecke(wetterJetzt, heimat.hoehe);
   welt.setzeWetter(wetterJetzt, heimat.hoehe, zeitJetzt);
-  if (!plan && !ganz && !l && !gp && s.ils) { ils.waehle(ilsVon(...s.ils)); ils.meldungen.length = 0; }
+  if (!plan && !ganz && !l && !gp && s.ils) { ils.waehle(ilsVon(f.T.heimat || s.ils[0], s.ils[1])); ils.meldungen.length = 0; }
   if (H && H.ils) { ils.waehle(ilsVon(...H.ils)); ils.meldungen.length = 0; }
   if (H) f.nn = NN;      // Herausforderungen auf allen Plätzen: Höhenmesser über dem Meer, die Luft wird oben dünner (wie im Prüfwerkzeug)
   // Beim Überlandflug zählt die Höhe über dem Meer: für den Höhenmesser und für die Luft (oben ist sie dünner)
@@ -186,7 +187,7 @@ function los(lektion, sofort) {
   // Ein Job aus der Karriere bringt Bitte, Wetter und Tageszeit selbst mit; gemessen wird wie beim Auftrag des Tages
   tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
   f.schlepp = 0; const sonder = plan && plan.job && plan.job.sonder;      // Springer absetzen, Banner ziehen: dafür gibt es keine Überraschung
-  unterwegs = sonder ? new Sonderjob(reise, plan.job) : plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false, ohneUmleiten: !!tagAuftrag, gast: !tagAuftrag || !!tagAuftrag.A.gast || !!(KA.JOBS[tagAuftrag.A.typ] || {}).gast, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
+  unterwegs = sonder ? new Sonderjob(reise, plan.job) : plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false && !f.T.turbine, ohneUmleiten: !!tagAuftrag, gast: !tagAuftrag || !!tagAuftrag.A.gast || !!(KA.JOBS[tagAuftrag.A.typ] || {}).gast, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
   dunst = null; evZu(); sonderBild.neu(sonder ? unterwegs : null);
   eingabe.e.gas = f.gas || s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true); gefAnsicht.zu();
@@ -217,8 +218,8 @@ function los(lektion, sofort) {
   } else if (ganz) {
     melde('Dein Flugzeug steht geparkt auf dem Vorfeld. Zuerst der Außencheck: Geh zu den gelben Kreisen und sieh nach dem Rechten.', 'info', 12);
     melde(luft.text + ' · ' + MODI[E.liste].split(':')[0], 'info', 8);
-  } else if (s.ils) { melde(s.text, 'info', 16); melde(ansageFuer(ils.I.P), 'info', 14); }
-  else { melde(s.text, 'info', 9); melde(luft.text + ' · Hilfen: ' + E.hilfe, 'info', 7); }
+  } else if (s.ils) { melde(startText(), 'info', 16); melde(ansageFuer(ils.I.P), 'info', 14); }
+  else { melde(startText(), 'info', 9); melde(luft.text + ' · Hilfen: ' + E.hilfe, 'info', 7); }
   // schlechtes Wetter oder Dunkelheit: die Wetteransage gleich dazu (F5 = nochmal)
   if (!l && !H && !gp && !s.ils && (deckeJetzt || wetterJetzt.sicht || zeitJetzt !== 'tag')) melde(ansageFuer(heimat), 'info', 12);
   malePanels();
@@ -304,6 +305,12 @@ function jobMerken(sek) {
 // Bussard und Habicht darf man fliegen, sobald man in der Karriere die Lizenz dafür hat (oder alles freigeschaltet ist)
 const flugzeugDa = art => !FLUGZEUGE[art].lizenz || !!E.allesOffen || KA.hat(KA.lade(localStorage), FLUGZEUGE[art].lizenz);
 const flugzeugJetzt = () => FLUGZEUGE[E.flugzeug] && FLUGZEUGE[E.flugzeug].lizenz && flugzeugDa(E.flugzeug) ? E.flugzeug : null;      // null = die Lerche
+// Was beim Start im freien Flug zu lesen ist: Bahn und Tempo passend zum Flugzeug
+function startText() {
+  const T = FLUGZEUGE[flugzeugJetzt() || 'lerche'], n = v => Math.round(v * T.tempoMal);
+  return STARTS[E.start].text.replace('Bahn 36', T.heimat ? `Bahn ${platzVon(T.heimat).bahnen[0]} in ${platzVon(T.heimat).name}` : 'Bahn 36').replace('12 km', T.heimat ? '15 km' : '12 km')
+    .replace('55 kn', (T.lizenz ? T.v.abheben : 55) + ' kn').replace('65 bis 70 kn', `${n(65)} bis ${n(70)} kn`);
+}
 const tankeFuer = (noetig, mindestens, art) => Math.min(art ? literVoll(art) : 200, Math.max(mindestens, Math.ceil(noetig / 10) * 10 + 10));
 // Anfänger = noch kein Alleinflieger und nichts von Hand freigeschaltet: Das Menü klappt ein, was man erst später braucht
 const anfaenger = () => !karriereOffen();
@@ -1054,7 +1061,7 @@ function maleMenue() {
     wahl(id, FLUGZEUGE, 'flugzeug', (T, a) => (zu.includes(a) ? '🔒 ' : '') + T.wahl); Object.keys(FLUGZEUGE).forEach((a, i) => { k.children[i].disabled = zu.includes(a); k.children[i].className = a === jetzt ? 'an' : ''; });
     k.nextElementSibling.textContent = FLUGZEUGE[jetzt].kurz + (zu.length ? ` Die Lizenz für ${zu.map(a => 'den ' + FLUGZEUGE[a].wahl).join(' und ')} machst du in der Karriere.` : '');
   }
-  { const T = FLUGZEUGE[flugzeugJetzt() || 'lerche'], n = v => Math.round(v * T.tempoMal); $('startText').textContent = STARTS[E.start].text.replace('55 kn', (T.lizenz ? T.v.abheben : 55) + ' kn').replace('65 bis 70 kn', `${n(65)} bis ${n(70)} kn`); }
+  $('startText').textContent = startText();
   $('bNeigen').textContent = neigung.an ? 'Dieses Gerät neigen: an (tippen = aus)' : 'Dieses Gerät neigen';
   $('bNeigen').classList.toggle('an', neigung.an);
   $('bTon').textContent = 'Ton: ' + (E.ton ? 'an' : 'aus');

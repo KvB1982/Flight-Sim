@@ -60,7 +60,7 @@ const note = (sterne, platz = 'lerchenfeld', sink = 150, aufBahn = true) => ({ s
   const s = neu(); ok('Ohne Flug kein Abzeichen und kein Rang', !pruefe(s).abzeichen.length && !pruefe(s).rang);
   for (const l of LEKTIONEN) merkeStand(s, l.id, 3);
   for (const H of HERAUSFORDERUNGEN) merkeBeste(s, H.id, 3);
-  { const K = KA.lade(s); for (const L of KA.LIZENZEN) K.lizenzen[L.id] = 'da'; K.jobs = 12; K.je = { reise: 5 }; KA.merke(s, K); }
+  { const K = KA.lade(s); for (const L of KA.LIZENZEN) K.lizenzen[L.id] = 'da'; K.jobs = 12; K.je = { reise: 5, linie: 5 }; KA.merke(s, K); }
   let tagX = 100; for (const P of PLAETZE) buche(s, { zeit: 1800, nm: 40, geplant: true, sauber: true, auftrag: ++tagX, ueberraschung: true, ils: true, nacht: true, landungen: [note(5, P.id, 80)] });
   const n = pruefe(s); ok('Alle Abzeichen lassen sich verdienen', n.abzeichen.length === ABZEICHEN.length, ABZEICHEN.filter(x => !n.abzeichen.includes(x)).map(x => x.name).join(', '));
   ok('Neuer Rang wird einmal gemeldet', n.rang === RAENGE[RAENGE.length - 1] && !pruefe(s).rang && !pruefe(s).abzeichen.length);

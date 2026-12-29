@@ -104,7 +104,7 @@ export class Kamera {
     if (E.kamera === 'cockpit') {
       // Der Kopf des Piloten. Das Instrumentenbrett verdeckt unten das Bild, deshalb liegt der Horizont weiter oben.
       Q.set(f.q[0], f.q[1], f.q[2], f.q[3]);
-      V.set(...(blick.d3 ? C.auge : f.T.auge)).applyQuaternion(Q); k.position.set(f.p[0] + V.x, f.p[1] + V.y, f.p[2] + V.z);
+      V.set(...(blick.d3 ? C.auge : f.T.auge)); if (blick.d3 && f.T.cockpit) V.add(V2.set(...f.T.cockpit)); V.applyQuaternion(Q); k.position.set(f.p[0] + V.x, f.p[1] + V.y, f.p[2] + V.z);
       k.quaternion.copy(Q).multiply(UM).multiply(Q2.setFromAxisAngle(HOCH, -blick.jetztAz)).multiply(Q3.setFromAxisAngle(QUER, blick.jetztEl));
       k.fov = blick.d3 ? 76 : 70;
       if (blick.d3) { const mehr = 1.4; k.setViewOffset(W, H * mehr, 0, H * (mehr - 1), W, H); }      // 3D-Cockpit: weiter Blick, Horizont höher – man sieht Brett und Steuerhörner wie aus dem Pilotensitz
@@ -113,7 +113,7 @@ export class Kamera {
       k.clearViewOffset();
       if (E.kamera === 'hinten') {
         // um das Flugzeug herum, der Horizont bleibt gerade; die Kamera schwenkt weich nach
-        const w = f.kurs + blick.jetztAz, el = AUSSEN_EL + blick.jetztEl, d = blick.weit, vorn = Math.max(0, Math.cos(blick.jetztAz)) * 8;
+        const w = f.kurs + blick.jetztAz, el = AUSSEN_EL + blick.jetztEl, d = blick.weit * Math.max(1, f.T.spann / 11.5), vorn = Math.max(0, Math.cos(blick.jetztAz)) * 8;
         const ziel = new THREE.Vector3(f.p[0] + Math.sin(w) * d * Math.cos(el), f.p[1] + d * Math.sin(el) - Math.sin(f.nick) * 6 * Math.cos(blick.jetztAz), f.p[2] - Math.cos(w) * d * Math.cos(el));
         ziel.y = Math.max(ziel.y, bodenHoehe(ziel.x, ziel.z) + 1.2);
         if (!this.alt) { this.alt = ziel.clone(); this.kurs = f.kurs; } else this.alt.lerp(ziel, 1 - Math.exp(-6 * dt));

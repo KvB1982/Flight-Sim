@@ -70,7 +70,7 @@ export class Reise extends Zeitraffer {
   startLage() {
     const P = this.start, e = this.endeStart, [x, z] = this.ganz ? platzWelt(P, P.vorfeld.x, P.vorfeld.z) : platzWelt(P, 0, e ? P.lang - 40 : 40);
     if (this.ganz) return { x, z, kurs: P.kurs - Math.PI / 2, boden: P.hoehe, trimm: 0 };
-    return { x, z, kurs: bahnKurs(P, e), boden: P.hoehe, trimm: -0.35 };
+    return { x, z, kurs: bahnKurs(P, e), boden: P.hoehe, trimm: -0.35, klappen: this.rechnung.muster.klappenStart || 0 };
   }
   // Springen im Flug (sprung.js): Das Flugzeug steht schon an der neuen Stelle. Hier werden Stoppuhr, Navi, Funk und Tank umgestellt.
   // J = die Stelle im Flugplan (aus planBei), boden = true: zurück auf die Bahn am Start.

@@ -162,7 +162,7 @@ export function schritt(f, e, dt, welt) {
     // Zwei Motoren an den Flügeln: Jeder gibt die Hälfte. Fällt einer aus, zieht der andere das Flugzeug zur toten Seite (einseitig = Drehmoment um die Hochachse).
     // Der tote Propeller dreht im Fahrtwind mit und bremst stark – bis man seine Blätter in den Wind stellt („Segelstellung“, f.segel).
     const jeder = schub / 2, voll = leistung / T.leistung; schub = 0;
-    T.motoren.forEach((x, i) => { const k = f.triebwerk[i], s = jeder * k - stau * (f.segel[i] ? 0.02 : 0.28 * Math.max(0, 1 - 3 * voll * k)); schub += s; einseitig -= x * s; });
+    T.motoren.forEach((x, i) => { const k = f.triebwerk[i], s = jeder * k - stau * (T.propBremse || 1) * (f.segel[i] ? 0.02 : 0.28 * Math.max(0, 1 - 3 * voll * k)); schub += s; einseitig -= x * s; });
   }
   kraft[2] += schub;
   if (dreh > 0) f.sprit = Math.max(0, f.sprit - T.verbrauch * (0.08 + 0.92 * leistung / T.leistung) * (T.motoren ? (f.triebwerk[0] + f.triebwerk[1]) / 2 : 1) * dt);

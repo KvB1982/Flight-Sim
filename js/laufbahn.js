@@ -130,6 +130,11 @@ export const RAENGE = [
       { text: '60 Sterne in den Herausforderungen', ist: D => D.sterne, soll: 60, tu: naechsteHerausforderung },
       { text: 'Auf acht verschiedenen Plätzen gelandet', ist: D => D.plaetze, soll: 8, tu: alsAusflug },
       { text: 'Fünf Stunden in der Luft', ist: D => Math.floor(D.a.zeit / 60), soll: 300, einheit: 'min', tu: alsAusflug }
+    ] },
+  { id: 'offizier', name: 'Erster Offizier', bild: '✈️', text: 'Du trägst die Uniform der Seeadler und fliegst Linie.',
+    bedingungen: [
+      lizenz('reiher'),
+      { text: 'Fünf Linienflüge mit dem Reiher 72', ist: D => D.K.je.linie || 0, soll: 5, tu: () => alsJob('Nimm an einem großen Flughafen einen Linienflug.') }
     ] }
 ];
 export const erfuellt = (b, D) => b.ist(D) >= b.soll;
