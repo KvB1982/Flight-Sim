@@ -4,7 +4,7 @@ import { Karte } from './karte.js';
 import { routen } from './routen.js';
 import { flugplan, bahnOrt, uhr } from './flugplan.js';
 import { PLAETZE } from './region.js';
-import { rechne, punktNah, punktVon, AUSFLUEGE, grad3, REISE, NAVI_STUFEN } from './navigation.js';
+import { rechne, punktNah, punktVon, AUSFLUEGE, grad3, NAVI_STUFEN } from './navigation.js';
 import { WETTER } from './atmosphaere.js';
 import { ZEITEN } from './wetter.js';
 import { FT, GRAD } from './flugzeuge.js';
@@ -54,7 +54,9 @@ export const SCHRITTE = [
 export class Planer {
   // E = Einstellungen (E.plan = { ids, hoehe, sprit }, E.wetter, E.navi, E.reiseStart), merke() speichert sie,
   // wennLos(plan) startet den Flug, tank() = so viele Liter sind im Tank des geparkten Flugzeugs
-  constructor(E, merke, wennLos, wennZu, tank = () => 0) {
+  // flugzeug() = Kennung des gewählten Flugzeugs (null = Lerche)
+  constructor(E, merke, wennLos, wennZu, tank = () => 0, flugzeug = () => null) {
+    this.flugzeug = flugzeug;
     this.E = E; this.merke = merke; this.tank = tank; this.karte = new Karte($('plBild')); this.an = false; this.schritt = 0;
     if (!E.plan || !Array.isArray(E.plan.ids) || E.plan.ids.some(id => !punktVon(id))) E.plan = { ids: [...AUSFLUEGE[0].punkte], hoehe: AUSFLUEGE[0].hoehe, sprit: 90 };
     bediene($('plBild'), this.karte, () => this.maleKarte(), (x, z) => this.tipp(x, z));
@@ -77,8 +79,8 @@ export class Planer {
     window.addEventListener('resize', () => { if (this.an) this.maleKarte(); });
   }
   // Beginnt der Flug am geparkten Flugzeug, zählt der echte Tank – getankt wird dann beim Außencheck, nicht im Planer
-  get park() { return this.E.reiseStart !== 'bahn'; }
-  plan() { const P = this.E.plan; return { punkte: P.ids.map(punktVon), hoehe: P.hoehe, sprit: this.park ? Infinity : P.sprit }; }
+  get park() { return this.E.reiseStart !== 'bahn' && !this.flugzeug(); }
+  plan() { const P = this.E.plan; return { punkte: P.ids.map(punktVon), hoehe: P.hoehe, sprit: this.park ? Infinity : P.sprit, flugzeug: this.flugzeug() }; }
   // Hat der Plan schon ein Ziel? (Start und Ziel sind Flugplätze, dazwischen mindestens ein Bein)
   hatZiel() { const ids = this.E.plan.ids; return ids.length > 1 && punktVon(ids[ids.length - 1]).art === 'platz'; }
   passe() { const p = this.plan().punkte; this.karte.passe(p.length > 1 ? p : PLAETZE.map(P => ({ x: P.mx, z: P.mz })), p.length > 1 ? 9000 : 12000); }
@@ -184,7 +186,7 @@ export class Planer {
     // 3 Höhe
     if (S.id === 'hoehe') {
       $('plHoehe').textContent = `${P.hoehe} ft`;
-      $('plHoeheText').textContent = `Mindesthöhe für diesen Weg: ${R.mindest} ft. ` + (P.hoehe < R.mindest ? 'Du planst zu tief – geh höher oder wähle im Schritt „Route“ den Weg um die Berge.' : `Gut. In ${P.hoehe} ft fliegst du mit ${REISE.tempo} kn auf dem Fahrtmesser in Wahrheit ${Math.round(R.tas)} kn.`)
+      $('plHoeheText').textContent = `Mindesthöhe für diesen Weg: ${R.mindest} ft. ` + (P.hoehe < R.mindest ? 'Du planst zu tief – geh höher oder wähle im Schritt „Route“ den Weg um die Berge.' : `Gut. In ${P.hoehe} ft fliegst du mit ${R.reise.tempo} kn auf dem Fahrtmesser in Wahrheit ${Math.round(R.tas)} kn.`)
         + (F && F.gekuerzt ? ` Aber: Die Strecke ist zu kurz, um so hoch zu steigen – mehr als ${Math.floor(F.hoch / 100) * 100} ft schaffst du nicht.` : '')
         + (F ? ` Steigflug bis zur Reisehöhe etwa ${Math.round(R.steigMin)} min.` : '');
       const b = $('plHoeheBeine'); b.innerHTML = '';
@@ -210,11 +212,11 @@ export class Planer {
       const knoepfe = (id, liste, schluessel) => { const k = $(id); k.innerHTML = '';
         for (const [key, name] of Object.entries(liste)) { const b = el('button', E[schluessel] === key ? 'an' : '', name.split(':')[0], k); b.onclick = () => { E[schluessel] = key; this.neu(); }; } };
       knoepfe('plStart', { park: 'Am geparkten Flugzeug', bahn: 'Gleich auf der Bahn' }, 'reiseStart');
-      $('plStartText').textContent = this.park ? 'Der ganze Flug: Außencheck, tanken, Checklisten, anlassen, zur Bahn rollen – und am Ziel abstellen und das Flugbuch schreiben.' : 'Schnellstart: Das Flugzeug steht mit laufendem Motor auf der Bahn, der Sprit kommt aus dem Planer.';
+      $('plStart').style.display = this.flugzeug() ? 'none' : ''; $('plStartText').textContent = this.flugzeug() ? 'Mit dem Bussard 36 beginnst du immer auf der Bahn, mit laufendem Motor. Ein anderes Flugzeug wählst du im Menü „Geplanter Flug“.' : this.park ? 'Der ganze Flug: Außencheck, tanken, Checklisten, anlassen, zur Bahn rollen – und am Ziel abstellen und das Flugbuch schreiben.' : 'Schnellstart: Das Flugzeug steht mit laufendem Motor auf der Bahn, der Sprit kommt aus dem Planer.';
       $('plSprit').textContent = this.park ? `Tank: ${this.tank()} Liter` : `${P.sprit} Liter`;
       $('plWeniger').style.display = $('plMehr').style.display = this.park ? 'none' : '';
       const hat = this.park ? this.tank() : P.sprit;
-      $('plSpritText').textContent = `Der Flug braucht ${Math.ceil(R.liter)} Liter (mit Anlassen und Rollen), dazu ${REISE.reserve} Minuten Reserve = mindestens ${Math.ceil(R.noetig)} Liter. `
+      $('plSpritText').textContent = `Der Flug braucht ${Math.ceil(R.liter)} Liter (mit Anlassen und Rollen), dazu ${R.reise.reserve} Minuten Reserve = mindestens ${Math.ceil(R.noetig)} Liter. `
         + (hat >= R.noetig ? `Du hast ${hat} Liter – das reicht.` : this.park ? `Im Tank sind nur ${hat} Liter: Beim Außencheck am linken Flügel tanken.` : `Du hast nur ${hat} Liter – nimm mehr mit.`);
     }
     // 7 Zeit, Rechnung, Navi, Hinweise, Los

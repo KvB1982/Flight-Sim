@@ -8,7 +8,7 @@
 // Er fliegt nach den Instrumenten, genau wie ein echter: Zeigt der Höhenmesser oder der Kurskreisel falsch
 // (beim ganzen Flug, wenn man sie nicht eingestellt hat), hält er eben die falsche Höhe oder den falschen Kurs.
 // Wie die Hilfen bewegt er nur Ruder und Gas – die Physik bleibt dieselbe.
-import { KN, FT, GRAD } from './flugzeuge.js';
+import { KN, FT, GRAD, FLUGZEUGE } from './flugzeuge.js';
 import { GLEITWEG } from './ils.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,11 +24,11 @@ const AN_AB = 150;            // erst ab so vielen Metern über dem Boden lässt
 const AUS_UNTER = 60;         // tiefer als so viele Meter über dem Boden schaltet er sich ab (200 ft): Landen muss man selbst
 const STEIGEN = 2.5;          // so schnell steigt und sinkt er zu einer neuen Höhe (m/s, das sind 500 ft/min)
 const SCHRAEG = 22 * GRAD;    // so schräg legt er das Flugzeug höchstens in die Kurve
-const LANGSAM = 58 * KN;      // langsamer lässt der Höhen-Halter das Flugzeug nicht werden: Dann gibt er lieber Höhe auf
+const LANGSAM = f => f.T.autopilot.langsam * KN;      // langsamer lässt der Höhen-Halter das Flugzeug nicht werden: Dann gibt er lieber Höhe auf
 const GRIFF = 0.5;            // Knüppel weiter als so (und länger als GRIFF_ZEIT) bewegt = „Ich fliege wieder selbst“
 const GRIFF_ZEIT = 0.4;
 const TRIMMEN = 0.08;         // so schnell trimmt er nach, was er am Höhenruder hält (damit beim Ausschalten nichts ruckt)
-export const GRENZEN = { hoehe: [0, 12000 * FT], tempo: [60 * KN, 120 * KN] };
+const grenzen = (was, f) => was === 'hoehe' ? [0, 12000 * FT] : was === 'tempo' ? (f ? f.T : FLUGZEUGE.lerche).autopilot.tempo.map(v => v * KN) : null;
 export const STUFE = { hoehe: 100 * FT, kurs: 1 * GRAD, tempo: 5 * KN };       // so viel ändert ein Tipp auf − oder ＋
 
 // Was die Instrumente zeigen (danach fliegt der Autopilot)
@@ -78,7 +78,7 @@ export class Autopilot {
       this.sag(`Autopilot Anflug bereit für ${this.ils.I.name}: Er fängt den Landekurs ein, sobald die Nadel in die Mitte wandert. Bis dahin Kurs und Höhe selbst oder mit dem Autopiloten halten.`, 'gut');
       return true;
     }
-    const s = STUFE[was], g = GRENZEN[was], v = Math.round(zeigt[was](f) / s) * s;
+    const s = STUFE[was], g = grenzen(was, f), v = Math.round(zeigt[was](f) / s) * s;
     this.soll[was] = g ? clamp(v, g[0], g[1]) : v; this.an[was] = true;
     if (was === 'hoehe') this.iH = clamp(f.nick, -0.2, 0.25);          // dort weitermachen, wo die Nase gerade steht – dann ruckt nichts
     if (was === 'tempo') { this.iG = f.gas; this.gas = this.gasAlt = null; }
@@ -92,7 +92,7 @@ export class Autopilot {
     if (was === 'anflug') return;                       // beim Anflug gibt es nichts einzustellen
     this.gewaehlt = was;
     if (!this.an[was] && f) { const s = STUFE[was]; this.soll[was] = Math.round(zeigt[was](f) / s) * s; }
-    const g = GRENZEN[was];
+    const g = grenzen(was, f);
     this.soll[was] += r * STUFE[was];
     if (g) this.soll[was] = clamp(this.soll[was], g[0], g[1]); else this.soll[was] = wickel(this.soll[was]);
   }
@@ -122,7 +122,7 @@ export class Autopilot {
         this.sag('Autopilot: Landekurs eingefangen. Er folgt jetzt der senkrechten Nadel.', 'gut');
       } else if (this.soll.anflug === 1 && m.gsDa && (Math.abs(m.gs) < GS_FANG || (m.gs > 0 && this.gsVorher < 0))) {
         this.soll.anflug = 2; this.iH = clamp(f.nick, -0.2, 0.25); this.aus('hoehe');
-        this.sag('Autopilot: Gleitweg eingefangen. Er sinkt mit 3° zur Bahn. Klappen und Tempo machst du (65 bis 70 kn). Unter 200 ft landest du selbst.', 'gut');
+        this.sag(`Autopilot: Gleitweg eingefangen. Er sinkt mit 3° zur Bahn. Klappen und Tempo machst du (${Math.round(65 * f.T.tempoMal)} bis ${Math.round(70 * f.T.tempoMal)} kn). Unter 200 ft landest du selbst.`, 'gut');
       }
       this.gsVorher = m && m.gsDa ? m.gs : -9;
     }
@@ -130,7 +130,7 @@ export class Autopilot {
     if (this.an.tempo && this.gasAlt !== null && Math.abs(pilot.gas - this.gasAlt) > 0.002) this.aus('tempo', 'Autopilot Tempo aus: Du gibst wieder selbst Gas.', 'warn');
     // Hält er die Höhe, aber das Gas reicht nicht, wird das Flugzeug langsam: Dann warnt er (und gibt Höhe auf, siehe steuer)
     this.warnZeit -= dt;
-    if (this.an.hoehe && !this.an.tempo && zeigt.tempo(f) < LANGSAM + 1 && this.warnZeit <= 0) { this.warnZeit = 12; this.sag('Autopilot: zu langsam, um die Höhe zu halten – mehr Gas!', 'warn'); }
+    if (this.an.hoehe && !this.an.tempo && zeigt.tempo(f) < LANGSAM(f) + 1 && this.warnZeit <= 0) { this.warnZeit = 12; this.sag('Autopilot: zu langsam, um die Höhe zu halten – mehr Gas!', 'warn'); }
   }
   // In jedem Rechenschritt: vor = was ohne Autopilot ans Flugzeug ginge (Pilot oder Zeitraffer). Zurück kommt dasselbe,
   // nur dass der Autopilot seine Teile übernommen hat. hilfe = 'leicht' | 'mittel' | 'echt' (bei „leicht“ trimmt schon die Hilfe).
@@ -157,7 +157,7 @@ export class Autopilot {
       const ueberGrund = Math.hypot(f.v[0], f.v[2]);
       let steigSoll = aH ? clamp(-ueberGrund * Math.tan(GLEITWEG) + (m.sollHoch - m.hoch) * 0.15, -6, 1) : clamp((this.soll.hoehe - zeigt.hoehe(f)) * 0.25, -STEIGEN, STEIGEN);
       // Nie in den Abriss ziehen: Wird es zu langsam, lässt er die Nase sinken, bis das Tempo wieder reicht
-      steigSoll = Math.min(steigSoll, (zeigt.tempo(f) - LANGSAM) * 1.2);
+      steigSoll = Math.min(steigSoll, (zeigt.tempo(f) - LANGSAM(f)) * 1.2);
       const fehl = steigSoll - f.steig;
       this.iH = clamp(this.iH + fehl * 0.006 * dt, -0.25, 0.3);
       const nick = clamp(0.03 * fehl + this.iH, -0.2, 0.25);

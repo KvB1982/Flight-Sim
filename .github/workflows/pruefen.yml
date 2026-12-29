@@ -48,3 +48,5 @@ jobs:
         run: node tools/unterwegs.mjs
       - name: Karriere
         run: node tools/karriere.mjs
+      - name: Bussard 36
+        run: node tools/bussard.mjs

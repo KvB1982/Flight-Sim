@@ -30,6 +30,8 @@ export function datenZeilen(f, soll) {
     { id: 'gas', name: 'Gas', wert: Math.round(f.gas * 100) + ' %', einheit: r10(f.drehzahl) + ' U/min', soll: null, warn: false },
     { id: 'klappen', name: 'Klappen', wert: f.T.klappen[f.klappenStufe] + '°', einheit: 'Stufe ' + f.klappenStufe, soll: S && S.anflug ? S.klappen + '°' : null, warn: false },
   ];
+  // Einziehfahrwerk: drei grüne Lampen = Räder unten und eingerastet
+  if (f.T.fahrwerkEin) z.push({ id: f.fahrwerk > 0.98 ? 'raeder' : 'raederZu', name: 'Räder', wert: f.fahrwerk > 0.98 ? '●●●' : f.fahrwerk < 0.02 ? '○○○' : '…', einheit: f.fahrwerk > 0.98 ? 'unten' : f.fahrwerk < 0.02 ? 'drin' : 'fahren', soll: null, warn: f.fahrwerk < 0.98 && !f.amBoden && f.hoeheGrund < 150 });
   return z;
 }
 

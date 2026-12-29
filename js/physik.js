@@ -52,6 +52,7 @@ export function neuesFlugzeug(art = 'lerche', opt = {}) {
     sprit: opt.sprit ?? T.tank * 0.6, zuladung: opt.zuladung ?? T.zuladung,
     gas: 0, motorAn: true, klappen: 0, klappenStufe: 0, trimm: 0,
     ruder: { hoehe: 0, quer: 0, seite: 0 }, bremse: 0,
+    fahrwerk: 1, fahrwerkRaus: true,                                // 1 = ausgefahren, 0 = eingefahren (nur Muster mit fahrwerkEin)
     t: 0, luftZeit: 0, bodenZeit: 0, amBoden: false, rad: [0, 0, 0], radQuer: [0, 0, 0], radLang: [0, 0, 0], bruch: null,
     alphaTempo: 0, trudelt: 0, trudelRichtung: 0, lastRuhig: 1, zuSchnell: 0, heckAuf: false,
     ereignisse: [],                                                 // was passiert ist (Aufsetzen, harte Landung …), liest flug.js
@@ -74,6 +75,7 @@ export function setze(f, o) {
   f.radQuer = [0, 0, 0]; f.radLang = [0, 0, 0]; f.alphaTempo = 0; f.trudelt = 0; f.trudelRichtung = 0; f.lastRuhig = 1; f.zuSchnell = 0; f.heckAuf = false; f.alpha = 0;
   f.amBoden = o.hoehe === undefined; f.luftZeit = f.amBoden ? 0 : 5; f.bodenZeit = f.amBoden ? 5 : 0;
   f.gas = o.gas ?? 0; f.trimm = o.trimm ?? 0; f.klappenStufe = o.klappen ?? 0; f.klappen = f.T.klappen[f.klappenStufe] / 30;
+  f.fahrwerkRaus = !f.T.fahrwerkEin || f.amBoden || (o.fahrwerk ?? f.klappenStufe > 0); f.fahrwerk = f.fahrwerkRaus ? 1 : 0;
   f.ias = f.tas = tempo;
   anzeigen(f, { boden: () => boden, wind: () => [0, 0, 0] });
 }
@@ -112,6 +114,7 @@ export function schritt(f, e, dt, welt) {
   f.gas = nach(f.gas, clamp(e.gas || 0, 0, 1), 1.5);
   f.bremse = clamp(e.bremse || 0, 0, 1);
   f.klappen = nach(f.klappen, T.klappen[f.klappenStufe] / 30, T.klappenTempo);
+  if (T.fahrwerkEin) { if (f.amBoden) f.fahrwerkRaus = true; f.fahrwerk = nach(f.fahrwerk, f.fahrwerkRaus ? 1 : 0, T.fahrwerkTempo); }
 
   // ---- Wie strömt die Luft am Flugzeug vorbei?
   const wind = welt.wind(f.p, f.t);
@@ -126,7 +129,7 @@ export function schritt(f, e, dt, welt) {
   const hRad = f.p[1] + T.raeder[1].ort[1] - boden;              // Höhe der Räder über dem Boden
   // Bodeneffekt: Dicht über der Bahn bremst der Flügel weniger, das Flugzeug „schwebt“
   const kEffekt = 1 - 0.55 * Math.exp(-Math.max(0, hRad + 1.5) / (0.25 * T.spann));
-  const [ca, cw, weg] = fluegel(T, alpha, f.klappen, kEffekt);
+  const [ca, cwF, weg] = fluegel(T, alpha, f.klappen, kEffekt), cw = cwF + (T.cwFahrwerk || 0) * f.fahrwerk;
 
   // Drehtempo in den üblichen Flieger-Größen: p = rollen nach rechts, qq = Nase hoch, r = Nase nach rechts
   const p = f.w[2], qq = -f.w[0], r = -f.w[1];
@@ -206,7 +209,7 @@ export function schritt(f, e, dt, welt) {
   const tempoBoden = Math.hypot(f.v[0], f.v[2]);
   T.raeder.forEach((rad, i) => {
     const arm = drehe(q, rad.ort), ort = [f.p[0] + arm[0], f.p[1] + arm[1], f.p[2] + arm[2]];
-    const tief = welt.boden(ort[0], ort[2]) - ort[1];
+    const tief = f.fahrwerk > 0.98 ? welt.boden(ort[0], ort[2]) - ort[1] : 0;      // ein eingefahrenes Rad trägt nicht
     f.rad[i] = Math.max(0, tief);
     if (tief <= 0) { f.radQuer[i] = f.radLang[i] = 0; return; }
     beruehrt++;
@@ -253,13 +256,13 @@ export function schritt(f, e, dt, welt) {
   if (beruehrt && warInLuft) {
     const sink = -f.v[1];
     f.ereignisse.push({ art: 'aufsetzen', sink, ias: f.ias, roll: f.roll, nick: f.nick, x: f.p[0], z: f.p[2], kurs: f.kurs,
-      schraeg: Math.atan2(mal(f.v, fl), Math.max(1, mal(f.v, fv))), flugZeit: f.luftZeit, last: f.last });
+      schraeg: Math.atan2(mal(f.v, fl), Math.max(1, mal(f.v, fv))), flugZeit: f.luftZeit, last: f.last, mal: T.tempoMal || 1 });
     if (sink > 3.6) f.bruch = 'Fahrwerk';                          // über 700 Fuß pro Minute: Das Fahrwerk bricht
   }
   f.amBoden = beruehrt > 0;
   for (const [teil, x, y, z] of T.huelle) {
     const a = drehe(q, [x, y, z]);
-    if (f.p[1] + a[1] < welt.boden(f.p[0] + a[0], f.p[2] + a[2])) { f.bruch = teil; break; }
+    if (f.p[1] + a[1] < welt.boden(f.p[0] + a[0], f.p[2] + a[2])) { f.bruch = T.fahrwerkEin && f.fahrwerk < 0.98 && Math.abs(f.roll) < 0.3 && f.nick > -0.2 ? 'Bauch' : teil; break; }
   }
 
   // ---- bewegen und drehen

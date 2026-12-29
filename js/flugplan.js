@@ -9,7 +9,7 @@
 // in Steigflug, Reiseflug, Sinkflug und die Stücke des Anflugs (anflug.js: Einflug, Gegenanflug, Queranflug, Endanflug) aufgeteilt wird.
 import { FT, GRAD } from './flugzeuge.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, platzVon, platzWelt, bahnBeiWind, bahnKurs, bodenHoehe, NN, NM } from './region.js';
-import { rechne, kursVon, wickel, grad3, FEUER, REISE } from './navigation.js';
+import { rechne, kursVon, wickel, grad3, FEUER } from './navigation.js';
 import { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, reiseGas, IST_ANFLUG, abflug } from './anflug.js';
 export { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, IST_ANFLUG };
 
@@ -93,7 +93,7 @@ export const alleBlaetter = wind => PLAETZE.map(P => platzBlatt(P, wind));
 //   zeilen  = die Stellen dazwischen (Start, Reisehöhe erreicht, Wegpunkte, Beginn des Sinkflugs, Platzrunde erreicht, Landung)
 // Zeiten in Minuten ab dem Abheben, Strecken in Meilen (NM), Höhen in Fuß über dem Meer, Sprit in Litern.
 export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
-  const R = rechne(plan, wind), B = R.beine, S = platzVon(plan.punkte[0]?.id), Z = platzVon(plan.punkte[plan.punkte.length - 1]?.id);
+  const R = rechne(plan, wind), REISE = R.reise, B = R.beine, S = platzVon(plan.punkte[0]?.id), Z = platzVon(plan.punkte[plan.punkte.length - 1]?.id);
   if (!B.length || !S || !Z) return { ok: false, R, stuecke: [], zeilen: [], zeit: 0, liter: 0, weit: 0 };
   const hS = S.meer / FT, hZ = Z.meer / FT, k = REISE.steigTempo / R.tas;        // k: Im Steigflug kommt man nur so viel voran wie im Reiseflug mal k
   const anfang = [0]; for (const b of B) anfang.push(anfang[anfang.length - 1] + b.strecke);
@@ -172,8 +172,8 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
   const hinweise = [...R.hinweise];
   if (gekuerzt) hinweise.push({ art: 'warn', text: `Die Strecke ist zu kurz für ${plan.hoehe} ft: Mehr als ${Math.floor(hoch / 100) * 100} ft schaffst du nicht, bevor du wieder sinken musst. Plane tiefer.` });
   zeilen.sort((a, b) => a.zeit - b.zeit);
-  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, abflug: abflug(S, B[0].nach, wind, hoch), hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
-    tas: R.tas, tank, reserve: REISE.reserve / 60 * REISE.verbrauch, noetig: R.noetig, hinweise, wind };
+  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, abflug: abflug(S, B[0].nach, wind, hoch, R.muster.tempoMal), hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
+    tas: R.tas, muster: R.muster, tank, reserve: REISE.reserve / 60 * REISE.verbrauch, noetig: R.noetig, hinweise, wind };
 }
 
 // Wo soll das Flugzeug nach `minute` Minuten sein – und wie hoch, mit welchem Kurs, wie schnell?

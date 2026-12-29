@@ -56,6 +56,8 @@ $('bLos').addEventListener('click', start);
 function vomSpiel(m) {
   if (m.k === 'i') {
     $('zTempo').textContent = m.ias; $('zHoehe').textContent = m.boden ? 'Boden' : m.hoehe; $('zKlappen').textContent = m.klappen + '°';
+    // Einziehfahrwerk: Den Knopf gibt es nur, wenn das Flugzeug eins hat (0 = drin, 1 = unterwegs, 2 = drei grüne Lampen)
+    const rad = typeof m.fw === 'number'; $('bRad').hidden = !rad; if (rad) { $('bRad').textContent = ['Räder drin', 'Räder …', 'Räder ✓'][m.fw]; $('bRad').style.background = m.fw === 2 ? '#1c6b3a' : ''; }
     $('warn').textContent = m.abriss ? '⚠ ZU LANGSAM – Nase runter!' : '';
     // Wer den Gashebel gerade nicht anfasst, sieht das Gas aus dem Spiel (dort kann es auch die Tastatur oder ein neuer Start verstellen)
     // Autopilot: Welche Teile halten gerade? (Höhe, Kurs, Tempo) – der Knopf wird grün
@@ -93,6 +95,7 @@ const knopf = (id, runter, hoch) => {
 };
 const tipp = a => () => { if (sender) sender.senden({ k: 't', a }); };
 knopf('bKlEin', tipp('klappenEin')); knopf('bKlAus', tipp('klappenAus'));
+knopf('bRad', tipp('fahrwerk'));
 knopf('bTrH', tipp('trimmHoch'), tipp('trimmAus')); knopf('bTrR', tipp('trimmRunter'), tipp('trimmAus'));
 knopf('bKamera', tipp('kamera')); knopf('bPause', tipp('pause')); knopf('bMarke', tipp('marke'));      // ❗ = Marke im Flugrekorder: „Hier war es komisch“
 knopf('bApH', tipp('apHoehe')); knopf('bApK', tipp('apKurs')); knopf('bApT', tipp('apTempo'));      // Autopilot: hält, was gerade anliegt. Ziel verstellen geht am Spiel-Bildschirm

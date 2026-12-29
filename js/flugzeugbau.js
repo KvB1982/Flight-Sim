@@ -209,7 +209,7 @@ function scheinBild() {
   v.addColorStop(0, 'rgba(255,255,255,1)'); v.addColorStop(0.25, 'rgba(255,255,255,0.45)'); v.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = v; x.fillRect(0, 0, 64, 64); SCHEIN = new THREE.CanvasTexture(c); return SCHEIN;
 }
-function lichter(g) {
+export function lichter(g) {
   const lampe = (farbe, x, y, z, b, h, t, gross = 0.5) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), new THREE.MeshBasicMaterial({ color: farbe })); m.position.set(x, y, z); g.add(m);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: scheinBild(), color: farbe, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -227,7 +227,7 @@ function lichter(g) {
 // ---------------------------------------------------------------- Das Flugzeug für die Physik
 // Der drehende Propeller: kein grauer Teller, sondern ein Hauch von Schlieren, zur Spitze hin mit dem gelben Warnring
 let PROP_BILD = null;
-function propBild() {
+export function propBild() {
   if (PROP_BILD) return PROP_BILD;
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   for (let i = 0; i < 90; i++) { const w = i / 90 * Math.PI * 2, st = 0.035 + 0.03 * Math.cos(2 * w) + 0.012 * Math.cos(7 * w); g.fillStyle = `rgba(60,62,66,${st})`; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 126, w, w + 0.075); g.fill(); }

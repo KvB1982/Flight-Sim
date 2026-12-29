@@ -67,6 +67,44 @@ export const FLUGZEUGE = {
     lastMax: 5.7, lastMin: -2.3, lastMaxKlappen: 4.5,
     // ---- Zahlen für den Piloten (in Knoten), stehen auch auf dem Fahrtmesser
     v: { abriss0: 37, abriss: 48, abheben: 55, steigen: 74, gleiten: 68, anflug: 65, klappenMax: 85, normalMax: 129, nie: 163 },
-    auge: [0.25, 0.42, 0.05]     // wo der Kopf des Piloten ist
+    auge: [0.25, 0.42, 0.05],    // wo der Kopf des Piloten ist
+    // ---- Für den Flugplan: Reisetempo auf dem Fahrtmesser (kn), Verbrauch (Liter je Stunde), Steigen (ft/min) mit steigTempo.
+    // An der Lerche nachgemessen (künstlicher Pilot, tools/ueberland.mjs)
+    reise: { tempo: 100, verbrauch: 35, rollen: 3, reserve: 30, steigen: 700, steigTempo: 78, steigVerbrauch: 50, anflugVerbrauch: 22 },
+    // Trimmung und Gas für jedes Stück eines Flugplans (tools/trimm.mjs), zum Springen im Flug und für Starts in der Luft; nick in Grad
+    lagen: { steig: { gas: 1, trimm: -0.18, nick: 9 }, reise: { gas: 0.81, trimm: -0.72, nick: 0.8 }, sink: { gas: 0.5, trimm: -0.72, nick: -2.5 }, k30: { gas: 0.64, trimm: -0.33, nick: -2.3 },
+      k20: { gas: 0.62, trimm: -0.37, nick: 1 }, k20sink: { gas: 0.5, trimm: -0.37, nick: -1.7 }, k10: { gas: 0.66, trimm: -0.42, nick: 2 }, k10sink: { gas: 0.45, trimm: -0.42, nick: -1.5 },
+      runde: { gas: 0.73, trimm: -0.45, nick: 2.5 }, rundeSink: { gas: 0.5, trimm: -0.45, nick: -1 } },
+    trimmStart: -0.35,           // so steht die Trimmung beim Start auf der Bahn
+    autopilot: { langsam: 58, tempo: [60, 120] },      // Knoten: langsamer lässt er das Flugzeug nicht werden; diese Tempi kann man einstellen
+    tempoMal: 1                  // so viel schneller als die Lerche fliegt man den Anflug (Tempo-Zahlen in anflug.js, Landenote, Autopilot)
   }
 };
+// Der Bussard 36: ein schnelles Reiseflugzeug für vier Leute, Tiefdecker mit Einziehfahrwerk (Karriere, Station 3). Name und Form sind ausgedacht,
+// die Größenordnung passt zu bekannten Reiseflugzeugen mit 285 PS. Was hier nicht steht, ist wie bei der Lerche: Er antwortet auf die Ruder also
+// ganz ähnlich, nur schwerer, schneller und mit langem Atem. Abgestimmt mit tools/bussard.mjs.
+FLUGZEUGE.bussard = { ...FLUGZEUGE.lerche,
+  name: 'Bussard 36', leer: 1130, zuladung: 180, tank: 200, traeg: [2650, 4300, 2500],
+  flaeche: 16.8, spann: 10.4, tiefe: 1.66, ca0: 0.26, caMax: 1.52, caMaxKlappe: 0.58, cw0: 0.0205, cwK: 0.058, cwKlappe: 0.042,
+  leistung: 212000, propGut: 0.85, propV0: 38, propDreh: 0.11, verbrauch: 0.0185, leerlauf: 600, vollDreh: 2700,
+  ruderWeichAb: 45, seiteWeichAb: 43, clRoll: -0.5,
+  // Einziehfahrwerk: cwFahrwerk = so viel mehr Widerstand, solange es draußen ist; ganz ein- oder ausgefahren in 1/fahrwerkTempo Sekunden;
+  // schneller als v.fahrwerkMax soll man es nicht bewegen (das Spiel warnt nur)
+  fahrwerkEin: true, cwFahrwerk: 0.012, fahrwerkTempo: 0.2,
+  raeder: [
+    { ort: [0, -1.15, 1.75], feder: 52000, daempf: 5000, lenkt: true },
+    { ort: [1.6, -1.15, -0.42], feder: 78000, daempf: 7600, bremst: true },
+    { ort: [-1.6, -1.15, -0.42], feder: 78000, daempf: 7600, bremst: true }
+  ],
+  sporn: { ort: [0, 0.05, -5.1], feder: 80000, daempf: 7000, bruchAb: 2.0 },
+  huelle: [['Flügel', 5.2, -0.05, 0], ['Flügel', -5.2, -0.05, 0], ['Propeller', 0, -0.86, 2.35], ['Bauch', 0, -0.55, 0]],
+  v: { abriss0: 45, abriss: 55, abheben: 68, steigen: 92, gleiten: 90, anflug: 78, klappenMax: 120, normalMax: 165, nie: 196, fahrwerkMax: 140 },
+  reise: { tempo: 140, verbrauch: 58, rollen: 4, reserve: 30, steigen: 1000, steigTempo: 95, steigVerbrauch: 84, anflugVerbrauch: 36 },
+  lagen: { steig: { gas: 1, trimm: -0.31, nick: 8.4 }, reise: { gas: 0.84, trimm: -0.89, nick: 0 }, sink: { gas: 0.66, trimm: -0.88, nick: -2.1 }, k30: { gas: 0.69, trimm: -0.45, nick: -2.9 },
+    k20: { gas: 0.78, trimm: -0.42, nick: 0.8 }, k20sink: { gas: 0.62, trimm: -0.43, nick: -1.9 }, k10: { gas: 0.8, trimm: -0.38, nick: 2 }, k10sink: { gas: 0.59, trimm: -0.37, nick: -0.3 },
+    runde: { gas: 0.77, trimm: -0.4, nick: 2.8 }, rundeSink: { gas: 0.62, trimm: -0.4, nick: 0 } },
+  trimmStart: -0.35, autopilot: { langsam: 70, tempo: [70, 165] },
+  tempoMal: 1.2
+};
+// Welches Muster gehört zu einem Flugplan? (ohne Angabe die Lerche)
+export const musterVon = plan => FLUGZEUGE[plan && plan.flugzeug] || FLUGZEUGE.lerche;

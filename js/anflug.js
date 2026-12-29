@@ -60,7 +60,9 @@ export function windDreieck(kurs, tas, wind) {
 // hRunde = Höhe der Platzrunde in Fuß über dem Meer, wind = { aus, kn }.
 // Zurück: { ende (welche Bahn), bahn (Nummer), seite ('gegen' oder 'quer' = von welcher Seite man kommt), teile: [Stück …], min, nm }
 // Jedes Stück: { art, name, ecke, tun, klappen, ias, a: [x, z], b: [x, z], h0, h1 (ft über dem Meer), kurs, steuer, vor, grund, nm, min }
-export function anflug(Z, A, wind, hRunde) {
+// mal = so viel schneller als die Lerche (T.tempoMal in flugzeuge.js)
+export function anflug(Z, A, wind, hRunde, mal = 1) {
+  const flott = v => Math.round(v * mal / 5) * 5;
   const ende = bahnBeiWind(Z, wind.aus * GRAD, wind.kn), L = Z.lang, hZ = Z.meer / FT;
   const O = (l, q) => bahnOrt(Z, ende, l, q);
   // Höhe auf dem Gleitweg, wenn man so viele Meter vor dem Aufsetzpunkt ist
@@ -81,8 +83,8 @@ export function anflug(Z, A, wind, hRunde) {
   const teile = []; let von = wege[0][1];
   for (const [art, a, b] of wege) {
     const start = a || von, T0 = ANFLUG_TEILE[art], kurs = kursVon(start[0], start[1], b[0], b[1]), nm = Math.hypot(b[0] - start[0], b[1] - start[1]) / NM;
-    const { vor, grund } = windDreieck(kurs, T0.ias * luft, wind);
-    teile.push({ art, name: T0.name, ecke: ECKE[art] || null, tun: T0.tun, klappen: T0.klappen, ias: T0.ias, a: start, b, h0: hoehe[art][0], h1: hoehe[art][1], kurs, steuer: kurs + vor, vor, grund, nm, min: nm / grund * 60 });
+    const { vor, grund } = windDreieck(kurs, flott(T0.ias) * luft, wind);
+    teile.push({ art, name: T0.name, ecke: ECKE[art] || null, tun: mal > 1 ? T0.tun.replace(/(\d+) kn/g, (m, v) => flott(+v) + ' kn') : T0.tun, klappen: T0.klappen, ias: flott(T0.ias), a: start, b, h0: hoehe[art][0], h1: hoehe[art][1], kurs, steuer: kurs + vor, vor, grund, nm, min: nm / grund * 60 });
     von = b;
   }
   return { ende, bahn: Z.bahnen[ende], seite, teile, hRunde, hEnd: hF, min: teile.reduce((s, t) => s + t.min, 0), nm: teile.reduce((s, t) => s + t.nm, 0) };
@@ -110,7 +112,8 @@ export const ABFLUG_STEIGEN = 700;   // Fuß je Minute im Steigflug (wie REISE.s
 
 // S = Startplatz, N = erster Punkt danach ({ x, z }), wind = { aus, kn }, hoch = Reisehöhe in Fuß über dem Meer.
 // Zurück: { ende, bahn, links (über den Querabflug?), teile, raus: [x, z], hRaus, min, nm } – die Stücke haben dieselbe Form wie beim Anflug.
-export function abflug(S, N, wind, hoch) {
+export function abflug(S, N, wind, hoch, mal = 1) {
+  const flott = v => Math.round(v * mal);
   const ende = bahnBeiWind(S, wind.aus * GRAD, wind.kn), L = S.lang, hS = S.meer / FT, O = (l, q) => bahnOrt(S, ende, l, q);
   const bk = bahnKurs(S, ende), zumPunkt = kursVon(S.mx, S.mz, N.x, N.z), weg = Math.hypot(N.x - S.mx, N.z - S.mz);
   let dreh = zumPunkt - bk; while (dreh > Math.PI) dreh -= 2 * Math.PI; while (dreh < -Math.PI) dreh += 2 * Math.PI;
@@ -128,9 +131,9 @@ export function abflug(S, N, wind, hoch) {
   for (const [art, a, b] of wege) {
     const start = a || von, T0 = ABFLUG_TEILE[art], kurs = kursVon(start[0], start[1], b[0], b[1]), nm = Math.hypot(b[0] - start[0], b[1] - start[1]) / NM;
     // Im Startlauf ist das Flugzeug im Schnitt halb so schnell wie beim Abheben
-    const { vor, grund } = art === 'rollstart' ? { vor: 0, grund: Math.max(10, T0.ias / 2 - wind.kn * Math.cos(wind.aus * GRAD - kurs)) } : windDreieck(kurs, T0.ias * luft, wind);
+    const { vor, grund } = art === 'rollstart' ? { vor: 0, grund: Math.max(10, flott(T0.ias) / 2 - wind.kn * Math.cos(wind.aus * GRAD - kurs)) } : windDreieck(kurs, flott(T0.ias) * luft, wind);
     const min = nm / grund * 60, h1 = art === 'rollstart' ? hS : Math.min(hoch, h + min * ABFLUG_STEIGEN);
-    teile.push({ art, name: T0.name, ecke: ABFLUG_ECKE[art], tun: T0.tun, klappen: T0.klappen, ias: T0.ias, a: start, b, h0: h, h1, kurs, steuer: kurs + vor, vor, grund, nm, min });
+    teile.push({ art, name: T0.name, ecke: ABFLUG_ECKE[art], tun: mal > 1 ? T0.tun.replace(/(\d+) kn/g, (m, v) => flott(+v) + ' kn') : T0.tun, klappen: T0.klappen, ias: flott(T0.ias), a: start, b, h0: h, h1, kurs, steuer: kurs + vor, vor, grund, nm, min });
     von = b; h = h1;
   }
   return { ende, bahn: S.bahnen[ende], links, teile, raus, hRaus: h, hStart: hS, kursRaus: kursVon(raus[0], raus[1], N.x, N.z), min: teile.reduce((s, t) => s + t.min, 0), nm: teile.reduce((s, t) => s + t.nm, 0) };

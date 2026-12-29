@@ -1,5 +1,5 @@
 // Flugsimulator – wo ein Flug beginnen kann. Ohne Grafik, damit auch die Prüfwerkzeuge die Starts kennen.
-import { KN, GRAD } from './flugzeuge.js';
+import { KN, GRAD, FLUGZEUGE } from './flugzeuge.js';
 import { PLATZ } from './platz.js';
 
 // Wo ein Flug beginnen kann. Trimmung und Gas sind mit tools/trimm.mjs ausgemessen, damit es ruhig losgeht.
@@ -12,3 +12,10 @@ export const STARTS = {
     wetter: 'nebel', ils: ['lerchenfeld', 0], lage: { x: 450, z: -12000, kurs: 10 * GRAD, hoehe: 560, tempo: 80 * KN, klappen: 1, trimm: -0.52, gas: 0.76 } },
   vorfeld: { name: 'Am Vorfeld', text: 'Du parkst vor der Halle. Rolle über den gelben Strich zur Bahn (wenig Gas, mit dem Seitenruder lenken).', lage: { x: PLATZ.vorfeld.x, z: PLATZ.vorfeld.z, kurs: 270 * GRAD, trimm: -0.35 } }
 };
+// Ein Start in der Luft für ein anderes Muster: etwas schneller, mit eigenem Gas und eigener Trimmung, die Räder sind schon draußen
+export function startLage(lage, T) {
+  if (T === FLUGZEUGE.lerche) return lage;
+  if (!lage.tempo) return { ...lage, trimm: T.trimmStart };
+  const L = lage.klappen === 2 ? T.lagen.k20sink : lage.klappen === 1 ? T.lagen.k10 : T.lagen.runde;
+  return { ...lage, tempo: lage.tempo * T.tempoMal, gas: L.gas, trimm: L.trimm, fahrwerk: true };
+}

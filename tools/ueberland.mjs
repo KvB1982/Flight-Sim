@@ -31,7 +31,8 @@ export const planAus = (ids, hoehe, sprit = 90) => ({ punkte: ids.map(punktVon),
 // ---------------------------------------------------------------- Der künstliche Überland-Pilot
 // m = sein Merkzettel. opt: funk (false = er funkt nie), falscheBahn (landet mit dem Wind), raffer (benutzt den Zeitraffer)
 export function reisePilot(p, s, f, dt, R, m, opt = {}) {
-  m.phase ??= 'start';
+  m.phase ??= 'start'; const V = f.T.tempoMal, RE = f.T.reise;      // andere Muster fliegen schneller
+  if (f.T.fahrwerkEin) f.fahrwerkRaus = f.hoeheGrund < 60 && m.phase === 'start' || m.phase === 'anflug' || m.phase === 'final';
   const Z = R.ziel, ende = opt.falscheBahn ? 1 - R.endeZiel : R.endeZiel, yReise = R.plan.hoehe * FT - NN;
   const zu = (x, z, grenze = 25) => p.kurs(s, kursVon(s.x, s.z, x, z) + clamp(wickel(s.kurs - f.spur), -0.35, 0.35), grenze);
   // Funk: nach zwei Sekunden die richtige Antwort wählen
@@ -42,8 +43,8 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
     // erst funken, dann starten
     if (f.amBoden && opt.funk !== false && R.funk.nr === 0) { p.e.gas = 0; p.e.bremse = 1; return; }
     p.e.gas = 1;
-    if (f.amBoden) { p.e.seite = clamp(0.06 * -L.quer - 1.6 * wickel(s.kurs - bk) - 0.5 * f.wende, -1, 1); p.flaeche(s, 0); if (f.ias > 55 * KN) p.nase(s, 8 * GRAD); else p.e.hoehe = 0; }
-    else { p.tempoMitNase(s, 75 * KN, dt); p.kurs(s, bk, 15); if (s.y - S.hoehe > 150) m.phase = 'reise'; }
+    if (f.amBoden) { p.e.seite = clamp(0.06 * -L.quer - 1.6 * wickel(s.kurs - bk) - 0.5 * f.wende, -1, 1); p.flaeche(s, 0); if (f.ias > 55 * V * KN) p.nase(s, 8 * GRAD); else p.e.hoehe = 0; }
+    else { p.tempoMitNase(s, 75 * V * KN, dt); p.kurs(s, bk, 15); if (s.y - S.hoehe > 150) m.phase = 'reise'; }
     return;
   }
   if (m.phase === 'reise') {
@@ -51,8 +52,8 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
     // (opt.daneben: Er fliegt mit Absicht so viele Meter rechts neben der Linie – für die Prüfung des Navigations-Sterns)
     const L = R.navi.lage(f), vor = clamp(L.entlang + 2500, 0, L.lang), ab = R.navi.letztes && L.weit > 11000 ? opt.daneben || 0 : 0;
     zu(L.von.x - Math.sin(L.kurs) * vor - Math.cos(L.kurs) * ab, L.von.z + Math.cos(L.kurs) * vor - Math.sin(L.kurs) * ab);
-    if (s.y < yReise - 40) { p.e.gas = 1; p.tempoMitNase(s, 80 * KN, dt); }
-    else { p.hoeheMitNase(s, yReise, dt); m.ig = clamp((m.ig ?? 0.7) + (REISE.tempo * KN - s.ias) * 0.004 * dt, 0.4, 1); p.e.gas = clamp(m.ig + 0.03 * (REISE.tempo * KN - s.ias), 0.3, 1); }
+    if (s.y < yReise - 40) { p.e.gas = 1; p.tempoMitNase(s, (RE.steigTempo + 2) * KN, dt); }
+    else { p.hoeheMitNase(s, yReise, dt); m.ig = clamp((m.ig ?? 0.7) + (RE.tempo * KN - s.ias) * 0.004 * dt, 0.4, 1); p.e.gas = clamp(m.ig + 0.03 * (RE.tempo * KN - s.ias), 0.3, 1); }
     if (R.raffer) { p.e.hoehe = 0; p.e.quer = 0; }                // im Zeitraffer fliegt das Spiel: Hände weg vom Knüppel
     // Zeitraffer in der Mitte eines Beins
     if (opt.raffer && !R.raffer && L.entlang > 6000 && L.weit > 9000 && Math.abs(L.ablage) < 500 && Math.abs(s.y - yReise) < 40 && Math.abs(s.roll) < 0.1 && !m.rafferAus) { p.e.hoehe = 0; p.e.quer = 0; if (R.rafferAn(f)) m.raffer = (m.raffer || 0) + 1; }
@@ -67,7 +68,7 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
   }
   if (m.phase === 'anflug') {
     const [zx, zz] = m.weg[0];
-    zu(zx, zz, 28); p.hoeheMitNase(s, Z.hoehe + 300, dt); p.e.gas = clamp(0.5 + 0.03 * (85 * KN - s.ias), 0.15, 1);
+    zu(zx, zz, 28); p.hoeheMitNase(s, Z.hoehe + 300, dt); p.e.gas = clamp(0.5 + 0.03 * (85 * V * KN - s.ias), 0.15, 1);
     const LL = bahnLage(Z, ende, s.x, s.z);
     if (Math.hypot(zx - s.x, zz - s.z) < (m.weg.length > 1 ? 700 : 900)) m.weg.shift();
     if (!m.weg.length || (m.weg.length === 1 && LL.laengs < -2200 && LL.laengs > -4600 && Math.abs(LL.quer) < 250 && Math.abs(wickel(s.kurs - m.bk)) < 0.5)) { m.phase = 'final'; f.klappenStufe = 2; }
@@ -76,11 +77,11 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
   // Endanflug und Landung
   const bk = m.bk, L = bahnLage(Z, ende, s.x, s.z), links = -L.quer, vLinks = f.v[0] * Math.cos(bk) + f.v[2] * Math.sin(bk);
   if (f.amBoden && L.laengs > 0) m.unten = true;
-  if (m.unten) { p.e.gas = 0; p.e.bremse = f.ias < 40 * KN ? 0.7 : 0; p.e.hoehe = 0; p.e.seite = clamp(0.06 * links - 1.6 * wickel(s.kurs - bk) - 0.5 * f.wende, -1, 1); p.flaeche(s, 0); return; }
+  if (m.unten) { p.e.gas = 0; p.e.bremse = f.ias < 40 * V * KN ? 0.7 : 0; p.e.hoehe = 0; p.e.seite = clamp(0.06 * links - 1.6 * wickel(s.kurs - bk) - 0.5 * f.wende, -1, 1); p.flaeche(s, 0); return; }
   const hg = s.y - Z.hoehe - 1.1, soll = Math.max(0, Z.zielpunkt - L.laengs) * Math.tan(3 * GRAD);
   if (hg > 4) {
     p.flaeche(s, clamp(1.4 * wickel(bk + clamp(0.012 * links, -0.4, 0.4) - f.spur), -20 * GRAD, 20 * GRAD));
-    p.tempoMitNase(s, 66 * KN, dt);
+    p.tempoMitNase(s, 66 * V * KN, dt);
     const fehl = (soll - hg) * 0.12 - f.grund * Math.tan(3 * GRAD) - s.steig;
     m.ig2 = clamp((m.ig2 ?? 0.5) + fehl * 0.012 * dt, 0, 1); p.e.gas = clamp(m.ig2 + 0.05 * fehl, 0, 1);
   } else {
@@ -92,7 +93,7 @@ export function reisePilot(p, s, f, dt, R, m, opt = {}) {
 // Einen ganzen Flug rechnen. Gibt Reise, Flugzeug und Ergebnis zurück.
 export function fliege(plan, wetterName = 'ruhig', opt = {}) {
   const wetter = WETTER[wetterName], luft = neueLuft(wetter), welt = weltMit(luft), R = new Reise(plan, wetter, { zufall: wuerfel(7), navi: opt.navi }), flug = new Flug();
-  const f = neuesFlugzeug('lerche', { sprit: plan.sprit * LITER }); setze(f, R.startLage()); f.nn = NN;             // wie im Spiel: Die Luft ist so dünn wie in echter Höhe über dem Meer
+  const f = neuesFlugzeug(plan.flugzeug || 'lerche', { sprit: plan.sprit * LITER }); setze(f, R.startLage()); f.nn = NN;             // wie im Spiel: Die Luft ist so dünn wie in echter Höhe über dem Meer
   const p = new Pilot(f, welt, { hilfe: 'mittel', verzug: 0.15 }), m = {}, log = [];
   let rafferZeit = 0, rafferKurs = 0, rafferHoehe = 0, tLog = 0;
   for (let t = 0; t < 3 * 3600 && !R.fertig; t += TAKT) {

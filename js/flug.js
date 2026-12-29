@@ -24,10 +24,10 @@ export function landeNote(e) {
   if (roll > 8) ab(15, 'Mit hängender Fläche aufgesetzt.');
   if (e.nick < -1 * GRAD) ab(20, 'Mit dem Bugrad zuerst: Die Nase muss beim Aufsetzen leicht nach oben zeigen.');
   // Ausschweben: Wer kurz über der Bahn die Nase hochnimmt, wird langsamer und setzt sanft auf den Haupträdern auf.
-  const tempo = Math.round(e.ias / KN);
-  if (tempo > 66) ab(20, `Viel zu schnell aufgesetzt (${tempo} kn). Über der Bahn Gas raus und ausschweben lassen.`);
-  else if (tempo > 58) ab(10, `Schnell aufgesetzt (${tempo} kn). Lass das Flugzeug über der Bahn ausschweben, bis es von allein sinkt.`);
-  else if (!teile.length && tempo <= 52 && e.nick > 3 * GRAD) teile.push(sink < 120 ? 'Schön ausgeschwebt und butterweich aufgesetzt!' : 'Schön ausgeschwebt: langsam und mit der Nase oben aufgesetzt.');
+  const tempo = Math.round(e.ias / KN), mal = e.mal || 1;      // schnellere Flugzeuge setzen auch schneller auf
+  if (tempo > 66 * mal) ab(20, `Viel zu schnell aufgesetzt (${tempo} kn). Über der Bahn Gas raus und ausschweben lassen.`);
+  else if (tempo > 58 * mal) ab(10, `Schnell aufgesetzt (${tempo} kn). Lass das Flugzeug über der Bahn ausschweben, bis es von allein sinkt.`);
+  else if (!teile.length && tempo <= 52 * mal && e.nick > 3 * GRAD) teile.push(sink < 120 ? 'Schön ausgeschwebt und butterweich aufgesetzt!' : 'Schön ausgeschwebt: langsam und mit der Nase oben aufgesetzt.');
   const sterne = Math.max(1, Math.min(5, Math.round(punkte / 20)));
   if (!teile.length) teile.push(sink < 120 ? 'Butterweich und mitten auf der Bahn!' : 'Saubere Landung.');
   return { sterne, punkte: Math.max(0, punkte), sink, quer, laengs: a.laengs, aufBahn, platz: P.id, ende, text: teile.join(' '), kurz: kurz || teile[0] };
@@ -35,6 +35,7 @@ export function landeNote(e) {
 
 // Was bei welchem Bruch passiert ist
 export const BRUCH_TEXT = {
+  Bauch: 'Du bist auf dem Bauch gelandet: Das Fahrwerk war noch eingefahren. Vor jeder Landung „drei grüne Lampen“ prüfen.',
   Fahrwerk: 'Viel zu hart aufgesetzt, das Fahrwerk ist gebrochen.',
   Heck: 'Das Heck ist hart auf die Bahn geschlagen.',
   'Überlast': 'Zu hart am Knüppel gerissen: Die Flügel haben das nicht ausgehalten. Bei viel Fahrt nur sanft ziehen.',
@@ -62,6 +63,9 @@ export class Flug {
       if (f.trudelt > 0.5 && !f.amBoden) { this.sag('Trudeln! Gas raus, Querruder neutral, Seitenruder gegen die Drehung, Knüppel nach vorn.', 'schlimm'); this.warnZeit = 5; }
       else if (f.abriss > 0.3 && !f.amBoden) { this.sag('Strömungsabriss! Nase runter und Gas geben.', 'schlimm'); this.warnZeit = 5; }
       else if (f.klappen > 0.05 && f.ias > (v.klappenMax + 5) * KN) { this.sag(`Zu schnell für die Klappen (höchstens ${v.klappenMax} kn).`, 'warn'); this.warnZeit = 8; }
+      else if (f.T.fahrwerkEin && !f.amBoden && f.fahrwerk < 0.98 && !f.fahrwerkRaus && ((f.hoeheGrund < 220 && f.steig < -0.8) || (f.klappenStufe >= 2))) { this.sag('Die Räder sind noch drin! Fahrwerk ausfahren.', 'schlimm'); this.warnZeit = 5; }
+      else if (f.T.fahrwerkEin && !f.amBoden && f.fahrwerk > 0.02 && f.ias > (v.fahrwerkMax + 5) * KN) { this.sag(`Zu schnell für die Räder (höchstens ${v.fahrwerkMax} kn).`, 'warn'); this.warnZeit = 8; }
+      else if (f.T.fahrwerkEin && !f.amBoden && f.fahrwerk > 0.98 && f.steig > 2 && f.hoeheGrund > 60 && f.klappenStufe === 0 && !this.radTipp) { this.radTipp = true; this.sag('Du steigst sicher: Räder einfahren.', 'info'); this.warnZeit = 4; }
       else if (f.ias > v.nie * KN) { this.sag('Viel zu schnell! Gas raus und Nase sanft hoch.', 'schlimm'); this.warnZeit = 5; }
       else if (!f.amBoden && f.hoeheGrund < 150 && f.steig < -5.5) { this.sag('Sinkrate! Du sinkst zu schnell.', 'warn'); this.warnZeit = 4; }
     }
