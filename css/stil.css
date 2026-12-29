@@ -205,19 +205,26 @@ body.mit-touch #funk { bottom: auto; left: 50%; transform: translateX(-50%); top
 @media (max-height: 500px) { #ulProfil { height: 160px; } #ulKarte { height: 230px; } }
 
 /* ---- Autopilot: Kasten am linken Rand. Zugeklappt nur eine kleine Zeile, aufgeklappt drei Zeilen (Höhe, Kurs, Tempo) mit − und ＋ */
-#ap { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 118px; display: none; flex-direction: column; gap: 5px; background: rgba(14, 19, 24, 0.84); border-radius: 10px; padding: 5px; z-index: 5; }
-body.mit-ils:not(.mit-touch) #ap { top: max(118px, var(--ils-unten, 118px)); }
+#linksKasten { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 118px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 5; pointer-events: none; } #linksKasten > div { pointer-events: auto; }
+#ap, #zr { display: none; flex-direction: column; gap: 5px; background: rgba(14, 19, 24, 0.84); border-radius: 10px; padding: 5px; }
+/* Zeitraffer-Menü, gleich unter dem Autopiloten */
+#zr.an { display: flex; } #zr.aktiv { box-shadow: 0 0 0 2px #ffc43c; } #zr.aktiv #zrKopf { color: #ffd778; font-weight: 600; } #zrInhalt { display: none; width: 236px; } #zr.auf #zrInhalt { display: block; }
+#zrStufen { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 5px; } #zrStufen button { margin: 0; padding: 8px 2px; min-height: 40px; font-size: 15px; } #zrStufen button:disabled { opacity: 0.45; }
+#zrText { margin: 7px 5px; font-size: 13px; line-height: 1.35; color: #cfd8e0; } #zrSprung { display: grid; gap: 5px; } #zrSprung button { margin: 0; padding: 8px; font-size: 14px; text-align: left; }
+.knopf.gelb { border-color: #ffc43c; } .knopf.gelb.leuchtet { background: rgba(150, 105, 10, 0.85); }
+body.mit-ils:not(.mit-touch) #linksKasten { top: max(118px, var(--ils-unten, 118px)); }
 #ap.an { display: flex; } #ap.aktiv { box-shadow: 0 0 0 2px #5fd07a; }
-#apKopf { padding: 6px 10px; font-size: 14px; text-align: left; border-color: transparent; background: transparent; white-space: nowrap; } #ap.aktiv #apKopf { color: #8fe6a3; font-weight: 600; }
+#apKopf, #zrKopf { margin: 0; padding: 6px 10px; font-size: 14px; text-align: left; border-color: transparent; background: transparent; white-space: nowrap; } #ap.aktiv #apKopf { color: #8fe6a3; font-weight: 600; }
 #apZeilen, #apAus { display: none; } #ap.auf #apZeilen { display: flex; flex-direction: column; gap: 5px; } #ap.auf #apAus { display: block; }
 .apZeile { display: flex; gap: 5px; border-radius: 10px; }
 .apTeil { width: 138px; padding: 8px 8px; font-size: 15px; text-align: left; white-space: nowrap; } .apTeil.an { background: #1c6b3a; border-color: #5fd07a; font-weight: 600; }
 .apPm { width: 44px; padding: 8px 0; font-size: 18px; touch-action: none; } .apZeile.wahl .apPm { border-color: #ffc43c; }
-@media (max-height: 500px) { #ap { top: 84px; } .apTeil { padding: 5px 8px; font-size: 13px; width: 124px; } .apPm { padding: 5px 0; width: 40px; } #apKopf { font-size: 12px; padding: 4px 8px; } }
+@media (max-height: 500px) { #linksKasten { top: 84px; } .apTeil { padding: 5px 8px; font-size: 13px; width: 124px; } .apPm { padding: 5px 0; width: 40px; } #apKopf, #zrKopf { font-size: 12px; padding: 4px 8px; } }
 .knopf.gruen { border-color: #5fd07a; } .knopf.leuchtet { background: rgba(40, 140, 80, 0.75); font-weight: 600; }
 /* Mit Fingern: Links sitzen Gashebel und Klappen. Dort ist kein Platz, deshalb geht der Kasten mit dem Knopf „Autopilot“ (rechts über der Trimmung) in der Bildmitte auf und wieder zu. */
-body.mit-touch #ap { left: 50%; top: 226px; transform: translateX(-50%); z-index: 7; background: rgba(14, 19, 24, 0.97); } body.mit-touch #ap:not(.auf) { display: none; }
-@media (max-height: 500px) { body.mit-touch #ap { top: 50px; } }
+body.mit-touch #linksKasten { position: static; } body.mit-touch #ap, body.mit-touch #zr { position: fixed; left: 50%; top: 226px; transform: translateX(-50%); z-index: 7; background: rgba(14, 19, 24, 0.97); } body.mit-touch #ap:not(.auf), body.mit-touch #zr:not(.auf) { display: none; }
+body.mit-touch #zrStufen button, body.mit-touch #zrSprung button { min-height: 44px; }
+@media (max-height: 500px) { body.mit-touch #ap, body.mit-touch #zr { top: 50px; } body.mit-touch #zrInhalt { width: 290px; } body.mit-touch #zrSprung { grid-template-columns: 1fr 1fr; } }
 /* Anflug in der Tabelle der Unterlagen: was zu tun ist, klein unter dem Namen; Ecken des Anflugs blau */
 #ulTabelle small.tun { display: block; color: #9fb0bd; font-size: 11.5px; white-space: normal; max-width: 300px; margin-top: 2px; }
 #ulTabelle tr.z-anflug td.stelle b, #ulTabelle tr.z-landung td.stelle b { color: #9ec8ff; }

@@ -9,9 +9,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const LITER = 0.72;                       // ein Liter Flugbenzin wiegt etwa 0,72 kg
 
 // ---------------------------------------------------------------- Zeitraffer: Kurs und Höhe halten
-// Im Zeitraffer läuft die Zeit viermal so schnell. Das kann kein Mensch steuern – deshalb hält das Spiel so lange
+// Im Zeitraffer läuft die Zeit zwei-, vier- oder achtmal so schnell. Das kann kein Mensch steuern – deshalb hält das Spiel so lange
 // Kurs und Höhe (wie ein einfacher Autopilot). Sobald man selbst steuert, ist der Zeitraffer aus.
-export const RAFFER = 4;
+export const RAFFER = 4, RAFFER_STUFEN = [2, 4, 8];      // RAFFER = so schnell, wenn man nichts anderes wählt
 export function halte(f, soll, dt) {
   const roll = clamp(1.4 * wickel(soll.kurs - f.kurs), -22 * GRAD, 22 * GRAD);
   const steigSoll = clamp((soll.y - f.p[1]) * 0.25, -4, 4), fehl = steigSoll - f.steig;
@@ -20,19 +20,49 @@ export function halte(f, soll, dt) {
   return { hoehe: clamp(3.5 * (nick - f.nick) + 0.9 * f.w[0], -1, 1), quer: clamp(2.5 * (roll - f.roll) - 0.6 * f.w[2], -1, 1), seite: 0 };
 }
 
-export class Reise {
+// Der Zeitraffer für jeden Flug. Im freien Flug genügt er allein, der Überlandflug (Reise) baut darauf auf und kennt dazu Wegpunkte und Funk.
+export class Zeitraffer {
+  constructor() { this.raffer = false; this.rafferMal = RAFFER; this.soll = null; this.meldungen = []; }
+  sag(text, art = 'info') { this.meldungen.push({ text, art }); }
+  // Geht der Zeitraffer gerade? Gibt den Grund zurück, warum nicht (oder null = geht)
+  rafferNein(f) {
+    if (f.amBoden) return 'Zeitraffer geht nur in der Luft.';
+    if (f.hoeheGrund < 250) return 'Zu tief für den Zeitraffer (mindestens 800 ft über dem Boden).';
+    if (f.abriss > 0.2 || Math.abs(f.roll) > 35 * GRAD) return 'Erst ruhig geradeaus fliegen.';
+    // Steht vorn ein Berg im Weg? Je schneller die Zeit läuft, desto weiter schaut das Spiel voraus
+    const sek = 10 + 5 * (this.raffer ? this.rafferMal : RAFFER); for (let t = 5; t <= sek; t += 5) if (bodenHoehe(f.p[0] + f.v[0] * t, f.p[2] + f.v[2] * t) > f.p[1] - 120) return 'Vor dir wird das Gelände zu hoch.';
+    return null;
+  }
+  rafferAn(f, mal = RAFFER) {
+    if (this.raffer) { this.rafferMal = mal; return true; }      // läuft schon: nur das Tempo wechseln
+    const nein = this.rafferNein(f); if (nein) { this.sag(nein, 'warn'); return false; } this.raffer = true; this.rafferMal = mal; this.soll = { kurs: f.kurs, y: f.p[1] };
+    this.sag(`Zeitraffer ×${mal}: Das Flugzeug hält Kurs ${grad3(f.kurs)}° und ${Math.round((f.p[1] + (f.nn || 0)) / FT / 10) * 10} ft. Knüppel bewegen = aus.`, 'info'); return true;
+  }
+  rafferAus(grund) { if (!this.raffer) return; this.raffer = false; this.soll = null; if (grund) this.sag(grund, 'info'); }
+  // Er endet von allein, wenn es eng wird
+  rafferPruefe(f) { if (this.raffer) { const nein = this.rafferNein(f); if (nein) this.rafferAus('Zeitraffer aus: ' + nein); } }
+  // Im Zeitraffer steuert das Spiel. e = was der Pilot gerade macht (bewegt er den Knüppel, ist Schluss).
+  steuer(f, e, dt) {
+    if (!this.raffer) return e;
+    if (Math.abs(e.hoehe) > 0.25 || Math.abs(e.quer) > 0.25) { this.rafferAus('Zeitraffer aus: Du steuerst wieder selbst.'); return e; }
+    return { ...e, ...halte(f, this.soll, dt) };
+  }
+}
+
+export class Reise extends Zeitraffer {
   // plan = { punkte, hoehe (ft über dem Meer), sprit (Liter) }, wetter = Eintrag aus WETTER
   // opt: navi = 'leicht' | 'mittel' | 'selbst' (wie viel das Navi verrät), ganz = true: Der Flug beginnt geparkt mit Außencheck
   // und endet erst mit dem Flugbuch, zufall = Würfel für den Funk
   constructor(plan, wetter, opt = {}) {
+    super();
     this.plan = plan; this.wetter = wetter; this.rechnung = rechne(plan, wetter);
     this.stufe = opt.navi || 'leicht'; this.ganz = !!opt.ganz; this.gefuehrt = !!opt.gefuehrt;      // geführter Flug: Er endet, wenn Jule fertig ist, nicht beim Anhalten
      this.abhebZeit = null;
     this.start = platzVon(plan.punkte[0].id); this.ziel = platzVon(plan.punkte[plan.punkte.length - 1].id);
     this.navi = new Navi(plan); this.funk = new Funk(opt.zufall); if (opt.gefuehrt) { this.funk.vormachen = true; this.funk.ohne = ['endanflug']; }
     this.endeStart = bahnBeiWind(this.start, wetter.aus * GRAD, wetter.kn); this.endeZiel = bahnBeiWind(this.ziel, wetter.aus * GRAD, wetter.kn);
-    this.t = 0; this.flugZeit = 0; this.warOben = false; this.fertig = false; this.steht = 0; this.meldungen = []; this.tief = 0; this.tiefGemeldet = 0;
-    this.raffer = false; this.soll = null; this.spritStart = plan.sprit; this.note = null;
+    this.t = 0; this.flugZeit = 0; this.warOben = false; this.fertig = false; this.steht = 0; this.tief = 0; this.tiefGemeldet = 0;
+    this.spritStart = plan.sprit; this.note = null;
     this.zugabe = 0;                             // Minuten, die eine Aufgabe unterwegs gekostet hat (ereignisse.js): Sie zählen nicht als Verspätung
     this.gesprungen = 0;                         // so oft ist man im Flug zu einer Stelle des Plans gesprungen (dann zählen Navigation, Zeit und Sprit nicht)
   }
@@ -42,7 +72,6 @@ export class Reise {
     if (this.ganz) return { x, z, kurs: P.kurs - Math.PI / 2, boden: P.hoehe, trimm: 0 };
     return { x, z, kurs: bahnKurs(P, e), boden: P.hoehe, trimm: -0.35 };
   }
-  sag(text, art = 'info') { this.meldungen.push({ text, art }); }
   // Springen im Flug (sprung.js): Das Flugzeug steht schon an der neuen Stelle. Hier werden Stoppuhr, Navi, Funk und Tank umgestellt.
   // J = die Stelle im Flugplan (aus planBei), boden = true: zurück auf die Bahn am Start.
   springe(f, J, boden) {
@@ -95,24 +124,12 @@ export class Reise {
       vorhaben: S === Z ? `Rundflug über ${this.plan.punkte[1].name}` : `Sichtflug nach ${Z.name}`, wind: windText(w.aus, w.kn), naechster: this.plan.punkte[1].name, warOben: this.warOben, vomStart: Math.hypot(f.p[0] - S.mx, f.p[2] - S.mz), zumZiel, letztes: this.navi.letztes,
       amZiel: zumZiel < Z.lang / 2 + 400, aufLinie, meilen: meilen(zumZiel), richtung: richtungVon(Z, f.p[0], f.p[2]), fuss: funkFuss(f.p[1]), tempo: Math.hypot(f.v[0], f.v[2]) };
   }
-  // Geht der Zeitraffer gerade? Gibt den Grund zurück, warum nicht (oder null = geht)
+  // Im Überlandflug endet der Zeitraffer auch vor jedem Wegpunkt und solange ein Funkspruch offen ist
   rafferNein(f) {
-    if (f.amBoden) return 'Zeitraffer geht nur in der Luft.';
-    if (f.hoeheGrund < 250) return 'Zu tief für den Zeitraffer (mindestens 800 ft über dem Boden).';
-    if (f.abriss > 0.2 || Math.abs(f.roll) > 35 * GRAD) return 'Erst ruhig geradeaus fliegen.';
+    const nein = super.rafferNein(f); if (nein) return nein;
     const L = this.navi.lage(f);
     if (L.weit < 4000) return this.navi.letztes ? 'Der Zielplatz ist nah: Jetzt fliegst du selbst.' : 'Der Wegpunkt ist gleich da: Jetzt fliegst du selbst.';
-    if (this.funk.frage) return 'Erst den Funkspruch beantworten.';
-    return null;
-  }
-  rafferAn(f) { const nein = this.rafferNein(f); if (nein) { this.sag(nein, 'warn'); return false; } this.raffer = true; this.soll = { kurs: f.kurs, y: f.p[1] };
-    this.sag(`Zeitraffer ×${RAFFER}: Das Flugzeug hält Kurs ${grad3(f.kurs)}° und ${fussMeer(f.p[1])} ft. Knüppel bewegen = aus.`, 'info'); return true; }
-  rafferAus(grund) { if (!this.raffer) return; this.raffer = false; this.soll = null; if (grund) this.sag(grund, 'info'); }
-  // Im Zeitraffer steuert das Spiel. e = was der Pilot gerade macht (bewegt er den Knüppel, ist Schluss).
-  steuer(f, e, dt) {
-    if (!this.raffer) return e;
-    if (Math.abs(e.hoehe) > 0.25 || Math.abs(e.quer) > 0.25) { this.rafferAus('Zeitraffer aus: Du steuerst wieder selbst.'); return e; }
-    return { ...e, ...halte(f, this.soll, dt) };
+    return this.funk.frage ? 'Erst den Funkspruch beantworten.' : null;
   }
   // jedes Bild (dt = Spielzeit, im Zeitraffer also mehr): Navi, Funk, Regeln, Ende
   schritt(f, dt, flug) {
@@ -129,8 +146,7 @@ export class Reise {
     }
     const l = this.lage(f);
     this.funk.schritt(f, l, dt);
-    // Zeitraffer endet von allein, wenn es eng wird
-    if (this.raffer) { const nein = this.rafferNein(f); if (nein) this.rafferAus('Zeitraffer aus: ' + nein); }
+    this.rafferPruefe(f);
     // zu tief über Land (außer bei Start und Landung): Über freiem Land sind mindestens 500 Fuß Pflicht
     if (this.warOben && !f.amBoden && f.hoeheGrund < 150 && l.vomStart > 4000 && l.zumZiel > 4000) { this.tief += dt; this.tiefGemeldet -= dt; if (this.tiefGemeldet <= 0) { this.tiefGemeldet = 30; this.sag('Zu tief! Über freiem Land mindestens 500 Fuß über dem Boden bleiben.', 'warn'); } }
     if (f.sprit <= 0 && !this.leerGemeldet) { this.leerGemeldet = true; this.sag('Der Tank ist leer! Such dir eine Wiese zum Landen.', 'schlimm'); }
