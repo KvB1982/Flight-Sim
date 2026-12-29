@@ -1,6 +1,7 @@
 // Flugsimulator – was man vom Überlandflug sieht und bedient: Navi-Kasten oder Planzettel, Funkfeuer-Nadel,
 // Funk-Kasten, die Karte im Flug und die Auswertung am Ende. Der Ablauf selbst (ohne Bild) steht in ueberland.js.
-import { NM, naechsterPlatz } from './region.js';
+import { NM, naechsterPlatz, platzLokal, platzWelt, bahnBeiWind } from './region.js';
+import { rollRoute, rollText, maleBoden } from './bodenkarte.js';
 import { grad3, wickel, kursVon, FEUER, feuerAnzeige, punktNah } from './navigation.js';
 import { RUF, laut } from './funk.js';
 import { Karte } from './karte.js';
@@ -40,7 +41,7 @@ export class ReiseAnsicht {
   // (Kristian am 11.12.2026: „in den Herausforderungen sind die Anzeigen im Cockpit nicht komplett da … überall einheitlich“).
   neu(reise, f) {
     this.reise = reise; this.f = f; this.spur = []; this.spurZeit = 0; this.endeZeit = 0;
-    this.kartenAuf = false; this.kartenZeit = 0; this.folgt = true; this.gepasst = false;
+    this.kartenAuf = false; this.kartenZeit = 0; this.folgt = true; this.gepasst = false; this.warOben = false; this.kartenArt = 'auto';
     this.funkStand = ''; this.verlauf = []; this.funkZahl = 0; this.funkZeit = 0; this.funkTipp = '';
     // der kleine Flugplan zum Einblenden (Taste F3): der Plan für dieses Wetter und wie weit wir darin sind
     this.F = reise ? flugplan(reise.plan, reise.wetter) : null; if (this.F && !this.F.stuecke.length) this.F = null;
@@ -205,7 +206,9 @@ export class ReiseAnsicht {
     if (!this.f || this.d.offen()) return;
     this.kartenAuf = !this.kartenAuf; $('flugkarte').classList.toggle('an', this.kartenAuf);
     if (!this.kartenAuf) return;
-    this.karte.masse(); $('fkMitte').style.display = this.selbst ? 'none' : ''; $('fkArt').style.display = this.reise ? '' : 'none';      // ohne Plan gibt es nur die Übersicht
+    this.karte.masse(); $('fkMitte').style.display = this.selbst ? 'none' : ''; 
+    // Ohne Flugplan gibt es nur die Übersicht und eine Bodenkarte (vom nächsten Flugplatz)
+    for (const b of document.querySelectorAll('#fkArt button')) { const a = b.dataset.art; b.style.display = this.reise || a === 'auto' || a === 'uebersicht' || a === 'bodenAn' ? '' : 'none'; if (a === 'bodenAn') b.textContent = this.reise ? '🅿️ Boden Ziel' : '🅿️ Am Boden'; }
     // In der Stufe „Selbst“ zeigt die Karte nicht, wo man ist – sie zeigt beim ersten Öffnen den ganzen Plan
     if (this.selbst) { if (!this.gepasst) { this.gepasst = true; this.karte.passe(this.reise.plan.punkte, 7000); } }
     else { this.folgt = true; this.karte.mpp = 140; }
@@ -231,12 +234,19 @@ export class ReiseAnsicht {
   kartenWahl() {
     for (const b of document.querySelectorAll('#fkArt button')) b.classList.toggle('an', b.dataset.art === this.kartenArt);
     if (this.kartenArt !== 'auto') return this.kartenArt;
+    const R = this.reise, f = this.f;
+    if (!R) return f.amBoden ? 'bodenAn' : 'uebersicht';
+    // Beim Rollen die Bodenkarte. Steht man startklar auf der Bahn, kommt der Abflugplan.
+    if (f.amBoden && R.abhebZeit !== null) return 'bodenAn';
+    if (f.amBoden) { const P = this.F ? this.F.start : R.start; if (Math.abs(platzLokal(P, f.p[0], f.p[2])[0]) > P.breit / 2 + 4) return 'bodenAb'; }
     return this.imAnflug() ? 'anflug' : this.imAbflug() ? 'abflug' : 'uebersicht';
   }
   maleKarte() {
     const R = this.reise, f = this.f; if (!f) return;
+    const art = this.kartenWahl(); $('flugkarte').classList.toggle('boden', art === 'bodenAb' || art === 'bodenAn');      // am Boden braucht man keine Funkfeuer-Knöpfe
+    if (art === 'bodenAb' || art === 'bodenAn') return this.maleBodenKarte(art);
+    this.karte.min = 12;
     if (!R) return this.maleFreiKarte();
-    const art = this.kartenWahl();
     if (art === 'anflug' && this.F?.anflug) return this.maleAnflugKarte(this.imAnflug(), 'anflug');
     if (art === 'abflug' && this.F?.abflug) return this.maleAnflugKarte(this.imAbflug(), 'abflug');
     if (this.gezeigt !== 'uebersicht') { this.gezeigt = 'uebersicht'; if (!this.selbst) { this.folgt = true; this.karte.mpp = 140; } }
@@ -252,6 +262,26 @@ export class ReiseAnsicht {
     $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;
   }
 
+  // Die Bodenkarte: Rollwege, Parkposition und der Weg dorthin (bodenkarte.js). Mit Flugplan der Start- oder Zielplatz, sonst der nächste Platz.
+  // Ist man an diesem Platz, beginnt der Weg beim Flugzeug und wird beim Rollen kürzer; sonst zeigt die Karte den ganzen Weg zum Anschauen.
+  maleBodenKarte(art) {
+    const R = this.reise, f = this.f, K = this.karte, hier0 = naechsterPlatz(f.p[0], f.p[2]).platz;
+    // Woanders gelandet als geplant? Dann zählt der Platz, auf dem man steht.
+    let P = !R ? hier0 : art === 'bodenAb' ? R.start : f.amBoden && R.abhebZeit !== null ? hier0 : R.ziel;
+    const w = R ? R.wetter : this.wetter, ende = w ? bahnBeiWind(P, w.aus * GRAD, w.kn) : 0;
+    const weg = art === 'bodenAb' || (!R && f.amBoden && !this.warOben) ? 'ab' : 'an', [lx, lz] = platzLokal(P, f.p[0], f.p[2]);
+    const da = f.amBoden && !this.selbst && lz > -300 && lz < P.lang + 300 && Math.abs(lx) < 900 && (weg === 'ab' ? !this.warOben : this.warOben);
+    // Gelandet in der Gegenrichtung? Dann liegen die Abzweige andersherum vor einem.
+    const inRichtung = weg === 'an' && da && Math.abs(lx) < P.breit / 2 + 6 && Math.hypot(f.v[0], f.v[2]) > 3 ? (Math.cos(f.kurs - P.kurs) >= 0 ? 0 : 1) : ende;
+    const hier = da ? { x: f.p[0], z: f.p[2], v: Math.hypot(f.v[0], f.v[2]) } : null, gerade = rollRoute(P, inRichtung, weg, hier), name = 'boden' + weg + P.id;
+    const route = gerade.fertig && weg === 'ab' ? rollRoute(P, inRichtung, weg) : gerade;      // schon auf der Bahn: den ganzen Weg zum Nachschauen zeigen
+    if (this.gezeigt !== name || this.folgt) {
+      this.gezeigt = name; this.folgt = false; K.min = 0.4;
+      K.passe([...route.punkte, route.park, ...(weg === 'ab' ? [route.halt] : [])].map(p => platzWelt(P, ...p)).map(([x, z]) => ({ x, z })), P.gross ? 160 : 90);
+    }
+    maleBoden(K, { P, ende: inRichtung, route, f: this.selbst ? null : f, verkehr: this.selbst ? null : this.verkehr });
+    $('fkText').textContent = rollText(P, inRichtung, gerade, hier); $('fkFeuer').textContent = 'Funkfeuer: ' + this.feuer.id;
+  }
   // Die Karte ohne Flugplan (freier Flug, Herausforderung, Flugschule): die Gegend mit dem Flugzeug, dem geflogenen Weg und dem Funkfeuer
   maleFreiKarte() {
     const f = this.f, K = this.karte;
@@ -264,7 +294,7 @@ export class ReiseAnsicht {
   }
   // Jedes Bild ohne Überlandflug: nur den Weg für die Karte mitschreiben und die offene Karte auffrischen
   freiSchritt(f, sek) {
-    this.f = f;
+    this.f = f; if (!f.amBoden && f.hoeheGrund > 5) this.warOben = true;
     this.spurZeit -= sek; if (this.spurZeit <= 0) { this.spurZeit = 2; this.spur.push([f.p[0], f.p[2]]); if (this.spur.length > 1800) this.spur.shift(); }
     this.kartenZeit -= sek; if (this.kartenAuf && this.kartenZeit <= 0) { this.kartenZeit = 0.3; this.maleKarte(); }
   }
@@ -353,7 +383,7 @@ export class ReiseAnsicht {
   // ---------------------------------------------------------------- jedes Bild
   // ablauf = die Checklisten beim ganzen Flug (oder null): Sie erfahren hier, wann der Zielplatz nah ist
   schritt(f, sek, flug, ablauf) {
-    const R = this.reise, d = this.d; this.f = f;
+    const R = this.reise, d = this.d; this.f = f; this.warOben = R.abhebZeit !== null;
     R.schritt(f, sek, flug);
     for (const m of R.meldungen.splice(0)) d.melde(m.text, m.art, 8);
     if (ablauf) ablauf.zielNah = R.navi.letztes && Math.hypot(f.p[0] - R.ziel.mx, f.p[2] - R.ziel.mz) < 14000;

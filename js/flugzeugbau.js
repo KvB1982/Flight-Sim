@@ -326,7 +326,7 @@ export function baueLerche(lack = 'schule') {
       L.rot.visible = L.gruen.visible = L.heck.visible = strom;
       L.dreh.visible = warn && (uhr % 1.0) < 0.35;
       const blitz = uhr % 1.3; L.blitzL.visible = L.blitzR.visible = warn && (blitz < 0.06 || (blitz > 0.16 && blitz < 0.22));
-      L.lande.visible = sys ? !!(sys.haupt && sys.lande) : strom && f.klappen > 0.2;
+      L.lande.visible = f.licht ? f.licht.lande || f.licht.roll : sys ? !!(sys.haupt && sys.lande) : strom && f.klappen > 0.2;
     }
   };
 }

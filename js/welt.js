@@ -219,7 +219,7 @@ export class Welt {
     this.himmel.position.copy(this.kamera.position);
     wasserZeit(performance.now() / 1000, this.kamera.position);                 // Wellen und Strömung bewegen sich
     this.gelaende.schritt(this.kamera.position.x, this.kamera.position.z); this.landschaft.schritt(this.kamera.position.x, this.kamera.position.y, this.kamera.position.z); this.luft.wolken.stelle(this.kamera.position.x, this.kamera.position.z, this.kamera.position.y);
-    this.wetterBild.schritt();
+    this.wetterBild.schritt(); this.wetterBild.boden.schritt(f, this.wetterBild.zeit === 'nacht');
     const grund = bodenHoehe(kx, kz), U = this.luft.uni;
     this.schlag.schritt(this.kamera, this.kamera.position.y - grund, grund, U.sonne.value, !this.wetterBild.decke && this.wetterBild.zeit !== 'nacht');
     this.schatten.visible = !this.schlag.an;                       // echter Schatten da: Der einfache Fleck wird nicht gebraucht

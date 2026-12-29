@@ -9,6 +9,7 @@ import { PLAETZE, ORTE, doerfer } from './region.js';
 import { bodenHoehe } from './platz.js';
 import { ZEITEN, wolkenDecke } from './wetter.js';
 import { rauschTextur } from './himmel.js';
+import { NachtLicht, rollPunkte } from './nachtlicht.js';
 
 const THREE = window.THREE;
 const zufall = saat => () => { saat = (saat * 1664525 + 1013904223) >>> 0; return saat / 4294967296; };
@@ -93,6 +94,10 @@ export class WetterBild {
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor
     }));
     this.dunkel.frustumCulled = false; this.dunkel.renderOrder = 50; this.dunkel.visible = false; sz.add(this.dunkel);
+    this.boden = new NachtLicht(welt, this.dunkel);      // Scheinwerfer und Masten: wo Licht auf den Boden fällt
+    // Lampen an Rollwegen und Vorfeldern (nur aus der Nähe zu sehen)
+    this.rollUni = { verhaeltnis: { value: 1 }, weit: { value: 6000 }, nah: { value: 2500 }, auge: { value: new THREE.Vector3() } };
+    this.rollLichter = lichterForm(rollPunkte(), this.rollUni); this.rollLichter.visible = false; sz.add(this.rollLichter);
     // Lichter
     this.bahnLichter = lichterForm(this.bahnPunkte(), this.uni); this.bahnLichter.visible = false; sz.add(this.bahnLichter);
     this.ortLichter = lichterForm(this.ortPunkte(), this.uni); this.ortLichter.visible = false; sz.add(this.ortLichter);
@@ -197,6 +202,8 @@ export class WetterBild {
     this.uni.weit.value = lage === 'drin' ? IN_WOLKE_SICHT * 1.5 : Math.min(60000, fog.far * 1.1); this.uni.nah.value = Math.min(this.uni.weit.value * 0.35, 20000);
     this.bahnLichter.visible = this.lichterAn && lage !== 'ueber';
     this.ortLichter.visible = this.orteAn && lage !== 'ueber';
+    this.rollUni.verhaeltnis.value = r; this.rollUni.auge.value.copy(k); this.rollUni.weit.value = Math.min(6000, this.uni.weit.value); this.rollUni.nah.value = this.rollUni.weit.value * 0.4;
+    this.rollLichter.visible = this.bahnLichter.visible;
     this.sternUni.verhaeltnis.value = r;
     this.sterne.visible = ZEITEN[this.zeit].sterne > 0 && (lage === 'klar' || lage === 'ueber');
   }

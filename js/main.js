@@ -51,6 +51,7 @@ import { baueTouch } from './touch.js';
 import { Klang } from './klang.js';
 import { Kamera } from './kamera.js';
 import { TempoWaechter } from './tempo.js';
+import { scheinwerfer } from './nachtlicht.js';
 import { Autopilot, TEILE } from './autopilot.js';
 import { Rekorder, merkeFlug, ladeFluege, ladeFlug, loescheFlug, teile } from './rekorder.js';
 
@@ -181,7 +182,7 @@ function los(lektion, sofort) {
     listeAuf = E.liste !== 'selbst' && window.innerHeight >= 500;                  // auf dem kleinen Handy-Bildschirm fängt die Liste zugeklappt an
     if (park) { f.sys.spritSoll = Math.ceil(reise.rechnung.noetig); ablauf.ueberland = true; }
   }
-  ansicht.neu(reise, f); ansicht.planUm(E.plankurz || !!gp); if (reise) reise.anzeige = ansicht;
+  ansicht.neu(reise, f); ansicht.wetter = wetterJetzt; ansicht.planUm(E.plankurz || !!gp); if (reise) reise.anzeige = ansicht;
   // Ein Job aus der Karriere bringt Bitte, Wetter und Tageszeit selbst mit; gemessen wird wie beim Auftrag des Tages
   tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
   f.schlepp = 0; const sonder = plan && plan.job && plan.job.sonder;      // Springer absetzen, Banner ziehen: dafür gibt es keine Überraschung
@@ -948,7 +949,7 @@ function bild(sek, ohneBild) {
     else if (!geher) { ansicht.verkehr = verkehr ? verkehr.sichtbare() : null; ansicht.freiSchritt(f, sek); }      // ohne Plan: nur die Karte (Taste M) mitführen
   }
   const z = friert || geher ? f : zeigeVon(f, rest / TAKT);
-  maschine.stelle(z, friert ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
+  f.licht = scheinwerfer(f, zeitJetzt !== 'tag'); maschine.stelle(z, friert ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
     for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap, hoch: welt.renderer.domElement.height }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
   if (gef && !imMenue) gefBild(sek);
   maleAp(); maleZr();

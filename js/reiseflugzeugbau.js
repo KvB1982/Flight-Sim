@@ -101,7 +101,7 @@ export function baueReiseflugzeug(art) {
       beine.forEach(({ gel, feder, B }, i) => { gel.visible = f.fahrwerk > 0.01; gel.rotation[B.achse] = (1 - k) * B.winkel; feder.position.y = Math.min(0.18, f.rad[i]); });
       uhr += dt; const strom = f.drehzahl > 300, blitz = uhr % 1.3;
       L.rot.visible = L.gruen.visible = L.heck.visible = strom; L.dreh.visible = strom && uhr % 1 < 0.35;
-      L.blitzL.visible = L.blitzR.visible = strom && (blitz < 0.06 || (blitz > 0.16 && blitz < 0.22)); L.lande.visible = strom && f.fahrwerk > 0.9 && f.klappen > 0.2;      // das Landelicht sitzt am Bugfahrwerk
+      L.blitzL.visible = L.blitzR.visible = strom && (blitz < 0.06 || (blitz > 0.16 && blitz < 0.22)); L.lande.visible = f.licht ? f.licht.lande || f.licht.roll : strom && f.fahrwerk > 0.9 && f.klappen > 0.2;      // das Landelicht sitzt am Bugfahrwerk
     }
   };
 }

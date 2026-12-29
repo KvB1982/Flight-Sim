@@ -37,7 +37,7 @@ function grundBild() {
 }
 
 export class Karte {
-  constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.mx = 0; this.mz = 0; this.mpp = 120; this.W = 1; this.H = 1; }
+  constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d'); this.mx = 0; this.mz = 0; this.mpp = 120; this.min = 12; this.W = 1; this.H = 1; }      // min = so nah (Meter je Bildpunkt) darf man heran
   // Welt → Bild und zurück (Bildpunkte der Malfläche, so wie CSS sie zählt)
   bild(x, z) { return [this.W / 2 - (x - this.mx) / this.mpp, this.H / 2 - (z - this.mz) / this.mpp]; }
   welt(px, py) { return [this.mx - (px - this.W / 2) * this.mpp, this.mz - (py - this.H / 2) * this.mpp]; }
@@ -45,11 +45,11 @@ export class Karte {
   passe(punkte, rand = 9000) {
     this.masse();
     const xs = punkte.map(p => p.x), zs = punkte.map(p => p.z), x0 = Math.min(...xs) - rand, x1 = Math.max(...xs) + rand, z0 = Math.min(...zs) - rand, z1 = Math.max(...zs) + rand;
-    this.mx = (x0 + x1) / 2; this.mz = (z0 + z1) / 2; this.mpp = clamp(Math.max((x1 - x0) / this.W, (z1 - z0) / this.H), 12, 400);
+    this.mx = (x0 + x1) / 2; this.mz = (z0 + z1) / 2; this.mpp = clamp(Math.max((x1 - x0) / this.W, (z1 - z0) / this.H), this.min, 400);
   }
   schiebe(dx, dy) { this.mx = clamp(this.mx + dx * this.mpp, GRENZE.x0, GRENZE.x1); this.mz = clamp(this.mz + dy * this.mpp, GRENZE.z0, GRENZE.z1); }
   // näher heran oder weiter weg, die Stelle unter dem Finger bleibt stehen
-  zoome(mal, px = this.W / 2, py = this.H / 2) { const [x, z] = this.welt(px, py); this.mpp = clamp(this.mpp * mal, 12, 400); const [x2, z2] = this.welt(px, py); this.mx += x - x2; this.mz += z - z2; }
+  zoome(mal, px = this.W / 2, py = this.H / 2) { const [x, z] = this.welt(px, py); this.mpp = clamp(this.mpp * mal, this.min, 400); const [x2, z2] = this.welt(px, py); this.mx += x - x2; this.mz += z - z2; }
   masse() {
     const r = this.c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.W = Math.max(1, r.width); this.H = Math.max(1, r.height);
