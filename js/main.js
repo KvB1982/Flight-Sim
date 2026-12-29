@@ -51,6 +51,7 @@ import { Welt } from './welt.js';
 import { baueLerche } from './flugzeugbau.js';
 import { baueReiseflugzeug } from './reiseflugzeugbau.js';
 import { baueCockpit3d } from './cockpit3d.js';
+import { baueCockpitLinie } from './cockpitlinie.js';
 import { Verkehr } from './verkehr.js';
 import { VerkehrBild } from './verkehrbild.js';
 import { maleBrett, maleHud, maleWind, maleRaffer } from './instrumente.js';
@@ -75,13 +76,14 @@ const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(E)); }
 
 const welt = new Welt($('gl'));
 const lerche = baueLerche(); welt.szene.add(lerche.gruppe);
-lerche.cockpit = baueCockpit3d(lerche.gruppe, FLUGZEUGE.lerche.auge);   // das 3D-Cockpit aus eigenen Formen (Einstellung E.cockpit3d)
-// Das Flugzeug, das gerade zu sehen ist. Bussard und Habicht werden erst geladen, wenn man sie das erste Mal fliegt; das Cockpit ist für alle dasselbe und zieht mit um.
+lerche.cockpit = baueCockpit3d(lerche.gruppe);   // das 3D-Cockpit aus eigenen Formen (Einstellung E.cockpit3d)
+// Das Flugzeug, das gerade zu sehen ist. Bussard und Habicht werden erst geladen, wenn man sie das erste Mal fliegt; jedes hat sein eigenes Cockpit.
 const flieger = { lerche }; let maschine = lerche;
 function nimmFlugzeug(art) {
   if (!flieger[art]) { flieger[art] = baueReiseflugzeug(art); flieger[art].lackiere(lackVon(KA.lade(localStorage))); welt.szene.add(flieger[art].gruppe); }
   const neu = flieger[art]; if (neu === maschine) return;
-  maschine.gruppe.visible = false; neu.cockpit = lerche.cockpit; neu.gruppe.add(lerche.cockpit.gruppe); lerche.cockpit.gruppe.position.set(...(FLUGZEUGE[art].cockpit || [0, 0, 0])); maschine = kam.lerche = neu;
+  maschine.gruppe.visible = false; if (!neu.cockpit) { neu.cockpit = (FLUGZEUGE[art].linie ? baueCockpitLinie : baueCockpit3d)(neu.gruppe, art); neu.cockpit.gruppe.position.set(...(FLUGZEUGE[art].cockpit || [0, 0, 0])); }
+  maschine = kam.lerche = neu; if (neu.cockpit.kopf) kapitaen.wohne(neu.cockpit);
 }
 const lackiereAlle = () => { const L = lackVon(KA.lade(localStorage)); for (const a in flieger) flieger[a].lackiere(L); };      // die Lackierung aus dem Hangar (js/hangar.js)
 lackiereAlle();
@@ -287,7 +289,7 @@ function evWaehle(i) {
 const sonderBild = new SonderBild(welt.szene), sonderTaste = () => { if (kollege && !pause && reise) { if (kollege.druecke(f)) { kapitaen.greift(); klang.piep(); kollegeSchritt(0); } return; } if (!pause && unterwegs && unterwegs.sonder && reise) { unterwegs.druecke(f); rek.ereignis(f, 'sonderjob', { text: unterwegs.E.name }); } };
 $('evKnopf').onclick = () => { $('evKnopf').blur(); sonderTaste(); };
 // Im Verkehrsflugzeug sitzt ein Kapitän daneben (js/kollege.js): Er liest mit, mahnt und macht die Handgriffe, die man ansagt
-let kollege = null; const kapitaen = new Kapitaen(lerche.cockpit.gruppe);
+let kollege = null; const kapitaen = new Kapitaen(lerche.gruppe);
 function kollegeSchritt(sek) {
   const Z = reise.ziel; if (sek) kollege.schritt(f, sek, { weit: Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz), letztes: reise.navi.letztes, hoch: f.p[1] - Z.hoehe });
   for (const m of kollege.meldungen.splice(0)) { kapitaen.sagt(); melde(m.text, m.art, m.art === 'warn' ? 7 : 6); rek.ereignis(f, 'kollege', { text: m.text }); }
@@ -377,7 +379,7 @@ function einwinkSchritt(sek, e, ohneBild) {
   const z = pause ? f : zeigeVon(f, rest / TAKT); f.licht = scheinwerfer(f, zeitJetzt !== 'tag'); maschine.stelle(z, pause ? 0 : sek); welt.schritt(z, luft); if (verkehr && !pause) verkehr.schritt(sek, null); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek);
   einwinkBild.schritt(pause ? 0 : sek, W.zeichen); { const L = welt.wetterBild.boden; L.hausLicht(einwinkBild.g, L.an); } kam.stelle(sek, z, null); kapitaen.schritt(pause ? 0 : sek, !!blick.d3 && !!kollege);
   const Z = ZEICHEN[W.zeichen], text = `${Z.bild}  ${Z.text}`, m = Math.round(Math.max(0, W.weit)), stand = text + m; if (stand !== einwinkStand) { einwinkStand = stand; $('ewZeichen').textContent = text; $('ewZeichen').className = W.zeichen; $('ewWeit').textContent = W.fertig ? '' : `noch ${m} m · ${Math.round(Math.hypot(f.v[0], f.v[2]) / KN)} kn`; }
-  if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap, hoch: welt.renderer.domElement.height }); welt.male(); maleAnzeigen(); }
+  if (!ohneBild) { maschine.cockpit.male(f, sek, { ils, ap, reise, hoch: welt.renderer.domElement.height }); welt.male(); maleAnzeigen(); }
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, false, false, false, null, null, null); klang.schritt(f, pause);
 }
 // Jedes Bild am Tor: Nur die Abfertigung läuft, geflogen wird nicht
@@ -1047,7 +1049,7 @@ function bild(sek, ohneBild) {
   }
   const z = friert || geher ? f : zeigeVon(f, rest / TAKT);
   f.licht = scheinwerfer(f, zeitJetzt !== 'tag'); maschine.stelle(z, friert ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { if (kollege) kapitaen.schritt(pause ? 0 : sek, !!blick.d3); lerche.cockpit.male(f, sek, { ils, ap, hoch: welt.renderer.domElement.height }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
+    for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { if (kollege) kapitaen.schritt(pause ? 0 : sek, !!blick.d3); maschine.cockpit.male(f, sek, { ils, ap, reise, hoch: welt.renderer.domElement.height }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
   if (gef && !imMenue) gefBild(sek);
   maleAp(); maleZr();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
@@ -1309,7 +1311,7 @@ const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('kart
 document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
-window.__flugsim = { tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, schrittTun, get gef() { return gef; }, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
+window.__flugsim = { losJob, tempo, kam, f, E, ils, ap, get decke() { return deckeJetzt; }, blick, eingabe, neigung, empfang, welt, STARTS, LEKTIONEN, STELLEN, los, menue, schrittTun, get gef() { return gef; }, zeigeErgebnis, schreibeFlugbuch, get ablauf() { return ablauf; }, get verkehr() { return verkehr; }, vbild, get reise() { return reise;
   }, planer, ansicht, unterlagen, zeigeReise, springe, sprungSchritt, get tor() { return tor; }, get einwink() { return einwink; }, kapitaen, get geher() { return geher; }, figur: pilot, get unterricht() { return unterricht; }, get spur() { return spur; }, angehalten: false, lerche, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) bild(dt, i < n - 1); }, get flug() { return flug; }, rek, ap, maleRekorder, get pruefung() { return pruefung; }, HERAUSFORDERUNGEN, herausforderung: (id, sofort = true) => los(herausforderungVon(id), sofort), zeigePruefung };
 if (inApp) empfang.nahStarten();      // in der App wartet das Spiel von Anfang an auf ein iPhone in der Nähe
 if (KA.aufraeumen(localStorage)) menueSeite = 'karriere';      // die Seite wurde mitten in einem Job neu geladen: abrechnen und die Nachricht zeigen

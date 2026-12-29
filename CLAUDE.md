@@ -242,6 +242,16 @@ Befunde und Reihenfolge (Claude Doc): https://claude.ai/artifact/VG5Q3cD8oAgazk7
 - **`js/einwinkbild.js`**: Figur mit Weste, Gehörschutz, Leuchtstäben, dazu Rolllinie und Haltebalken. In `js/main.js` ist `einwink` gesetzt; dann läuft nur `einwinkSchritt` (Physik, Lenken, Bremse; Funk und Navi ruhen).
 - **Geprüft:** `node tools/einwinken.mjs` (läuft auf GitHub mit: ein künstlicher Fahrer, der nur die Zeichen sieht, an allen großen Flughäfen), Standbilder am PC, iPad-, iPhone-Format und bei Nacht. **Nicht geprüft:** von einem Menschen gerollt, echtes Gerät, Bewegung der Arme. Den Weg von der Bahn bis zum Vorfeld rollt man nicht. Mit der Hilfe „Echt“ lenkt am Boden nur das Seitenruder.
 
+## Eigene Cockpits für jedes Flugzeug (seit 29.12.2026, Kristian: „ich denke wir müssen dann aber auch für die anderen Flugzeuge auch passende cockpits bauen, oder?“)
+
+**Gilt vor allen älteren Sätzen, dass Bussard, Habicht oder Reiher das Cockpit der Lerche benutzen.**
+
+- Lerche: unverändert. **Bussard:** Holzbrett, braunes Leder, runde Uhren, dazu eine Karte im Brett, die mitwandert. **Habicht:** zwei große Bildschirme (Fluglage, Karte), Motoren-Anzeige für links und rechts, drei runde Reserve-Uhren, Hebel-Block mit sechs Hebeln, blaues Leder. Beide benutzen den Raum aus `js/cockpit3d.js`; was am Brett sitzt und welche Farben es hat, steht in `BRETTER` dort.
+- **Reiher:** eigenes Verkehrs-Cockpit (`js/cockpitlinie.js`, `linie: true` in `js/flugzeuge.js`): schräge Fenster, sieben Bildschirme, Bedienleiste des Autopiloten unter der Scheibe, zwei Flugcomputer, Schubhebel, Schalter an der Decke, Steuersäulen. Fensterecken stehen in `U` und `O`, was je Flugzeug anders ist, in `BAUART`. Schalter an Decke und Konsole sind nur gemalt. Rot und gelb leuchten die Warnlampen bei `warnungen(f)`.
+- `js/bildschirme.js` malt alle Bildschirme (`fluglage`, `navi`, `triebwerk`, `leiste`, `reserve`, `rechner`); `SchirmFlaeche` legt sie auf eine gemeinsame Malfläche. `js/cockpitteile.js` ist der Werkzeugkasten (Formen, Bilder, fertige Teile laden).
+- Jedes Cockpit wird gebaut, wenn man das Flugzeug zum ersten Mal fliegt (`nimmFlugzeug`).
+- **Geprüft:** Standbilder nach vorn, links, rechts, oben, unten und hinten, am PC, iPad- und iPhone-Format und bei Nacht. **Nicht geprüft:** echtes Gerät (Tempo), Bewegung. Das gemalte Brett (Einstellung „gemaltes Brett“) ist für alle gleich.
+
 ## Karriere, Teil 1c: zweimotoriger Habicht 58 (seit 29.12.2026)
 
 - Drittes Flugzeug (`FLUGZEUGE.habicht`): sechs Plätze, 160 kn. `motoren` = Abstand der zwei Motoren von der Mitte. In `js/physik.js`: `f.triebwerk` = Kraft je Motor (links, rechts), `f.segel` = Propeller in Segelstellung. Ein toter Motor zieht die Nase zu seiner Seite und sein Propeller bremst, bis er in Segelstellung steht. Unter `v.vEin` 75 kn reicht das Seitenruder nicht mehr (rote Marke im Fahrtmesser), blau = 100 kn, bestes Steigen mit einem Motor.

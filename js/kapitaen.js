@@ -4,7 +4,7 @@
 import { Mensch } from './leute.js';
 const THREE = window.THREE;
 const BLAU = { brandt: ['elegantsuit'], huber: ['elegantsuit'], petersen: ['casualsuit'], yilmaz: [] };
-const KOPF = new THREE.Vector3(-0.26, 0.565, -0.25);      // hier sitzt das Gelenk zwischen Hals und Kopf (Maß des Cockpits, siehe K.auge in cockpit3d.js)
+const KOPF = new THREE.Vector3(-0.54, 0.645, -0.14);      // hier sitzt das Gelenk zwischen Hals und Kopf (C.kopf aus js/cockpitlinie.js)
 const misch = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
 
 export class Kapitaen {
@@ -15,6 +15,8 @@ export class Kapitaen {
     if (!this.alle[id]) { const M = this.alle[id] = new Mensch('kapitaen_' + id, { blau: BLAU[id], fertig: () => this.setze(M) }); this.eltern.add(M.gruppe); }
     this.M = this.alle[id]; this.rede = this.griff = this.kopf = this.arm = 0;
   }
+  // in das Cockpit eines anderen Flugzeugs umziehen
+  wohne(C) { this.eltern = C.gruppe; KOPF.set(...C.kopf); for (const id in this.alle) { const M = this.alle[id]; C.gruppe.add(M.gruppe); if (M.da) { M.gruppe.position.set(0, 0, 0); M.gruppe.updateMatrixWorld(true); M.gruppe.position.copy(KOPF).sub(M.ort('kopf')); } } }
   // hinsetzen und Streifen an die Ärmel nähen
   setze(M) {
     M.gruppe.position.set(0, 0, 0); M.sitze(); const k = M.ort('kopf'); M.gruppe.position.copy(KOPF).sub(k);
