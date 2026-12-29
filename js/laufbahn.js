@@ -104,7 +104,7 @@ export const RAENGE = [
       kann('durchstarten', 'Herausforderung „Durchstarten“ geschafft'), kann('ilsnuernberg', 'Herausforderung „ILS bis zum Minimum“ geschafft'),
       { text: 'Zwei Stunden in der Luft', ist: D => Math.floor(D.a.zeit / 60), soll: 120, einheit: 'min', tu: alsAusflug }
     ] },
-  { id: 'koenner', name: 'Könner', bild: '🏅', text: 'Die Lerche kann dir nichts mehr vormachen. Bald warten größere Flugzeuge.',
+  { id: 'koenner', name: 'Könner', bild: '🏅', text: 'Die Lerche kann dir nichts mehr vormachen. In der Karriere warten Bussard und Habicht.',
     bedingungen: [
       { text: '60 Sterne in den Herausforderungen', ist: D => D.sterne, soll: 60, tu: naechsteHerausforderung },
       { text: 'Auf acht verschiedenen Plätzen gelandet', ist: D => D.plaetze, soll: 8, tu: alsAusflug },

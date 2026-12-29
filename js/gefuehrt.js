@@ -27,31 +27,29 @@ export { kn, fuss, roll };
 export const RUNDE = {
   id: 'runde', name: 'Geführte Platzrunde', geschafft: 'Geschafft: eine ganze Platzrunde!', knoepfe: { voll: 'Ganze Runde mit Jule', kurz: 'Noch eine Runde, kürzer erklärt', ohne: 'Runde ohne Halt' }, kurz: 'Eine ganze Platzrunde mit Jule an Bord. Das Spiel hält an und erklärt.', weg: 'runde',
   schritte: [
-    { id: 'fahrt', phase: 'Auf der Bahn', blick: ['fahrt'], was: 'Hallo, ich bin Jule. Wir stehen auf der Startbahn, der Motor läuft. Bevor es losgeht, zeige ich dir drei Uhren.',
+    { id: 'fahrt', phase: 'Auf der Bahn', blick: ['fahrt'], was: 'Hallo, ich bin Jule! Wir stehen auf der Startbahn, der Motor läuft. Eine Uhr brauchst du für den Start.',
       lesen: 'Das ist der Fahrtmesser. Er zeigt, wie schnell die Luft an uns vorbeiströmt, in Knoten. 100 Knoten sind ungefähr 185 Kilometer pro Stunde.',
       warum: 'Ein Flugzeug fliegt nur, wenn genug Luft über die Flügel strömt. Deshalb ist das die wichtigste Uhr.',
       mehr: 'Der grüne Bogen ist der normale Bereich, der weiße gilt mit Klappen. Wo der grüne Bogen unten anfängt, wäre das Flugzeug zu langsam zum Fliegen.' },
-    { id: 'hoehe', phase: 'Auf der Bahn', blick: ['hoehe'], was: 'Die zweite Uhr.', lesen: 'Der Höhenmesser zeigt die Höhe in Fuß. 1000 Fuß sind ungefähr 300 Meter. Der große Zeiger zählt die Hunderter, der kleine die Tausender.',
-      warum: 'Die Platzrunde fliegen alle in 1000 Fuß. So weiß jeder, wo er die anderen suchen muss.', mehr: 'Der Höhenmesser misst eigentlich den Luftdruck. Je höher man kommt, desto dünner wird die Luft.' },
-    { id: 'horizont', phase: 'Auf der Bahn', blick: ['horizont'], was: 'Und die dritte.', lesen: 'Der künstliche Horizont: Blau ist Himmel, braun ist Erde. Das kleine Flugzeug in der Mitte sind wir.',
-      warum: 'Damit siehst du sofort, ob die Nase hoch oder tief ist und ob wir schräg liegen, auch wenn man draußen nichts erkennt.', mehr: 'Drinnen dreht sich ein schneller Kreisel, der immer aufrecht bleibt. Das Flugzeug bewegt sich um ihn herum.' },
     { id: 'gas', phase: 'Startlauf', blick: ['gas', 'windsack'], was: 'Jetzt geht es los. Der Windsack neben der Bahn hängt schlaff herunter: kein Wind.', lesen: 'Der Gashebel bestimmt, wie stark der Motor zieht. Unten ist Leerlauf, oben Vollgas.',
       warum: 'Für den Start brauchen wir die ganze Kraft, damit die Bahn sicher reicht.', mehr: 'Bei Wind startet man immer gegen den Wind. Dann strömt schon im Stehen Luft über die Flügel, und man hebt früher ab.',
       auftrag: 'Gib gleichmäßig Vollgas. Richtig ist es, wenn das Gas bei 100 Prozent steht und wir losrollen.', ziel: 'Vollgas geben', tipp: T.gas,
-      fertig: f => f.gas > 0.95 && kn(f) > 12, zeit: 40, pruefe: (f, z) => z.verfehlt ? verpasst('Das Gas ist noch nicht ganz vorn.', 'Schieb den Gashebel bis zum Anschlag und lass ihn dort.') : null, lob: () => 'Vollgas steht, wir rollen.', lage: { z: 40, kurs: 0, trimm: -0.35 } },
+      fertig: f => f.gas > 0.95 && kn(f) > 12, zeit: 40, pruefe: (f, z) => z.verfehlt ? verpasst('Das Gas ist noch nicht ganz vorn.', 'Schieb den Gashebel bis zum Anschlag und lass ihn dort.', 'Richtig ist es, wenn beim Gas 100 % steht und die Bahn unter uns losläuft.') : null, lob: () => 'Vollgas steht, wir rollen.', lage: { z: 40, kurs: 0, trimm: -0.35 } },
     { id: 'rollen', phase: 'Startlauf', blick: ['mitte', 'fahrt'], was: 'Wir werden schneller. Vor uns läuft die weiße Mittellinie.', lesen: 'Schau weit nach vorn auf das Ende der Bahn, nicht vor die Nase. Und mit einem kurzen Blick auf den Fahrtmesser.',
       warum: 'Wer weit nach vorn schaut, merkt früh, wenn das Flugzeug zur Seite läuft.', mehr: 'Der Propeller zieht die Nase beim Start nach links. In „Leicht“ gleicht das Spiel das aus.',
       auftrag: 'Bleib auf der Mittellinie, bis der Fahrtmesser 55 Knoten zeigt. Noch nicht ziehen.', ziel: 'Auf der Mittellinie bleiben bis 55 kn', tipp: T.lenken,
-      fertig: f => kn(f) >= 55, zeit: 40, pruefe: (f, z) => z.verfehlt ? verpasst('Wir sind nicht auf 55 Knoten gekommen.', 'Lass das Gas ganz vorn und die Bremse los.')
+      fertig: f => kn(f) >= 55, zeit: 40, pruefe: (f, z) => z.verfehlt ? verpasst('Wir sind nicht auf 55 Knoten gekommen.', 'Lass das Gas ganz vorn und die Bremse los.', 'Richtig ist es, wenn der Fahrtmesser immer weiter klettert.')
         : z.maxX > 7 ? { war: `Du warst bis zu ${R(z.maxX)} Meter neben der Mittellinie.`, besser: 'Die Lenkung kam zu spät.', wie: 'Schau auf das Ende der Bahn und lenke mit ganz kleinen Bewegungen, sobald die Linie zur Seite wandert.', woran: 'Richtig ist es, wenn die weiße Linie genau unter der Nase verschwindet. Neben der Bahn ist weiches Gras, dort wird man langsamer.' } : null,
       lob: (f, z) => `Schön gerade, höchstens ${Math.max(1, R(z.maxX))} Meter neben der Linie.`, lage: { z: 60, kurs: 0, trimm: -0.35, gas: 1, tempoBoden: 14 } },
     { id: 'abheben', phase: 'Startlauf', blick: ['fahrt', 'horizont'], was: '55 Knoten. Jetzt tragen die Flügel.', lesen: 'Der Zeiger steht auf 55. Früher ziehen bringt nichts, dann schleift nur das Heck.',
       warum: 'Erst jetzt strömt genug Luft über die Flügel, um das ganze Flugzeug zu tragen.', mehr: 'Dieses Tempo heißt bei Piloten Rotationsgeschwindigkeit. Bei großen Jets liegt es bei etwa 140 Knoten.',
       auftrag: 'Zieh sanft, bis die Nase knapp über dem Horizont steht. Richtig ist es, wenn das Rumpeln der Räder aufhört.', ziel: 'Sanft ziehen und abheben', tipp: T.knueppel,
-      fertig: f => !f.amBoden && fuss(f) > 25, zeit: 25, pruefe: (f, z) => z.verfehlt ? verpasst('Wir sind noch am Boden.', 'Zieh etwas kräftiger, bis die Nase hochkommt, und halte sie dort.')
+      fertig: f => !f.amBoden && fuss(f) > 25, zeit: 25, pruefe: (f, z) => z.verfehlt ? verpasst('Wir sind noch am Boden.', 'Zieh etwas kräftiger, bis die Nase hochkommt, und halte sie dort.', 'Richtig ist es, wenn die Bahn unter uns wegsinkt.')
         : z.maxNick > 15 ? { war: `Die Nase stand ${R(z.maxNick)} Grad hoch. Gewollt waren etwa 8.`, besser: 'Das war zu viel gezogen.', wie: 'Zieh langsam über zwei Sekunden und hör auf, sobald die Nase über den Horizont kommt.', woran: 'Richtig ist es, wenn das Flugzeug von allein abhebt und dabei weiter schneller wird. Zu steil wird es langsam.' } : null,
       lob: () => 'Sanft abgehoben, die Nase genau richtig.', lage: { z: 240, kurs: 0, trimm: -0.35, gas: 1, tempoBoden: 28 } },
-    { id: 'steigen', phase: 'Steigflug', blick: ['fahrt'], was: 'Wir fliegen! Die Bahn liegt schon unter uns.', lesen: 'Der Fahrtmesser soll auf 75 Knoten gehen. Mit diesem Tempo steigt unsere Lerche am besten.',
+    { id: 'hoehe', phase: 'Steigflug', blick: ['hoehe'], was: 'Wir fliegen! Jetzt brauchen wir die zweite Uhr.', lesen: 'Der Höhenmesser zeigt die Höhe in Fuß. 1000 Fuß sind ungefähr 300 Meter. Der große Zeiger zählt die Hunderter, der kleine die Tausender.',
+      warum: 'Die Platzrunde fliegen alle in 1000 Fuß. So weiß jeder, wo er die anderen suchen muss.', mehr: 'Der Höhenmesser misst eigentlich den Luftdruck. Je höher man kommt, desto dünner wird die Luft.' },
+    { id: 'steigen', phase: 'Steigflug', blick: ['fahrt'], was: 'Die Bahn liegt schon unter uns.', lesen: 'Der Fahrtmesser soll auf 75 Knoten gehen. Mit diesem Tempo steigt unsere Lerche am besten.',
       warum: 'Die Nase regelt das Tempo: Nase höher heißt langsamer, Nase tiefer heißt schneller.', mehr: 'Vollgas bleibt im ganzen Steigflug stehen. Man ändert nur die Nase.',
       auftrag: 'Halte ungefähr 75 Knoten und bleib geradeaus, bis wir 300 Fuß hoch sind. Richtig ist es, wenn der Zeiger zwischen 68 und 85 bleibt.', ziel: 'Mit 75 kn geradeaus steigen bis 300 ft', tipp: T.knueppel,
       fertig: f => fuss(f) > 300, zeit: 60, pruefe: (f, z) => z.verfehlt ? verpasst('Wir sind noch nicht auf 300 Fuß.', 'Lass das Vollgas stehen und heb die Nase, bis der Fahrtmesser 75 zeigt.') : z.endV < 63 ? zuLangsam(z.endV, 75) : z.endV > 92 ? zuSchnell(z.endV, 75) : null,
@@ -61,6 +59,8 @@ export const RUNDE = {
       auftrag: 'Steig geradeaus weiter auf 500 Fuß. Schau dabei einmal vom Fahrtmesser zum Variometer und wieder zurück.', ziel: 'Geradeaus steigen bis 500 ft, 75 kn', tipp: T.knueppel,
       fertig: f => fuss(f) > 500, zeit: 60, pruefe: (f, z) => z.verfehlt ? verpasst('Wir sind noch nicht auf 500 Fuß.', 'Vollgas und Nase leicht hoch, dann steigt das Flugzeug von allein.') : z.endV < 63 ? zuLangsam(z.endV, 75) : z.endV > 92 ? zuSchnell(z.endV, 75) : null,
       lob: (f, z) => `Tempo zwischen ${R(z.minV)} und ${R(z.maxV)} Knoten, gut gehalten.`, lage: { z: 1150, kurs: 0, hoehe: 310 * FT + 1.1, tempo: 75 * KN, bahn: 5 * GRAD, nick: 8 * GRAD, trimm: -0.18, gas: 1 } },
+    { id: 'horizont', phase: 'Erste Kurve', blick: ['horizont'], was: 'Gleich kommt die erste Kurve. Dafür gibt es die dritte Uhr.', lesen: 'Der künstliche Horizont: Blau ist Himmel, braun ist Erde. Das kleine Flugzeug in der Mitte sind wir.',
+      warum: 'Damit siehst du sofort, ob die Nase hoch oder tief ist und ob wir schräg liegen, auch wenn man draußen nichts erkennt.', mehr: 'Drinnen dreht sich ein schneller Kreisel, der immer aufrecht bleibt. Das Flugzeug bewegt sich um ihn herum.' },
     { id: 'kurve', phase: 'Erste Kurve', blick: ['horizont', 'kurs'], was: '500 Fuß. Hoch genug für die erste Kurve nach links.', lesen: 'Im Horizont siehst du die Schräglage. Der Kurskreisel darunter zeigt, wohin wir fliegen: W ist Westen, 270 Grad.',
       warum: 'In der Kurve trägt ein Teil des Auftriebs zur Seite. Deshalb will die Nase sinken, und man zieht ein kleines bisschen.', mehr: 'Die Platzrunde geht fast immer links herum, weil der Pilot links sitzt und die Bahn dann gut sieht.',
       auftrag: 'Leg das Flugzeug etwa 20 Grad nach links und dreh auf Kurs 270. Fang kurz vorher an, die Flügel gerade zu stellen.', ziel: 'Linkskurve auf Kurs 270, dann gerade', tipp: T.knueppel,
@@ -111,7 +111,7 @@ export const RUNDE = {
       auftrag: 'Über dem Bahnanfang das Gas ganz raus. Bei „Zwanzig“ die Nase langsam heben und das Flugzeug ausschweben lassen. Die hinteren Räder sollen zuerst aufsetzen.', ziel: 'Gas raus, bei „Zwanzig“ langsam die Nase heben', tipp: ['Taste S: Gas ganz raus. ↓ immer nur kurz antippen.', 'Gashebel ganz nach unten, Knüppel langsam nach unten ziehen.'],
       fertig: (f, z) => !!z.note, zeit: 60, pruefe: (f, z) => {
         const n = z.note;
-        if (!n) return verpasst('Wir sind noch in der Luft.', 'Nimm das Gas ganz heraus und warte, bis das Flugzeug von allein sinkt.');
+        if (!n) return verpasst('Wir sind noch in der Luft.', 'Nimm das Gas ganz heraus und warte, bis das Flugzeug von allein sinkt.', 'Richtig ist es, wenn die Bahn vor dir immer breiter wird.');
         if (!n.aufBahn) return { war: 'Wir sind neben der Bahn aufgekommen.', besser: 'Die Richtung hat nicht gestimmt.', wie: 'Halte im Endanflug die Bahn genau vor der Nase und korrigiere früh mit wenig Schräglage.', woran: 'Richtig ist es, wenn die Mittellinie unter der Nase verschwindet.' };
         if (n.sink > 260) return { war: `Du hast mit ${n.sink} Fuß pro Minute aufgesetzt. Sanft ist alles unter 200.`, besser: 'Du hast zu spät abgefangen.', wie: 'Nimm bei „Zwanzig“ das Gas ganz raus und heb die Nase langsam, bis sie auf das Ende der Bahn zeigt. Schau dabei weit nach vorn.', woran: 'Richtig ist es, wenn die hinteren Räder zuerst und fast unhörbar aufsetzen. Das Bugrad ist das schwächste, es soll erst danach herunterkommen.' };
         if (n.laengs > 480) return { war: `Wir haben erst ${R(n.laengs / 10) * 10} Meter hinter dem Bahnanfang aufgesetzt.`, besser: 'Das Gas ging zu spät raus.', wie: 'Nimm das Gas schon über dem Bahnanfang ganz heraus.', woran: 'Richtig ist es, wenn du bei den dicken weißen Balken aufsetzt. Dann bleibt genug Bahn zum Bremsen.' };
@@ -119,7 +119,7 @@ export const RUNDE = {
       }, lob: (f, z) => `Aufgesetzt mit ${z.note.sink} Fuß pro Minute, das war eine schöne Landung!`, lage: { x: 0, z: -430, kurs: 0, hoehe: hoch(-430) + 2, tempo: 65 * KN, bahn: -3 * GRAD, trimm: -0.33, gas: 0.6, klappen: 3, nick: -2.3 * GRAD } },
     { id: 'bremsen', phase: 'Ausrollen', blick: ['mitte'], was: 'Wir sind unten!', lesen: 'Wieder gilt: weit nach vorn schauen und auf der Mittellinie bleiben.', warum: 'Erst wenn alle drei Räder am Boden sind, bremst man. Sonst rutschen die Reifen.',
       auftrag: 'Gas ganz raus und bremsen, bis wir stehen.', ziel: 'Geradeaus bremsen bis zum Stillstand', tipp: T.bremse,
-      fertig: f => f.amBoden && kn(f) < 3 && Math.hypot(f.v[0], f.v[2]) < 1.5, zeit: 60, pruefe: (f, z) => z.verfehlt ? verpasst('Wir rollen noch.', 'Gas ganz raus und die Bremse gedrückt halten.') : z.maxX > PLATZ.breit / 2 ? { war: 'Wir sind von der Bahn gerollt.', besser: 'Beim Bremsen ging die Richtung verloren.', wie: 'Lenke beim Bremsen mit kleinen Bewegungen weiter und schau auf das Ende der Bahn.', woran: 'Richtig ist es, wenn wir auf der Mittellinie stehen bleiben.' } : null,
+      fertig: f => f.amBoden && kn(f) < 3 && Math.hypot(f.v[0], f.v[2]) < 1.5, zeit: 60, pruefe: (f, z) => z.verfehlt ? verpasst('Wir rollen noch.', 'Gas ganz raus und die Bremse gedrückt halten.', 'Richtig ist es, wenn die Fahrt auf 0 zurückgeht.') : z.maxX > PLATZ.breit / 2 ? { war: 'Wir sind von der Bahn gerollt.', besser: 'Beim Bremsen ging die Richtung verloren.', wie: 'Lenke beim Bremsen mit kleinen Bewegungen weiter und schau auf das Ende der Bahn.', woran: 'Richtig ist es, wenn wir auf der Mittellinie stehen bleiben.' } : null,
       lob: () => 'Wir stehen, und das mitten auf der Bahn.', lage: { z: 260, kurs: 0, trimm: -0.33, klappen: 3, tempoBoden: 24 } }
   ]
 };
@@ -143,7 +143,7 @@ export class Gefuehrt {
   constructor(flug = RUNDE, { art = 'voll', ab = 0, nur = false, reise = null } = {}) {
     this.reise = reise;      // beim Flug von A nach B: Navi, Funk und Stoppuhr (js/ueberland.js). Sie werden mit zurückgespult
     this.F = flug; this.art = art; this.nr = -1; this.ab = ab; this.nur = nur;      // nur = einen einzigen Schritt üben
-    this.noten = {}; this.zustand = 'halt'; this.lob = ''; this.rueck = null; this.zaehler = 0; this.staende = []; this.sagen = []; this.neuesGas = null; this.t = 0;
+    this.noten = {}; this.zustand = 'halt'; this.lob = ''; this.rueck = null; this.zaehler = 0; this.staende = []; this.sagen = []; this.neuesGas = null; this.t = 0; this.vonAllein = false;
   }
   get s() { return this.F.schritte[this.nr]; }
   get steht() { return this.zustand !== 'flug'; }
@@ -172,7 +172,7 @@ export class Gefuehrt {
   }
   // Der Knopf „Weiter“
   weiter(f) {
-    if (this.zustand === 'halt') { if (NUR_LESEN(this.s)) this.naechster(f); else { this.lob = ''; this.zustand = 'flug'; } }
+    if (this.zustand === 'halt') { if (NUR_LESEN(this.s)) { this.lob = ''; this.naechster(f); } else { this.lob = ''; this.zustand = 'flug'; } }
     else if (this.zustand === 'rueck' && !this.rueck.bruch) {
       // Hat der Schritt gar nicht geklappt, stellt Jule das Flugzeug dorthin, wo der nächste Schritt beginnt
       const hin = this.rueck.verfehlt; this.lob = ''; this.naechster(f, hin);
@@ -184,10 +184,12 @@ export class Gefuehrt {
     this.geheZu(this.nr + 1, f);
   }
   // jedes Bild. Solange `steht` gilt, darf das Spiel nicht weiterrechnen (nur der Countdown läuft).
-  schritt(f, dt) {
+  // e = was der Mensch gerade steuert (fehlt es, wie in den Prüfwerkzeugen, gilt der Schritt als selbst geflogen)
+  schritt(f, dt, e = null) {
     if (this.zustand === 'zaehlen') { this.zaehler -= dt; if (this.zaehler <= 0) this.zustand = 'flug'; return; }
     if (this.zustand !== 'flug') return;
     const s = this.s, z = this.z, v = kn(f), h = fuss(f); this.t += dt; z.t += dt; z.endV = v;
+    if (e) { z.gas0 ??= e.gas; if (Math.abs(e.hoehe) > 0.05 || Math.abs(e.quer) > 0.05 || Math.abs(e.seite) > 0.05 || e.bremse > 0.1 || Math.abs(e.gas - z.gas0) > 0.02) z.selbst = true; } else z.selbst = true;
     z.minV = Math.min(z.minV, v); z.maxV = Math.max(z.maxV, v); z.minH = Math.min(z.minH, h); z.maxH = Math.max(z.maxH, h); const m = f.p[1] / FT + NN / FT; z.minM = Math.min(z.minM, m); z.maxM = Math.max(z.maxM, m);
     z.maxRoll = Math.max(z.maxRoll, roll(f)); z.maxNick = Math.max(z.maxNick, f.nick / GRAD); z.maxX = Math.max(z.maxX, Math.abs(f.p[0]));
     if (this.flug.landungen > z.landungen0) z.note = this.flug.note;
@@ -199,6 +201,8 @@ export class Gefuehrt {
   }
   fertig(f, rueck) {
     const s = this.s, sass = !rueck;
+    // Beim Einzel-Üben steht das Flugzeug schon richtig eingestellt da. Wer dann gar nichts tut, bekommt dafür kein Lob (und keine schlechte Note).
+    if (sass && this.nur && !this.z.selbst) { this.vonAllein = true; this.zustand = 'ende'; return; }
     this.noten[s.id] = sass ? 'sitzt' : 'ueben';
     if (sass) { this.lob = s.lob(f, this.z); return this.naechster(f); }
     // Ohne Halt redet Jule nur, und es geht gleich weiter – außer der Flug ist gar nicht mehr zu retten
@@ -212,10 +216,18 @@ export class Gefuehrt {
 // ---------------------------------------------------------------- Lernstand
 const SPEICHER = 'flugsim.gefuehrt.v1';
 export function ladeGefuehrt(speicher) { try { return JSON.parse(speicher.getItem(SPEICHER)) || {}; } catch (e) { return {}; } }
-export function merkeGefuehrt(speicher, id, noten, ganz) {
-  const a = ladeGefuehrt(speicher), x = a[id] || (a[id] = { noten: {}, ganz: 0 });
-  for (const k in noten) x.noten[k] = noten[k] === 'sitzt' || x.noten[k] === 'sitzt' && !ganz ? 'sitzt' : noten[k];
-  if (ganz) x.ganz++;
+// Wann gilt der Flug als geschafft? Einmal ganz herum geflogen, die Landung sitzt und mindestens zwei Drittel der Schritte sitzen.
+// Fehlende Schritte darf man einzeln nachüben, dann klappt es auch so.
+export const GENUG = 2 / 3;
+const landeSchritt = F => F.schritte.find(s => s.id === 'abfangen' || s.id === 'landen').id;
+export function geschafft(F, noten) { const S = F.schritte.filter(s => !NUR_LESEN(s)); return noten[landeSchritt(F)] === 'sitzt' && S.filter(s => noten[s.id] === 'sitzt').length >= S.length * GENUG; }
+// Zurück: der ganze Lernstand; x.durch = so oft ganz herum, x.ganz = so oft geschafft (zählt für den Rang), x.neu = gerade zum ersten Mal geschafft
+export function merkeGefuehrt(speicher, F, noten, herum) {
+  const a = ladeGefuehrt(speicher), x = a[F.id] || (a[F.id] = { noten: {}, ganz: 0 }), vorher = x.ganz;
+  for (const k in noten) x.noten[k] = noten[k] === 'sitzt' || x.noten[k] === 'sitzt' && !herum ? 'sitzt' : noten[k];
+  if (herum) x.durch = (x.durch || 0) + 1;
+  if ((herum || (x.durch && !x.ganz)) && geschafft(F, x.noten)) x.ganz++;
+  x.neu = !vorher && x.ganz > 0;
   try { speicher.setItem(SPEICHER, JSON.stringify(a)); } catch (e) { /* egal */ } return a;
 }
 export { anflug };

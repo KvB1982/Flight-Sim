@@ -49,7 +49,7 @@ export const EREIGNISSE = [
     los: (k, wahl) => wahl === 'ja',
     schritt: (k, R, f) => { const d = weit(f, k); return d < 1000 ? { gut: true, text: `Klick! ${k.name} ist im Kasten. Jetzt zurück auf deinen Kurs.` } : d > 22000 ? { gut: false, text: `${k.name} liegt schon weit hinter uns. Die Zeitung nimmt ein anderes Bild.` } : null; },
     zeile: (k, f) => `📷 ${k.name}: ${km(weit(f, k))}, auf ${uhr(f, k)} Uhr. Genau darüberfliegen` },
-  { id: 'blass', name: 'Der blasse Fluggast',
+  { id: 'blass', name: 'Der blasse Fluggast', gast: true,
     wann: () => ({ ruhig: 0, wild: 0, mal: 0, zeit: 0 }),
     karte: () => ({ titel: '🤢 Dein Fluggast ist blass', text: 'Der Mann neben dir sagt nichts mehr und schaut starr geradeaus. Ihm ist schlecht. Flieg anderthalb Minuten lang ganz ruhig: höchstens 15 Grad Schräglage, sanft steigen und sinken.', knoepfe: [['ja', 'Ganz ruhig fliegen'], ['nein', 'Er schafft das schon']] }),
     los: (k, wahl) => wahl === 'ja',
@@ -80,7 +80,8 @@ const NACHHER = 1;                         // so viele Minuten bekommt man zusä
 // Ein Flug lang: wartet auf eine ruhige Stelle, zeigt die Karte, begleitet die Aufgabe
 // zustand: 'wartet' → 'karte' (das Spiel steht) → 'laeuft' → 'fertig'
 export class Unterwegs {
-  constructor(reise, { zufall = Math.random, nur = null, an = true, ohneUmleiten = false } = {}) {
+  constructor(reise, { zufall = Math.random, nur = null, an = true, ohneUmleiten = false, gast = true } = {}) {
+    this.gast = gast;                      // sitzt jemand mit im Flugzeug? (bei Paketen und Fotoflügen nicht)
     this.ohneUmleiten = ohneUmleiten;      // mit einem Auftrag an Bord wird nicht umgeleitet: Die Lieferung muss ans Ziel
     this.R = reise; this.w = zufall; this.zustand = an && (nur || zufall() < CHANCE) ? 'wartet' : 'fertig'; this.ab = 0.2 + zufall() * 0.35; this.nur = nur;
     this.E = null; this.k = null; this.ergebnis = null; this.meldungen = []; this.sicht = null; this.ruhe = 0;
@@ -95,7 +96,7 @@ export class Unterwegs {
     const R = this.R;
     if (this.zustand === 'wartet') {
       this.ruhe = this.passt(f) ? this.ruhe + dt : 0; if (this.ruhe < 3) return;
-      const topf = EREIGNISSE.filter(e => (!this.nur || e.id === this.nur) && !(this.ohneUmleiten && e.umleiten)).map(e => [this.w(), e]).sort((a, b) => a[0] - b[0]);
+      const topf = EREIGNISSE.filter(e => (!this.nur || e.id === this.nur) && !(this.ohneUmleiten && e.umleiten) && (this.gast || !e.gast)).map(e => [this.w(), e]).sort((a, b) => a[0] - b[0]);
       for (const [, e] of topf) { const k = e.wann(R, f, this.w); if (k) { this.E = e; this.k = k; this.zustand = 'karte'; R.rafferAus(); return; } }
       this.ruhe = -20; return;            // hier passt gerade nichts, in ein paar Sekunden noch einmal schauen
     }
