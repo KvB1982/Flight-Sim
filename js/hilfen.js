@@ -27,6 +27,7 @@ const merke = f => { let h = MERK.get(f); if (!h) MERK.set(f, h = {}); return h;
 // fuesse = true: In „Echt“ geht das Seitenruder beim Querruder mit (siehe FUSS_MIT). Das Spiel schaltet es ein, die Prüfwerkzeuge nicht.
 export function mitHilfe(e, f, stufe, dt, fuesse) {
   const a = { hoehe: e.hoehe, quer: e.quer, seite: e.seite, gas: e.gas, bremse: e.bremse };
+  if (e.roh) return a;      // der Autopilot des Jets lenkt nach der Landung selbst, da darf niemand mitlenken
   if (stufe === 'echt') {
     if (fuesse && !f.amBoden) {
       // So viel Seitenruder hebt das falsche Schwenken genau auf (aus den Zahlen des Flugzeugs gerechnet, bei der Lerche 0,86 je Querruder).

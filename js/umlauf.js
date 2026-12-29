@@ -6,6 +6,7 @@ import { baueFlug, merkeLohn, neuesBrett, hat } from './karriere.js';
 import { PLAETZE, platzVon } from './region.js';
 import { PLAN_MIN } from './abfertigung.js';
 import { KAPITAENE, kapitaenVon } from './kollege.js';
+import { FLUGZEUGE } from './flugzeuge.js';
 
 export const NACHTRUHE = 22 * 60 + 30, PUENKTLICH = 5, FLUEGE = 4;
 export const GEHALT = { flug: 260, puenktlich: 450, froh: 200, ruhe: 0.5 };      // je Flug, Bonus am Ende; ruhe = so viel bleibt vom letzten Flug, wenn man die Nachtruhe reißt
@@ -18,21 +19,24 @@ const nimm = (l, w) => l[Math.floor(w() * l.length)];
 // Wetter und Tageszeit je Flug: Der Tag fängt harmlos an
 const TAG = [{ wetter: ['ruhig', 'leicht'], zeit: 'tag' }, { wetter: ['leicht', 'seite'], zeit: 'tag' }, { wetter: ['wolken', 'seite'], zeit: 'abend' }, { wetter: ['tief', 'wolken', 'boeig'], zeit: 'nacht' }];
 
+// Welche Flugzeuge kann man im Dienst fliegen? Die Fluggesellschaft gehört dazu
+export const FIRMEN = { reiher: 'Seeadler', kranich: 'Alpenflug' };
+export const dienstMit = K => Object.keys(FIRMEN).filter(a => hat(K, a));
 export const kannUmlauf = K => hat(K, 'reiher') && platzVon(K.ort).gross && !K.umlauf;
 
 // Einen Dienst zusammenstellen: zwei verschiedene Ziele, jedes Mal wieder heim. null = von hier geht es nicht
-export function neuerUmlauf(K) {
+export function neuerUmlauf(K, art = 'reiher') {
   const w = wuerfel(K.saat = (K.saat * 31 + 17) % 1000003), S = platzVon(K.ort); w(); w();
-  const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; return P.gross && P !== S && !P.tal && d > 75 && d < 210; }).map(P => [w(), P]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; return P.gross && P !== S && !P.tal && P.lang >= (FLUGZEUGE[art].bahnMin || 0) && d > 75 && d < 210; }).map(P => [w(), P]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const paare = []; for (const a of ziele) for (const b of ziele) if (a !== b) paare.push([a, b]);
   for (const [a, b] of paare) {
     const wege = [[S, a], [a, S], [S, b], [b, S]], fluege = [];
-    for (let i = 0; i < FLUEGE; i++) { const T = TAG[i], F = baueFlug(wege[i][0].id, wege[i][1].id, nimm(T.wetter, w), T.zeit); if (!F) break; fluege.push(F); }
+    for (let i = 0; i < FLUEGE; i++) { const T = TAG[i], F = baueFlug(wege[i][0].id, wege[i][1].id, nimm(T.wetter, w), T.zeit, art); if (!F) break; fluege.push(F); }
     if (fluege.length < FLUEGE) continue;
-    const nr = 100 + Math.floor(w() * 800); fluege.forEach((F, i) => { F.nummer = `Seeadler ${nr + i}`; });
+    const nr = 100 + Math.floor(w() * 800); fluege.forEach((F, i) => { F.nummer = `${FIRMEN[art]} ${nr + i}`; });
     // Der Flugplan: Der letzte Flug soll um 22:05 Uhr am Tor stehen. Davon wird rückwärts gerechnet.
     let t = NACHTRUHE - 25; for (let i = FLUEGE - 1; i >= 0; i--) { fluege[i].an = t; t -= Math.round(fluege[i].min) + ROLLEN; fluege[i].ab = t; t -= PLAN_MIN; }
-    return { basis: S.id, kapitaen: nimm(KAPITAENE, w).id, lob: 0, fluege, nr: 0, uhr: fluege[0].ab + 4 + Math.floor(w() * 10),      // die Maschine kam schon mit etwas Verspätung herein
+    return { basis: S.id, art, kapitaen: nimm(KAPITAENE, w).id, lob: 0, fluege, nr: 0, uhr: fluege[0].ab + 4 + Math.floor(w() * 10),      // die Maschine kam schon mit etwas Verspätung herein
        froh: 75, dazu: { liter: 0, schief: 0, reifen: false }, hatte: [], logbuch: [], geld: 0, tor: false };
   }
   return null;
@@ -45,7 +49,7 @@ export const wasKommt = U => { const v = spaet(U); return v <= PUENKTLICH ? 'pü
 // Der nächste Flug als Job für das Spiel (derselbe Aufbau wie in js/karriere.js)
 export function alsJob(U) {
   const F = flugJetzt(U), Z = platzVon(F.punkte.at(-1)).name;
-  return { typ: 'umlauf', bild: '✈️', name: `${F.nummer} nach ${Z}`, text: '', punkte: F.punkte, hoehe: F.hoehe, wetter: F.wetter, zeit: F.zeit, flugzeug: 'reiher', bitte: U.dazu.reifen ? 'sanft' : 'ruhig', lohn: GEHALT.flug, min: F.min, nm: F.nm, dazu: { ...U.dazu } };
+  return { typ: 'umlauf', bild: '✈️', name: `${F.nummer} nach ${Z}`, text: '', punkte: F.punkte, hoehe: F.hoehe, wetter: F.wetter, zeit: F.zeit, flugzeug: U.art || 'reiher', bitte: U.dazu.reifen ? 'sanft' : 'ruhig', lohn: GEHALT.flug, min: F.min, nm: F.nm, dazu: { ...U.dazu } };
 }
 
 // Nach der Landung. r = Ergebnis der Reise (js/ueberland.js), bitteOk = Bitte erfüllt?
@@ -65,7 +69,7 @@ export function gelandet(K, r, bitteOk) {
   const v = Math.max(0, Math.round(U.uhr - F.an)); if (v > PUENKTLICH) U.froh = klemme(U.froh - Math.min(12, Math.round(v / 3)), 0, 100);
   U.logbuch.push({ text: `${F.nummer}: ${platzVon(F.punkte[0]).name} – ${Z.name}`, an: Math.round(U.uhr), spaet: v, landung: L });
   if (vorher > v && vorher > PUENKTLICH) texte.push(`In der Luft hast du ${vorher - v} ${vorher - v === 1 ? 'Minute' : 'Minuten'} aufgeholt.`);
-  K.ort = Z.id; K.jobs++; K.je.umlauf = (K.je.umlauf || 0) + 1; U.geld += merkeLohn(K, `Gehalt ${F.nummer}`, GEHALT.flug * (letzter && U.uhr > NACHTRUHE ? GEHALT.ruhe : 1));
+  K.ort = Z.id; K.jobs++; K.je.umlauf = (K.je.umlauf || 0) + 1; if (U.art === 'kranich') K.je.jetdienst = (K.je.jetdienst || 0) + 1; U.geld += merkeLohn(K, `Gehalt ${F.nummer}`, GEHALT.flug * (letzter && U.uhr > NACHTRUHE ? GEHALT.ruhe : 1));
   if (letzter) { U.fertig = true; return beende(K, { texte }); }
   U.nr++; U.tor = true; U.rollt = true;      // rollt = noch nicht auf dem Standplatz (js/einwinken.js)
   return { weiter: true, texte };

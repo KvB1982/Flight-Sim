@@ -82,8 +82,13 @@ class Werkstatt:
         if name:
             o.name = o.data.name = name
         m = o.modifiers.new('schnitt', 'BOOLEAN'); m.object = schnitt; m.operation = art; m.solver = 'EXACT'; m.material_mode = 'INDEX'
-        self.S.view_layers[0].objects.active = o; bpy.context.view_layer.update()
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.clear(); alt = o.data; o.data = me; me.name = o.name; bpy.data.meshes.remove(alt)
+        self.S.view_layers[0].objects.active = o
+        for i in range(10):      # Manchmal kommt nichts oder nur ein Rest heraus (Flächen liegen zu genau aufeinander): Schneide-Körper ein paar Millimeter verschieben, dann das andere Rechenverfahren
+            m.solver = 'EXACT' if i < 5 else 'FLOAT'; schnitt.location = (0.0023 * i, -0.0017 * i, 0.0031 * i); bpy.context.view_layer.update()
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            if len(me.vertices) > (0 if art == 'INTERSECT' else 0.6 * len(o.data.vertices)):
+                break
+        o.modifiers.clear(); alt = o.data; o.data = me; me.name = o.name; bpy.data.meshes.remove(alt)
         return o
 
     def weich(self, o, grad):
@@ -456,6 +461,65 @@ def reiher(ordner, ziel=None):
     return f'Reiher: Teile (Dreiecke, offene Kanten): {bericht}; Naben {naben}'
 
 
+# ---------------------------------------------------------------- der Kranich 320 (Mittelstrecken-Jet, Stufe 9)
+# Maße gemessen an Bildern mit Meter-Raster. In der Datei schaut die Nase nach −x; K_SCHIEB legt die Mitte in Rumpfhöhe und die Haupträder kurz hinter den Schwerpunkt.
+K_MAL, K_SCHIEB = 19.77, (0, 2.2, -1.136)
+K_KLAPPE = ((2.35, 6.62), lambda a: -1.25)                                     # innere Klappe: von … bis, Gelenk-Linie z(a)
+K_AUSSEN = ((6.75, 12.4), lambda a: -1.35 - (a - 6.75) * 0.30)
+K_QUER = ((12.5, 15.5), lambda a: -3.25 - (a - 12.5) * 0.30)
+K_HOEHE = ((1.2, 6.15), lambda a: -17.25 - (a - 1.2) * 0.30)
+K_SEITE = ((2.42, -16.85), (8.05, -18.75))
+
+
+def kranich(ordner, ziel=None):
+    with Werkstatt() as w:
+        o = w.lade(os.path.join(ordner, 'modelle', 'kranich_leicht.glb')); o.name = o.data.name = 'fest'
+        o.data.transform(SPIEL @ Matrix.Translation(K_SCHIEB) @ Matrix.Scale(K_MAL, 4) @ SPIEL.inverted() @ Matrix.Rotation(pi / 2, 4, 'Z'))
+        uvs = o.data.uv_layers.active.data
+        farbe = lambda p: uvs[min(o.data.polygons, key=lambda q: (q.center - B(*p)).length).loop_start].uv.copy()
+        weiss, grau, blau = farbe((0, 2.1, 6)), farbe((4.0, -0.5, -0.5)), farbe((0.15, 3.5, -16))
+        # Das feste Fahrwerk ab: Haupträder mit Streben unter dem Flügel, Bugrad unter der Nase
+        for sg in (1, -1):
+            w.rechne(o, w.prisma([(sg * x, y, 0.2) for x, y in ((2.36, -0.95), (4.95, -0.82), (4.95, -4.5), (1.4, -4.5), (1.4, -2.32), (2.05, -2.0), (2.3, -1.5))], (0, 0, -2.2), grau), 'DIFFERENCE')
+        w.rechne(o, w.prisma([(-0.62, -1.90, 13.2), (-0.62, -1.90, 11.3), (-0.62, -4.5, 11.3), (-0.62, -4.5, 13.2)], (1.24, 0, 0), weiss), 'DIFFERENCE')
+        # lose Reste weg (was tief sitzt und nicht am großen Stück hängt; die Triebwerke sitzen auch lose in der Datei, sie bleiben)
+        bm = bmesh.new(); bm.from_mesh(o.data); offen, inseln = set(bm.verts), []
+        while offen:
+            a = offen.pop(); st, c = [a], [a]
+            while st:
+                for e in st.pop().link_edges:
+                    for b in e.verts:
+                        if b in offen:
+                            offen.discard(b); st.append(b); c.append(b)
+            inseln.append(c)
+        inseln.sort(key=len, reverse=True); weg = [v for c in inseln[1:] if max(v.co.z for v in c) < -0.85 and len(c) < 400 and not all(abs(abs(v.co.x) - 5.95) < 1.4 for v in c) for v in c]
+        bmesh.ops.delete(bm, geom=weg, context='VERTS'); bm.to_mesh(o.data); bm.free()
+        def flaeche(sg, F, y0, y1, hinten, g, uv):
+            (a0, a1), z = F; a0, a1 = a0 - g, a1 + g
+            return w.prisma([(sg * a0, y0, z(a0) + g), (sg * a1, y0, z(a1) + g), (sg * a1, y0, hinten), (sg * a0, y0, hinten)], (0, y1 - y0, 0), uv)
+        def seite(g):
+            (y0, z0), (y1, z1) = K_SEITE; z = lambda y: z0 + (y - y0) / (y1 - y0) * (z1 - z0) + g
+            return w.prisma([(-0.5, y0 - g, z(y0)), (-0.5, y1 + g, z(y1)), (-0.5, y1 + g, -21), (-0.5, y0 - g, -21)], (1.0, 0, 0), blau)
+        schnitte = [(f'{n}{"L" if sg > 0 else "R"}', (lambda g, sg=sg, F=F, m=m: flaeche(sg, F, *m, g, grau))) for sg in (1, -1) for n, F, m in (('klappe', K_KLAPPE, (-1.25, 0.5, -3.6)), ('aussen', K_AUSSEN, (-1.2, 0.6, -5.2)), ('quer', K_QUER, (-0.4, 0.95, -5.6)), ('hoehe', K_HOEHE, (0.7, 2.0, -20.2)))]
+        schnitte += [('seite', seite)]
+        fertig = {n: w.rechne(o, form(-3 * SPALT), 'INTERSECT', n) for n, form in schnitte}
+        for n, form in schnitte:
+            w.rechne(o, form(3 * SPALT), 'DIFFERENCE')
+        def mitte(t, a, z):      # Höhe der Fläche an der Gelenk-Linie
+            v = [v.co.z for v in t.data.vertices if abs(abs(v.co.x) - a) < 0.7 and abs(-v.co.y - z) < 0.3] or [v.co.z for v in t.data.vertices]
+            return (min(v) + max(v)) / 2
+        for sg, s in ((1, 'L'), (-1, 'R')):
+            for n, ((a0, a1), z) in (('klappe', K_KLAPPE), ('aussen', K_AUSSEN), ('quer', K_QUER), ('hoehe', K_HOEHE)):
+                q = fertig[n + s]; p = [(sg * a, mitte(q, a, z(a)), z(a)) for a in (a0 + 0.3, a1 - 0.3)]; achse = [b - a for a, b in zip(*p)]; w.gelenk(q, p[0], [-x for x in achse] if achse[0] < 0 else achse)
+        w.gelenk(fertig['seite'], (0, *K_SEITE[0]), (0, K_SEITE[1][0] - K_SEITE[0][0], K_SEITE[1][1] - K_SEITE[0][1]))
+        teile = [o] + list(fertig.values())
+        for t in teile:
+            w.weich(t, 40)
+        bericht = {t.name: (dreiecke(t), zu(t)) for t in teile}
+        w.schreibe(ziel or os.path.join(ordner, 'modelle', 'kranich_teile.glb'), teile)
+    return f'Kranich: Teile (Dreiecke, offene Kanten): {bericht}; Inseln {[len(c) for c in inseln[:12]]}'
+
+
 if __name__ == '__main__' and bpy.app.background:
     werte = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     if not werte[1:] or 'lerche' in werte:
@@ -466,5 +530,7 @@ if __name__ == '__main__' and bpy.app.background:
         print(habicht(werte[0]))
     if not werte[1:] or 'reiher' in werte:
         print(reiher(werte[0]))
+    if not werte[1:] or 'kranich' in werte:
+        print(kranich(werte[0]))
     if not werte[1:] or 'propeller' in werte:
         print(propeller(werte[0]))

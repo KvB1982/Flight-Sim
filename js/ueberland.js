@@ -128,6 +128,7 @@ export class Reise extends Zeitraffer {
   rafferNein(f) {
     const nein = super.rafferNein(f); if (nein) return nein;
     const L = this.navi.lage(f);
+    if (this.computer) return f.hoeheGrund < 900 ? 'Gleich kommt der Endanflug: normale Zeit.' : this.funk.frage ? 'Erst den Funkspruch beantworten.' : null;      // der Flugcomputer biegt an den Wegpunkten selbst ab
     if (L.weit < 4000) return this.navi.letztes ? 'Der Zielplatz ist nah: Jetzt fliegst du selbst.' : 'Der Wegpunkt ist gleich da: Jetzt fliegst du selbst.';
     return this.funk.frage ? 'Erst den Funkspruch beantworten.' : null;
   }

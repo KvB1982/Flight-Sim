@@ -135,6 +135,11 @@ export const RAENGE = [
     bedingungen: [
       lizenz('reiher'),
       { text: 'Fünf Linienflüge mit dem Reiher 72', ist: D => (D.K.je.linie || 0) + (D.K.je.umlauf || 0), soll: 5, tu: () => alsJob('Nimm an einem großen Flughafen einen Linienflug oder beginne einen Dienst mit vier Flügen.') }
+    ] },
+  { id: 'jet', name: 'Jetpilot', bild: '🛩️', text: 'Zwei Düsen, 174 Sitze, und du hast sie im Griff.',
+    bedingungen: [
+      lizenz('kranich'),
+      { text: 'Fünf Flüge mit dem Kranich 320', ist: D => (D.K.je.jet || 0) + (D.K.je.jetdienst || 0), soll: 5, tu: () => alsJob('Nimm an einem großen Flughafen einen Jetflug oder beginne einen Dienst mit dem Kranich.') }
     ] }
 ];
 export const erfuellt = (b, D) => b.ist(D) >= b.soll;

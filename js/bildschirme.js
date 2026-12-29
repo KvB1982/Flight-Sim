@@ -66,10 +66,10 @@ export function fluglage(g, w, h, f, mehr = {}) {
     if (m.locDa) raute(lx - clamp(m.loc, -2.3, 2.3) * sp, ly); if (m.gsDa) raute(gx, my + clamp(m.gs, -2.3, 2.3) * sp);
   }
   // oben: was der Autopilot gerade hält
-  g.fillStyle = '#10151b'; g.fillRect(0, 0, w, oben - e); const A = ap && ap.aktiv ? [ap.an.tempo && 'TEMPO', ap.an.kurs && 'KURS', ap.an.hoehe && 'HÖHE', ap.an.anflug && (ap.soll.anflug > 1 ? 'GLEITWEG' : ap.soll.anflug ? 'LANDEKURS' : 'ILS')].filter(Boolean) : [];
+  g.fillStyle = '#10151b'; g.fillRect(0, 0, w, oben - e); const A = ap && ap.aktiv ? [ap.an.route && 'PLAN', ap.an.tempo && 'TEMPO', ap.an.kurs && 'KURS', ap.an.hoehe && 'HÖHE', ap.an.anflug && (ap.soll.anflug > 2 ? 'LANDUNG' : ap.soll.anflug > 1 ? 'GLEITWEG' : ap.soll.anflug ? 'LANDEKURS' : 'ILS')].filter(Boolean) : [];
   if (A.length) A.forEach((t, i) => schrift(g, t, w * (i + 0.5) / A.length, oben / 2, 5 * e, GRUEN)); else schrift(g, 'VON HAND', w / 2, oben / 2, 5 * e, GRAU);
   // unter 2500 Fuß: Höhe über dem Boden groß in den Horizont
-  const rh = f.hoeheGrund / FT; if (rh < 2500 && !f.amBoden) schrift(g, Math.round(rh / (rh > 100 ? 10 : 1)) * (rh > 100 ? 10 : 1), mx, unten - 12 * e, 7 * e, rh < 200 ? GELB : GRUEN);
+  const rh = f.hoeheGrund / FT; if (rh < 2500 && !f.amBoden) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(mx - 10 * e, unten - 16 * e, 20 * e, 8 * e); schrift(g, Math.round(rh / (rh > 100 ? 10 : 1)) * (rh > 100 ? 10 : 1), mx, unten - 11.7 * e, 7 * e, rh < 200 ? GELB : GRUEN); }
 }
 
 // ---------------------------------------------------------------- Navigation (ND)
@@ -135,6 +135,17 @@ export function triebwerk(g, w, h, f, mehr = {}, { nurWarnung = false } = {}) {
   const ky = y0 + 24 * e; schrift(g, 'KLAPPEN', 5 * e, ky, 4.8 * e, GRAU, 'left'); const kx = Math.max(w * 0.4, 33 * e), kb = w - kx - 17 * e; g.strokeStyle = '#fff'; g.lineWidth = 0.6 * e; g.strokeRect(kx, ky - 1.6 * e, kb, 3.2 * e); g.fillStyle = Math.abs(f.klappen - f.klappenStufe / (T.klappen.length - 1)) > 0.02 ? GELB : GRUEN; g.fillRect(kx, ky - 1.6 * e, kb * f.klappen, 3.2 * e); schrift(g, T.klappen[f.klappenStufe] + '°', w - 5 * e, ky, 5.8 * e, '#fff', 'right');
   if (T.fahrwerkEin) { const farbe = f.fahrwerk > 0.98 ? GRUEN : f.fahrwerk < 0.02 ? GRAU : GELB, ry = ky + 8.5 * e; schrift(g, 'RÄDER', 5 * e, ry, 4.8 * e, GRAU, 'left'); [0, 1, 2].forEach(i => { g.beginPath(); g.arc(28 * e + i * 5.6 * e, ry, 2.2 * e, 0, TAU); if (f.fahrwerk < 0.02) { g.strokeStyle = farbe; g.stroke(); } else { g.fillStyle = farbe; g.fill(); } }); schrift(g, f.fahrwerk > 0.98 ? 'UNTEN' : f.fahrwerk < 0.02 ? 'DRIN' : 'LÄUFT', w - 3 * e, ry, 4.4 * e, farbe, 'right'); }
   const W = warnungen(f), wy = ky + 14.5 * e; strich(g, '#3a444e', 0.5 * e, [4 * e, wy], [w - 4 * e, wy]); if (W.length) W.slice(0, nurWarnung ? 6 : 2).forEach(([t, farbe], i) => schrift(g, t, w / 2, wy + (6 + i * 7) * e, Math.min(5.4 * e, w * 0.072), farbe)); else schrift(g, 'ALLES IN ORDNUNG', w / 2, wy + 7 * e, Math.min(4.8 * e, w * 0.08), '#5b6a62');
+}
+
+// Unterer Bildschirm in der Mitte des Jets: das Flugzeug von oben mit Türen, Klappen, Bremsklappen, Rädern und Sprit
+export function zustand(g, w, h, f) {
+  const e = h / 100, cx = w * 0.36, T = f.T, an = (x, y, r, farbe) => { g.fillStyle = farbe; g.beginPath(); g.arc(x, y, r * e, 0, TAU); g.fill(); }; g.fillStyle = '#05070a'; g.fillRect(0, 0, w, h);
+  schrift(g, f.stoer ? 'BREMSKLAPPEN' : f.amBoden ? 'AM BODEN' : 'IN DER LUFT', cx, 6 * e, 7 * e, f.stoer ? GRUEN : GRAU);
+  strich(g, '#cfd6dc', 1.4 * e, [cx, 13 * e], [cx + 4 * e, 20 * e], [cx + 4 * e, 82 * e], [cx, 94 * e], [cx - 4 * e, 82 * e], [cx - 4 * e, 20 * e], [cx, 13 * e]);
+  for (const s of [1, -1]) { strich(g, '#cfd6dc', 1.4 * e, [cx + s * 4 * e, 40 * e], [cx + s * 46 * e, 60 * e], [cx + s * 46 * e, 65 * e], [cx + s * 4 * e, 57 * e]); strich(g, '#cfd6dc', 1.2 * e, [cx + s * 3.5 * e, 84 * e], [cx + s * 15 * e, 90 * e], [cx + s * 15 * e, 93 * e], [cx + s * 2.5 * e, 90 * e]);
+    strich(g, f.klappen > 0.02 ? GRUEN : '#3a444e', 2.4 * e, [cx + s * 6 * e, (59 + f.klappen * 6) * e], [cx + s * 32 * e, (64 + f.klappen * 6) * e]); if (f.stoer) strich(g, GRUEN, 2 * e, [cx + s * 9 * e, 53 * e], [cx + s * 26 * e, 58 * e]);
+    const k = f.triebwerk && !f.amBoden ? f.triebwerk[s > 0 ? 1 : 0] : 1; an(cx + s * 17 * e, 45 * e, 4, k < 0.02 ? ROT : GRUEN); an(cx + s * 11 * e, 58 * e, 2.6, f.fahrwerk > 0.98 ? GRUEN : f.fahrwerk < 0.02 ? '#2c3640' : GELB); } an(cx, 24 * e, 2.6, f.fahrwerk > 0.98 ? GRUEN : f.fahrwerk < 0.02 ? '#2c3640' : GELB);
+  const x = w - 3 * e, zeile = (y, t, v, farbe = GRUEN) => { schrift(g, t, x, y * e, 6 * e, GRAU, 'right'); schrift(g, v, x, (y + 8) * e, 8 * e, farbe, 'right'); }; zeile(16, 'SPRIT', Math.round(f.sprit / 100) / 10 + ' t', f.sprit < T.tank * 0.08 ? GELB : GRUEN); zeile(38, 'GEWICHT', Math.round((T.leer + T.zuladung + f.sprit) / 100) / 10 + ' t'); zeile(60, 'LAST', f.last.toFixed(1).replace('.', ',') + ' g', Math.abs(f.last - 1) > 0.6 ? GELB : GRUEN);
 }
 
 // ---------------------------------------------------------------- Kleine Anzeigen
