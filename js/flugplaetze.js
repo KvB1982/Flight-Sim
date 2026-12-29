@@ -301,5 +301,9 @@ const RISS = {};
 export function grundriss(B) {
   if (RISS[B.id]) return RISS[B.id];
   const f = PLAN[B.id] || (B.gross ? grossPlan : null);
-  return RISS[B.id] = f ? f(B.vorfeld.z, zufall(B.id.length * 977 + B.lang), B) : [];
+  const L = f ? f(B.vorfeld.z, zufall(B.id.length * 977 + B.lang), B) : [], V = B.vorfeld;
+  // Lichtmasten rund um das Vorfeld, auf dem du parkst: nachts sieht man dort sonst nichts (große Plätze: dazu die Masten vor der Abfertigung)
+  if (B.gross) { for (const dz of [-68, 0, 68]) L.push({ art: 'flutlicht', x: V.x - 88, z: V.z + dz, h: 18 }); const A = anlage(B); for (let z = A.hz0; z < A.hz1; z += 96) L.push({ art: 'flutlicht', x: -338, z: z + 68, h: 18 }); }
+  else for (const dz of B.belag === 'gras' ? [0] : [-46, 14, 48]) L.push({ art: 'flutlicht', x: V.x - 46, z: V.z + dz, h: 9 });
+  return RISS[B.id] = L;
 }

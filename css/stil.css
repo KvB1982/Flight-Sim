@@ -153,7 +153,7 @@ body.mit-liste #meldungen { left: max(10px, env(safe-area-inset-left)); transfor
 .plNav #plWeiter:disabled, .plNav #plLos:disabled { opacity: 0.45; }
 @media (max-width: 700px) { #planer.an { flex-direction: column; } #plKarte { flex: none; height: 45vh; } #plSeite { width: 100%; flex: 1; } }
 #flugkarte { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(92vw, 900px); height: min(78vh, 640px); display: none; flex-direction: column; background: #17202a; border: 2px solid #33475a; border-radius: 12px; overflow: hidden; z-index: 8; }
-#flugkarte.an { display: flex; } #fkBild { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
+#flugkarte.boden #fkFeuer, #flugkarte.boden #fkKursM, #flugkarte.boden #fkKursP { display: none; } #flugkarte.an { display: flex; } #fkBild { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
 /* Umschalter mit mehreren Knöpfen in einer Reihe (Karte im Flug, Flugplan in den Unterlagen): der gewählte leuchtet */
 .umschalter { display: flex; gap: 4px; padding: 6px 10px 0; flex-wrap: wrap; } .umschalter button { flex: 1; min-width: 0; } .umschalter button.an { background: #2a5a8a; border-color: #7fbfff; color: #fff; font-weight: 700; }
 #fkLeiste { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; } #fkText { flex: 1; font-size: 13px; color: #cfe0ec; }

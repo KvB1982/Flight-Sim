@@ -54,3 +54,5 @@ jobs:
         run: node tools/bussard.mjs
       - name: Habicht 58
         run: node tools/bussard.mjs habicht
+      - name: Bodenkarte und Vorfeld-Licht
+        run: node tools/boden.mjs

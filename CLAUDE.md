@@ -39,6 +39,7 @@ node tools/sonderjobs.mjs       # Bannerschlepp und Fallschirmspringer: ganze Fl
 node tools/laufbahn.mjs         # Pilotenakte: Der Weg über den „nächsten Schritt“ führt bis zum letzten Rang, jedes Abzeichen ist erreichbar, Flüge und Landungen werden richtig gezählt
 node tools/sprung.mjs           # Springen im Flug: Ziele je Ausflug, vor und zurück, an jeder Stelle frei über dem Gelände und 15 s losgelassen ruhig, Stoppuhr, Wegpunkt, Sprit, Wertung (`laut` zeigt jede Stelle)
 node tools/dorfmodelle.mjs ../Reitturnier   # Häuser aus dem Reitturnier verkleinern → modelle/dorf.bin, dorf.json, dorf.webp (braucht gltf-transform, meshoptimizer, sharp: `PAKETE=<Ordner mit node_modules>`)
+node tools/boden.mjs            # Bodenkarte: Rollwege jedes Platzes in beide Richtungen, beim Abrollen kürzer, Abzweig vor dem Flugzeug, Lichtmasten (`laut` = jeder Weg als Text)
 node tools/trimm.mjs            # sucht Trimmung und Gas für Steigflug, Reise, Platzrunde, Anflug (die Zahlen stehen in STARTS in js/starts.js)
 ```
 
@@ -335,6 +336,13 @@ nur tritt ein Pilot dabei von allein ins Seitenruder, und am Handy hat man keine
 - `lesbar(true)` in `js/instrumente.js` malt Zahlen und Zeiger 1,35-mal so groß (`GROESSER`), nur im 3D-Cockpit; gemaltes Brett und Außenansicht bleiben gleich. Das Zahlenfenster im Höhenmesser liegt dort unten über den Zeigern. Die sechs großen Uhren sind 7 % größer, das Glas spiegelt weniger, kleine Schilder am Brett sind fett.
 - Der Tempo-Wächter geht nie unter die halbe Schärfe des Bildschirms (`min` in `js/tempo.js`, vorher bis 0,75), sonst werden die Uhren unleserlich.
 - **Geprüft:** Standbilder vorher und nachher (PC mit einfacher und doppelter Schärfe, iPad- und iPhone-Format, Nacht, Fenster vergrößert, gemaltes Brett). **Nicht geprüft:** echtes Gerät, Bewegung, ob ein sehr langsames iPad mit der neuen Untergrenze ruckelt. Auf dem iPhone bleiben die Uhren klein; dort liest man die Daten-Tabelle.
+
+## Bodenkarte und Licht bei Nacht (seit 29.12.2026, Kristian: „weiteren Reiter in der Kartenansicht … Detailkarte des Flughafens am Boden mit den Taxiways, Soll-Route und Parkposition“ und „nachts Landescheinwerfer und Licht für das Rollen“)
+
+- **Bodenkarte** (`js/bodenkarte.js`, ohne three.js): Reiter „Boden Start“ und „Boden Ziel“ in der Flugkarte (Taste M), ohne Flugplan „Am Boden“ für den nächsten Platz. `rollRoute(P, ende, 'ab' | 'an', hier)` sucht den Weg (Parkposition → A → Abzweig → Bahn und zurück), `rollText` den nächsten Handgriff, `maleBoden` malt. Ist man an dem Platz, beginnt der Weg beim Flugzeug und wird kürzer. „Automatisch“ zeigt sie beim Rollen von selbst. Große Plätze: in der Mitte auf die Bahn (wie `rollhalt`). Rollwege heißen A, die Abzweige A1, A2 … (ausgedacht). Karten dürfen dort bis 0,4 m je Bildpunkt heran (`Karte.min`).
+- **Licht** (`js/nachtlicht.js`): Der Nacht-Schleier wird in zwei Schritten gemalt. `NachtLicht` rechnet je Bildpunkt die Stelle am Boden aus und lässt sie hell, wo Scheinwerfer oder Masten hinleuchten (setzt eine Stencil-Marke), der alte Schleier malt den Rest. Häuser und Geparktes der Flugplätze werden nachts nach dem Schleier gemalt, gedämpft auf `HAUS_HELL`. Dazu blaue Lampen am Rand der Rollwege, grüne in der Mitte (`rollPunkte`), Masten am Vorfeld (`flutlicht` in `grundriss`).
+- `scheinwerfer(f, dunkel)`: Landelicht und Rolllicht gehen im Dunkeln unter 1000 Fuß und am Boden von selbst an. Beim ganzen Flug schaltet man das Landelicht selbst, das Rolllicht hängt am Hauptschalter.
+- **Geprüft:** `node tools/boden.mjs` (läuft auf GitHub mit), Standbilder nachts in Memmingen, Lerchenfeld und Königsdorf (Cockpit, von hinten, im Anflug), Karte am PC, iPad- und iPhone-Format. **Nicht geprüft:** echtes Gerät (Tempo des neuen Schleiers), Bewegung. Rollende und fliegende andere Flugzeuge bleiben dunkel mit Lampen, Häuser werden vom Scheinwerfer nicht heller, Grasplätze haben keine Bahnlichter, die Soll-Route ist nur auf der Karte zu sehen.
 
 ## Autopilot (seit 28.11.2026, Kristians Frage: „gibt es schon einen Autopiloten, der optional Höhe, Kurs und Geschwindigkeit hält?“)
 
