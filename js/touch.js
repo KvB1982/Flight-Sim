@@ -40,45 +40,79 @@ export function knueppel(eltern, ziel) {
   return s;
 }
 
-// Alles zusammen für das Spiel. eingabe = Eingabe aus eingabe.js, tu = { kamera(), menue(), mitte(), neigen() }
+// ein Knopf, der erst beim Loslassen etwas tut (und nur, wenn der Finger noch darauf liegt).
+// Ein „click“ kommt auf dem iPhone oft nicht an, wenn der andere Daumen schon am Knüppel ist.
+function tippKnopf(eltern, text, cls, tu) {
+  const b = el('div', 'knopf ' + (cls || ''), text, eltern); let id = null;
+  const drauf = e => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+  b.addEventListener('pointerdown', e => { if (id !== null) return; e.preventDefault(); id = e.pointerId; try { b.setPointerCapture(id); } catch (x) { /* egal */ } b.classList.add('an'); });
+  b.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; b.classList.remove('an'); if (drauf(e)) tu(); });
+  b.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; b.classList.remove('an'); } });
+  return b;
+}
+
+// Alles zusammen für das Spiel. eingabe = Eingabe aus eingabe.js, tu = { kamera(), menue(), mitte(), neigen(), stand() … }
+// Regel: Oben liegt nur, was man oft braucht. Alles andere steckt hinter „Mehr“ – ein neuer Knopf ist dort eine Zeile.
 export function baueTouch(eingabe, tu) {
   const wurzel = el('div', 'touch', '', document.body);
-  const links = el('div', 't-links', '', wurzel), rechts = el('div', 't-rechts', '', wurzel), unten = el('div', 't-unten', '', wurzel), oben = el('div', 't-oben', '', wurzel);
+  const links = el('div', 't-links', '', wurzel), rechts = el('div', 't-rechts', '', wurzel), oben = el('div', 't-oben', '', wurzel);
   const hebel = schubhebel(links, v => { eingabe.e.gas = v; }, () => eingabe.e.gas);
   const spalteL = el('div', 't-spalte', '', links);
+  // Seitenruder für den linken Daumen: So kann der rechte dabei am Knüppel bleiben
+  const pedale = el('div', 't-pedale', '', spalteL);
+  knopf(pedale, '◀', 'pedal', () => { eingabe.pedal = -1; }, () => { eingabe.pedal = 0; });
+  el('span', '', 'Seiten-<br>ruder', pedale);
+  knopf(pedale, '▶', 'pedal', () => { eingabe.pedal = 1; }, () => { eingabe.pedal = 0; });
   knopf(spalteL, 'Klappen ▼', 'blau klappenKnopf', () => eingabe.druecke('klappenAus'));
   knopf(spalteL, 'Klappen ▲', 'blau', () => eingabe.druecke('klappenEin'));
   knopf(spalteL, 'Bremse', 'rot', () => { eingabe.bremsKnopf = 1; }, () => { eingabe.bremsKnopf = 0; });
   const spalteR = el('div', 't-spalte', '', rechts);
   const apKnopf = knopf(spalteR, 'Autopilot', 'gruen', () => eingabe.druecke('apKasten'));      // klappt den Autopilot-Kasten auf und zu
-  knopf(spalteR, 'Trimm: Nase ▲', '', () => { eingabe.trimmKnopf = 1; }, () => { eingabe.trimmKnopf = 0; });
-  knopf(spalteR, 'Trimm: Nase ▼', '', () => { eingabe.trimmKnopf = -1; }, () => { eingabe.trimmKnopf = 0; });
+  const trimm = el('div', 't-spalte', '', spalteR);
+  knopf(trimm, 'Trimm: Nase ▲', '', () => { eingabe.trimmKnopf = 1; }, () => { eingabe.trimmKnopf = 0; });
+  knopf(trimm, 'Trimm: Nase ▼', '', () => { eingabe.trimmKnopf = -1; }, () => { eingabe.trimmKnopf = 0; });
   const stick = knueppel(rechts, eingabe.stick);
-  knopf(unten, '◀ Seitenruder', 'pedal', () => { eingabe.pedal = -1; }, () => { eingabe.pedal = 0; });
-  knopf(unten, 'Seitenruder ▶', 'pedal', () => { eingabe.pedal = 1; }, () => { eingabe.pedal = 0; });
+
+  // ---- Oben: das Wichtigste
   const schalterKnopf = knopf(oben, 'Schalter', 'klein blau', () => tu.brett()), listeKnopf = knopf(oben, 'Checkliste', 'klein blau', () => tu.liste());
-  const kartenKnopf = knopf(oben, 'Karte', 'klein blau', () => tu.karte()), rafferKnopf = knopf(oben, 'Zeitraffer', 'klein blau', () => tu.raffer());
-  const planKnopf = knopf(oben, 'Unterlagen', 'klein blau', () => tu.unterlagen()), kurzKnopf = knopf(oben, 'Plan', 'klein blau', () => eingabe.druecke('plankurz'));
-  const sprungKnopf = knopf(oben, 'Springen', 'klein blau', () => eingabe.druecke('sprungListe'));      // im Flug zu einer Stelle des Plans springen
-  knopf(oben, 'Daten', 'klein', () => eingabe.druecke('daten'));
+  knopf(oben, 'Karte', 'klein blau', () => tu.karte());
+  const rafferKnopf = knopf(oben, 'Zeitraffer', 'klein blau', () => tu.raffer());
   knopf(oben, 'Ansicht', 'klein', () => tu.kamera());
-  const neig = knopf(oben, 'Neigen: aus', 'klein', () => tu.neigen());
-  knopf(oben, 'Mitte', 'klein', () => tu.mitte());
-  knopf(oben, 'Flugweg', 'klein', () => tu.weg());
-  knopf(oben, 'Hilfen', 'klein', () => eingabe.druecke('hilfe'));
-  knopf(oben, '❗ Marke', 'klein', () => eingabe.druecke('marke'));      // Flugrekorder: „Hier war es komisch“
+  const mehr = el('div', 't-mehr', '', wurzel), mehrKnopf = knopf(oben, 'Mehr', 'klein mehrKnopf', () => auf(!mehr.classList.contains('auf')));
   knopf(oben, 'Menü', 'klein menueKnopf', () => tu.menue());
+  const auf = an => { mehr.classList.toggle('auf', an); mehrKnopf.classList.toggle('leuchtet', an); if (an) male(); };
+  // Tippt man woanders hin, geht „Mehr“ von selbst zu. Der Tipp zählt trotzdem: Das Flugzeug lässt sich weiter steuern.
+  document.addEventListener('pointerdown', e => { if (!mehr.contains(e.target) && e.target !== mehrKnopf) auf(false); }, true);
+
+  // ---- „Mehr“: [Text, was passiert, wann gibt es ihn, Zustand (true/false = Schalter, Text = steht dahinter)]. Schalter lassen das Feld offen.
+  let plan = false, trimmZeigen = false;
+  const D = n => () => eingabe.druecke(n);
+  const EINTRAEGE = [
+    ['Unterlagen', () => tu.unterlagen()], ['Kleiner Flugplan', D('plankurz'), () => plan, s => !!s.plan], ['Springen …', D('sprungListe'), () => plan],
+    ['Wetteransage', D('wetter')], ['Daten-Tabelle', D('daten'), null, s => s.daten], ['Flugweg in der Luft', () => tu.weg(), null, s => s.weg],
+    ['Gerät neigen', () => tu.neigen(), null, s => s.neigen], ['Diese Haltung = Mitte', () => tu.mitte()], ['Hilfen', D('hilfe'), null, s => s.hilfe],
+    ['Trimm-Knöpfe', () => { trimmZeigen = !trimmZeigen; }, () => tu.stand().leicht, () => trimmZeigen], ['Blick geradeaus', () => tu.blickMitte()], ['❗ Marke setzen', D('marke')]
+  ].map(([text, los, wenn, zustand]) => ({ text, wenn, zustand, b: tippKnopf(mehr, text, 'klein', () => { los(); if (zustand) male(); else auf(false); }) }));
+  function male() {
+    const s = tu.stand();
+    for (const x of EINTRAEGE) {
+      const z = x.zustand && x.zustand(s); x.b.style.display = !x.wenn || x.wenn() ? '' : 'none';
+      x.b.classList.toggle('leuchtet', z === true); x.b.textContent = x.text + (typeof z === 'string' ? ': ' + z : z === true ? ' ✓' : '');
+    }
+  }
   return {
-    wurzel,
+    wurzel, zu: () => auf(false),
     // jedes Bild: Schubhebel nachführen; beim Neigen oder mit dem Handy braucht man den Knüppel auf dem Bildschirm nicht
     zeige(neigenAn, handyAn, ganzerFlug, zuFuss, ueberland, autopilot) {
+      plan = ueberland;
       // autopilot: null = gibt es gerade nicht (Flugschule), sonst true = er fliegt gerade mit
       apKnopf.style.display = autopilot === null ? 'none' : ''; apKnopf.classList.toggle('leuchtet', !!autopilot); apKnopf.textContent = autopilot ? 'Autopilot ✓' : 'Autopilot';
-      // Karte und Unterlagen gibt es in jedem Flug, Zeitraffer, kleinen Flugplan und Springen nur mit einem Flugplan
-      rafferKnopf.style.display = kurzKnopf.style.display = sprungKnopf.style.display = ueberland ? '' : 'none';
+      // Mit der Hilfe „Leicht“ trimmt das Spiel von allein: Die Trimm-Knöpfe stehen dann nur da, wenn man sie unter „Mehr“ einschaltet
+      trimm.style.display = tu.stand().leicht && !trimmZeigen ? 'none' : '';
+      rafferKnopf.style.display = ueberland ? '' : 'none';
       schalterKnopf.style.display = ganzerFlug && !zuFuss ? '' : 'none'; listeKnopf.style.display = ganzerFlug ? '' : 'none';
       // zu Fuß (Außencheck) braucht man nur den Knüppel zum Gehen: Gashebel, Klappen, Bremse, Trimmung und Pedale verschwinden
-      for (const t of [hebel, spalteL, spalteR, unten]) t.style.display = zuFuss ? 'none' : '';
-      hebel.zeige(); neig.textContent = 'Neigen: ' + (neigenAn ? 'an' : 'aus'); stick.style.visibility = (neigenAn || handyAn) && !zuFuss ? 'hidden' : ''; }
+      for (const t of [hebel, spalteL, spalteR]) t.style.display = zuFuss ? 'none' : '';
+      hebel.zeige(); stick.style.visibility = (neigenAn || handyAn) && !zuFuss ? 'hidden' : ''; }
   };
 }
