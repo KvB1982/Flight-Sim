@@ -9,7 +9,7 @@
 // Was sich bewegt: Steuerhörner (ziehen, drücken, drehen), Pedale, Gas, Gemisch, Vergaservorwärmung, Klappenhebel, Trimmrad,
 // Schalter, Zündschlüssel, Parkbremse, Tankwahlschalter. Die Uhren und Funkgeräte laufen (eine gemeinsame Malfläche, 30-mal pro Sekunde).
 // Maße wie die Lerche: x = links, y = oben, z = vorn (Meter). Der Kopf des Piloten sitzt im 3D-Cockpit bei K.auge = [0,25 | 0,70 | −0,16] (das gemalte Brett behält f.T.auge).
-import { UHREN, kursZeigt } from './instrumente.js';
+import { UHREN, kursZeigt, lesbar } from './instrumente.js';
 import { FREQUENZ } from './flugplan.js';
 import { naechsterPlatz } from './region.js';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
@@ -38,8 +38,8 @@ const BRETT_LAGE = [0, 0.525 - BR.oben, K.brett - BR.vorn];       // Oberkante i
 // Sechserblock vor dem Piloten (Abstand 0,096 wie bei echten 3⅛-Zoll-Uhren), links eine Spalte kleiner Uhren,
 // unten Drehzahl und Tank links und rechts der Säule des Steuerhorns (die kommt bei y 0 aus dem Brett).
 const UHR_LISTE = [
-  ['fahrt', 0.348, 0.185, 0.040], ['horizont', 0.252, 0.185, 0.040], ['hoehe', 0.156, 0.185, 0.040],
-  ['wende', 0.348, 0.091, 0.040], ['kurs', 0.252, 0.091, 0.040], ['vario', 0.156, 0.091, 0.040],
+  ['fahrt', 0.348, 0.185, 0.043], ['horizont', 0.252, 0.185, 0.043], ['hoehe', 0.156, 0.185, 0.043],
+  ['wende', 0.348, 0.091, 0.043], ['kurs', 0.252, 0.091, 0.043], ['vario', 0.156, 0.091, 0.043],
   ['drehzahl', 0.352, -0.008, 0.034], ['tank', 0.152, -0.008, 0.029],
   ['ils', 0.058, 0.15, 0.036], ['strom', 0.058, 0.062, 0.026],
   ['uhr', 0.437, 0.168, 0.025], ['unterdruck', 0.437, 0.104, 0.025], ['oel', 0.437, 0.040, 0.025]
@@ -190,9 +190,10 @@ function brettBild() {
       g.fillStyle = '#16171a'; g.beginPath(); g.arc(sx, sy, 5, 0, TAU); g.fill(); g.fillStyle = '#5b5f66'; g.beginPath(); g.arc(sx - 1, sy - 1, 3.2, 0, TAU); g.fill();
       g.strokeStyle = '#1d1e21'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(sx - 3, sy - 1); g.lineTo(sx + 2, sy - 1); g.stroke();
     }
-    const schrift = (t, x, y, gr = 22, farbe = '#d9dde2', art = '') => { g.fillStyle = farbe; g.font = `${art} ${gr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx(x), by(y)); };
+    // Kleine Schilder werden etwas größer und fett gemalt, sonst verschwimmen sie
+    const schrift = (t, x, y, gr = 22, farbe = '#ffffff', art = 'bold') => { g.fillStyle = farbe; g.font = `${art} ${gr < 20 ? gr * 1.2 : gr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx(x), by(y)); };
     // Schalterreihe links unten
-    const SCH = ['HAUPT', 'WARN', 'LANDE', 'NAV', 'BLITZ', 'STAU-HZG'];
+    const SCH = ['HAUPT', 'WARN', 'LANDE', 'NAV', 'BLITZ', 'STAU'];
     SCH.forEach((t, i) => schrift(t, SCHALTER_X - i * 0.034, -0.095, 14));
     schrift('ZÜNDUNG', ZUENDUNG[0], ZUENDUNG[1] + 0.03, 13); schrift('AUS R L BEIDE START', ZUENDUNG[0], ZUENDUNG[1] - 0.025, 9, '#d0d4d9');
     schrift('VERGASER-', 0.08, -0.058, 13); schrift('VORWÄRMUNG', 0.08, -0.068, 13);
@@ -227,13 +228,13 @@ function kleineUhr(g, r, titel, wert, marken, gruen) {
   if (gruen) { g.strokeStyle = '#2fbf4f'; g.lineWidth = r * 0.1; g.beginPath(); g.arc(0, 0, r * 0.8, a(gruen[0]), a(gruen[1])); g.stroke(); }
   g.strokeStyle = '#fff'; g.lineWidth = r * 0.04;
   for (let i = 0; i <= marken; i++) { const w = a(i / marken); g.beginPath(); g.moveTo(Math.cos(w) * r * 0.7, Math.sin(w) * r * 0.7); g.lineTo(Math.cos(w) * r * 0.92, Math.sin(w) * r * 0.92); g.stroke(); }
-  g.fillStyle = '#c9d0d8'; g.font = `bold ${r * 0.2}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(titel, 0, r * 0.45);
+  g.fillStyle = '#c9d0d8'; g.font = `bold ${r * (titel.length > 6 ? 0.21 : 0.28)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(titel, 0, r * 0.45);
   const w = a(clamp(wert, -0.03, 1.03));
-  g.strokeStyle = '#fff'; g.lineWidth = r * 0.07; g.beginPath(); g.moveTo(-Math.cos(w) * r * 0.12, -Math.sin(w) * r * 0.12); g.lineTo(Math.cos(w) * r * 0.82, Math.sin(w) * r * 0.82); g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = r * 0.09; g.beginPath(); g.moveTo(-Math.cos(w) * r * 0.12, -Math.sin(w) * r * 0.12); g.lineTo(Math.cos(w) * r * 0.82, Math.sin(w) * r * 0.82); g.stroke();
   g.fillStyle = '#2a2d31'; g.beginPath(); g.arc(0, 0, r * 0.1, 0, TAU); g.fill();
 }
 const KLEIN = {
-  tank(g, r, f) { kleineUhr(g, r, 'TANK', f.sprit / f.T.tank, 4); g.fillStyle = '#8f98a3'; g.font = `${r * 0.16}px sans-serif`; g.fillText('LEER', -r * 0.5, -r * 0.55); g.fillText('VOLL', r * 0.5, -r * 0.55); },
+  tank(g, r, f) { kleineUhr(g, r, 'TANK', f.sprit / f.T.tank, 4); g.fillStyle = '#8f98a3'; g.font = `bold ${r * 0.18}px sans-serif`; g.fillText('LEER', -r * 0.42, r * 0.12); g.fillText('VOLL', r * 0.42, r * 0.12); },
   oel(g, r, f) { const laeuft = f.drehzahl > 300; kleineUhr(g, r, 'ÖL °C', laeuft ? 0.3 + 0.35 * Math.min(1, (f.t || 0) / 120) + (f.sys && f.sys.oelWenig ? 0.25 : 0) : 0.05, 6, [0.3, 0.75]); },
   strom(g, r, f) { const an = f.sys ? f.sys.haupt : f.drehzahl > 300; kleineUhr(g, r, 'AMP', an ? (f.drehzahl > 900 ? 0.6 : 0.35) : 0.5, 4); },
   unterdruck(g, r, f) { kleineUhr(g, r, 'UNTERDRUCK', f.drehzahl > 300 ? 0.55 : 0, 5, [0.35, 0.75]); },
@@ -265,7 +266,11 @@ const KLEIN = {
 
 // ---------------------------------------------------------------- Die gemeinsame Malfläche für alles, was sich bewegt
 // Uhren in Kästchen, Funkgeräte in Streifen, Kompass – jedes Teil weiß, wo im Bild es steht (zelle).
+// AW × AH ist die Größe in „Mal-Maßen“. Wie viele echte Bildpunkte das sind, richtet sich nach dem Bildschirm (scharfStellen).
 const AW = 1024, AH = 512;
+// Eine große Uhr ist im Bild etwa UHR_ANTEIL der Bildhöhe groß. Gemalt wird sie mit VORRAT-mal so vielen Punkten: Hat das Bild
+// genauso viele Punkte wie der Bildschirm, bleibt jede Zahl scharf (viel mehr Punkte müsste die Grafikkarte wieder verwischen).
+const UHR_ANTEIL = 0.103, VORRAT = 1.2;
 const ZELLE = {
   fahrt: [0, 0, 180], horizont: [180, 0, 180], hoehe: [360, 0, 180], wende: [0, 180, 180], kurs: [180, 180, 180], vario: [360, 180, 180], drehzahl: [540, 0, 180],
   uhr: [720, 0, 128], unterdruck: [848, 0, 128], tank: [720, 128, 128], oel: [848, 128, 128], ils: [540, 250, 110], strom: [650, 250, 110],
@@ -288,33 +293,34 @@ function lcd(g, x, y, w, h, an, zeilen) {
   }
 }
 function maleAtlas(g, f, mehr) {
-  g.clearRect(0, 0, AW, AH);
+  g.clearRect(0, 0, AW, AH); lesbar(true);
   for (const [name] of UHR_LISTE) {
     const [cx, cy, s] = ZELLE[name], r = s / 2;
     g.fillStyle = '#0a0b0c'; g.fillRect(cx, cy, s, s);
     if (UHREN[name]) UHREN[name](g, cx + r, cy + r, r * 0.92, f);
     else { g.save(); g.translate(cx + r, cy + r); KLEIN[name](g, r * 0.97, f, mehr); g.restore(); }
   }
+  lesbar(false);
   const strom = f.sys ? !!f.sys.haupt : f.drehzahl > 300;
   const P = naechsterPlatz(f.p[0], f.p[2]).platz, com = (FREQUENZ[P.id] || '123,450').replace(',', '.');
   const ils = mehr && mehr.ils && mehr.ils.I, ap = mehr && mehr.ap;
   const Z = (n) => ZELLE[n];
-  let [x, y, w, h] = Z('com1'); lcd(g, x, y, w, h, strom, [[0.08, 0.38, com, h * 0.4], [0.54, 0.38, ils ? ils.freq : '110.30', h * 0.4, '#ffd36a']]);
-  [x, y, w, h] = Z('com2'); lcd(g, x, y, w, h, strom, [[0.08, 0.38, '121.500', h * 0.4], [0.54, 0.38, '113.60', h * 0.4, '#ffd36a']]);
-  [x, y, w, h] = Z('xpdr'); lcd(g, x, y, w, h, strom, [[0.25, 0.5, f.amBoden ? '7000  SBY' : '7000  ALT', h * 0.38]]);
+  let [x, y, w, h] = Z('com1'); lcd(g, x, y, w, h, strom, [[0.08, 0.38, com, h * 0.5], [0.54, 0.38, ils ? ils.freq : '110.30', h * 0.5, '#ffd36a']]);
+  [x, y, w, h] = Z('com2'); lcd(g, x, y, w, h, strom, [[0.08, 0.38, '121.500', h * 0.5], [0.54, 0.38, '113.60', h * 0.5, '#ffd36a']]);
+  [x, y, w, h] = Z('xpdr'); lcd(g, x, y, w, h, strom, [[0.25, 0.5, f.amBoden ? '7000  SBY' : '7000  ALT', h * 0.48]]);
   const apText = !ap || !ap.aktiv ? 'AP  AUS' : ['HDG', 'ALT', 'SPD', 'APR'].filter((t, i) => ap.an[['kurs', 'hoehe', 'tempo', 'anflug'][i]]).join(' ');
-  [x, y, w, h] = Z('ap'); lcd(g, x, y, w, h, strom, [[0.2, 0.6, apText, h * 0.36, ap && ap.aktiv ? '#6dff9a' : '#7fa58c']]);
+  [x, y, w, h] = Z('ap'); lcd(g, x, y, w, h, strom, [[0.2, 0.6, apText, h * 0.46, ap && ap.aktiv ? '#6dff9a' : '#7fa58c']]);
   // Audio: eine Reihe kleiner Tasten, die gedrückte leuchtet
   [x, y, w, h] = Z('audio'); g.fillStyle = '#131416'; g.fillRect(x, y, w, h);
   ['COM1', 'COM2', 'NAV1', 'NAV2', 'MKR', 'SPR'].forEach((t, i) => { const bx = x + 6 + i * (w - 12) / 6; g.fillStyle = strom && i === 0 ? '#2f4b39' : '#24262a'; g.fillRect(bx + 2, y + h * 0.25, (w - 12) / 6 - 4, h * 0.5);
-    g.fillStyle = strom && i === 0 ? '#9dffbe' : '#9aa0a6'; g.font = `${h * 0.2}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx + (w - 12) / 12, y + h * 0.5); });
+    g.fillStyle = strom && i === 0 ? '#9dffbe' : '#9aa0a6'; g.font = `bold ${h * 0.175}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, bx + (w - 12) / 12, y + h * 0.5); });
   // Kompass: ein Band mit Zahlen, das sich mit dem Kurs dreht (der echte Kompass zeigt immer richtig, der Kurskreisel nicht unbedingt)
   [x, y, w, h] = Z('kompass'); g.fillStyle = '#e9e4d6'; g.fillRect(x, y, w, h);
   const kurs = ((f.kurs / GRAD) % 360 + 360) % 360, px = w / 60;
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = '#111'; g.strokeStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let d = Math.floor((kurs - 40) / 5) * 5; d <= kurs + 40; d += 5) {
     const sx = x + w / 2 + (d - kurs) * px, n = ((d % 360) + 360) % 360; g.lineWidth = n % 30 ? 1 : 2; g.beginPath(); g.moveTo(sx, y + h); g.lineTo(sx, y + h * (n % 10 ? 0.82 : 0.68)); g.stroke();
-    if (n % 30 === 0) { g.font = `bold ${h * 0.42}px sans-serif`; g.fillText(n % 90 ? String(n / 10) : 'NOSW'[n / 90], sx, y + h * 0.35); }
+    if (n % 30 === 0) { g.font = `bold ${h * 0.56}px sans-serif`; g.fillText(n % 90 ? String(n / 10) : 'NOSW'[n / 90], sx, y + h * 0.35); }
   }
   g.restore(); g.fillStyle = '#d22'; g.fillRect(x + w / 2 - 1.5, y, 3, h);
 }
@@ -621,7 +627,7 @@ export function baueCockpit3d(eltern) {
 
   // ================================================================ 4. Uhren und Funkgeräte: alles auf EINER Malfläche
   const atlas = document.createElement('canvas'); atlas.width = AW; atlas.height = AH;
-  const ag = atlas.getContext('2d'), atex = new THREE.CanvasTexture(atlas); atex.anisotropy = 8;
+  const ag = atlas.getContext('2d'), atex = new THREE.CanvasTexture(atlas); atex.anisotropy = 8; atex.generateMipmaps = false; atex.minFilter = THREE.LinearFilter;
   // Die Uhren leuchten (MeshBasic) und werden nach dem Nacht-Schleier gemalt (js/wetterbild.js, renderOrder 50)
   const anzeigen = new Eimer(), glas = new Eimer();
   for (const [name, x, y, r] of UHR_LISTE) {
@@ -634,9 +640,9 @@ export function baueCockpit3d(eltern) {
     anzeigen.dazu(zelleUV(new THREE.PlaneGeometry(w, (o - u) * 0.82), ZELLE[name]).rotateY(Math.PI), bl((FUNK_X[0] + FUNK_X[1]) / 2, (u + o) / 2, V - 0.0055));
   }
   anzeigen.dazu(zelleUV(new THREE.PlaneGeometry(0.05, 0.019), ZELLE.kompass).rotateY(Math.PI), lage(KOMPASS[0], KOMPASS[1] + 0.002, KOMPASS[2] - 0.031));
-  const anz = new THREE.Mesh(anzeigen.form(), new THREE.MeshBasicMaterial({ map: atex, color: 0xdedede, transparent: true }));
+  const anz = new THREE.Mesh(anzeigen.form(), new THREE.MeshBasicMaterial({ map: atex, color: 0xf0f0f0, transparent: true }));
   anz.renderOrder = 55; gruppe.add(anz);
-  const gl = new THREE.Mesh(glas.form(), new THREE.MeshBasicMaterial({ map: B.glanz, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const gl = new THREE.Mesh(glas.form(), new THREE.MeshBasicMaterial({ map: B.glanz, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
   gl.renderOrder = 56; gruppe.add(gl);
 
   // ================================================================ 5. Was sich bewegt
@@ -738,7 +744,14 @@ export function baueCockpit3d(eltern) {
     return [[r, r], [-r, r], [r, -r], [-r, -r]].map(([a, b]) => (u ? brettG : h.parent).localToWorld(new THREE.Vector3(x + a, y + b, z)).toArray());
   };
   C.zeige = an => { gruppe.visible = an; };
-  // jedes Bild: Teile bewegen, Uhren und Funk neu malen. mehr = { ils, ap } aus main.js
+  // Die Malfläche der Uhren so groß machen, wie der Bildschirm sie braucht (hoch = Bildpunkte des Bilds von oben bis unten)
+  let mal = 1;
+  const scharfStellen = hoch => {
+    const neu = clamp(Math.ceil(hoch * UHR_ANTEIL * VORRAT / ZELLE.fahrt[2] * 4) / 4, 0.75, 2.5);
+    if (neu === mal) return;
+    mal = neu; atlas.width = AW * mal; atlas.height = AH * mal; ag.setTransform(mal, 0, 0, mal, 0, 0); atex.dispose();      // neue Größe: Die Grafikkarte braucht ein neues Bild
+  };
+  // jedes Bild: Teile bewegen, Uhren und Funk neu malen. mehr = { ils, ap, hoch } aus main.js
   C.male = (f, dt, mehr) => {
     if (!gruppe.visible) return;
     const R = f.ruder || { hoehe: 0, quer: 0, seite: 0 }, sys = f.sys;
@@ -759,6 +772,7 @@ export function baueCockpit3d(eltern) {
     for (const { id, w } of wippen) w.rotation.x = an[id] ? -0.35 : 0.35;
     schluessel.rotation.z = sys ? (sys.zuend ? -1.2 : 0) : (f.drehzahl > 300 ? -1.2 : 0);
     C.zeit -= dt; if (C.zeit > 0) return; C.zeit = TAKT;
+    if (mehr && mehr.hoch) scharfStellen(mehr.hoch);
     maleAtlas(ag, f, mehr); atex.needsUpdate = true;
   };
   return C;

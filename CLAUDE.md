@@ -329,6 +329,13 @@ nur tritt ein Pilot dabei von allein ins Seitenruder, und am Handy hat man keine
 - Geht jetzt in jedem Flug außer Flugschule, geführten Flügen und Herausforderungen. Die Regeln stehen in der Klasse `Zeitraffer` (`js/ueberland.js`), `Reise` baut darauf auf (dazu Wegpunkte und Funk). Neu: Er hört auch auf, wenn vorn das Gelände zu hoch wird oder ein anderes Flugzeug nah ist.
 - **Geprüft:** `tools/ueberland.mjs` (×8 über vier Minuten, Halt vor den Alpen), im Test-Browser am PC, iPad- und iPhone-Format angetippt und als Standbilder. **Nicht geprüft:** echtes iPad (bei ×8 rechnet die Physik achtmal so viel je Bild).
 
+## Uhren im 3D-Cockpit schärfer (seit 29.12.2026, Kristian: „bekommst du die instrumente … noch schärfer … so dass man sie besser ablesen kann?“)
+
+- Eine große Uhr ist im Bild nur etwa ein Zehntel der Bildhöhe groß. Mehr Bildpunkte allein helfen deshalb nicht: Die Grafikkarte verwischt ein zu großes Bild beim Verkleinern wieder. Jetzt ist die gemeinsame Malfläche gerade so groß, wie der Bildschirm sie braucht (`scharfStellen`, `UHR_ANTEIL`, `VORRAT` in `js/cockpit3d.js`), und wird ohne Zwischenstufen (Mipmaps) gezeigt. **Wer die Uhren oder die Kamera im Cockpit größer macht, passt `UHR_ANTEIL` an.**
+- `lesbar(true)` in `js/instrumente.js` malt Zahlen und Zeiger 1,35-mal so groß (`GROESSER`), nur im 3D-Cockpit; gemaltes Brett und Außenansicht bleiben gleich. Das Zahlenfenster im Höhenmesser liegt dort unten über den Zeigern. Die sechs großen Uhren sind 7 % größer, das Glas spiegelt weniger, kleine Schilder am Brett sind fett.
+- Der Tempo-Wächter geht nie unter die halbe Schärfe des Bildschirms (`min` in `js/tempo.js`, vorher bis 0,75), sonst werden die Uhren unleserlich.
+- **Geprüft:** Standbilder vorher und nachher (PC mit einfacher und doppelter Schärfe, iPad- und iPhone-Format, Nacht, Fenster vergrößert, gemaltes Brett). **Nicht geprüft:** echtes Gerät, Bewegung, ob ein sehr langsames iPad mit der neuen Untergrenze ruckelt. Auf dem iPhone bleiben die Uhren klein; dort liest man die Daten-Tabelle.
+
 ## Autopilot (seit 28.11.2026, Kristians Frage: „gibt es schon einen Autopiloten, der optional Höhe, Kurs und Geschwindigkeit hält?“)
 
 - Drei Teile, jedes einzeln an und aus: **Höhe** (Höhenruder), **Kurs** (Querruder), **Tempo** (Gashebel). Beim Einschalten merkt er sich, was das Instrument gerade zeigt (auf 100 ft, 1°, 5 kn genau); mit − und ＋ stellt man ein neues Ziel ein, dann steigt oder sinkt er mit 500 ft/min bzw. dreht mit höchstens 22° Schräglage dorthin. Tempo geht von 60 bis 120 kn.

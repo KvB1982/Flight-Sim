@@ -949,7 +949,7 @@ function bild(sek, ohneBild) {
   }
   const z = friert || geher ? f : zeigeVon(f, rest / TAKT);
   maschine.stelle(z, friert ? 0 : sek); welt.schritt(z, luft); vbild.schritt(verkehr, welt.kamera.position, pause ? 0 : sek); marken3d.visible = !!geher; if (geher) stelleMarken(); { const w = wegJetzt();
-    for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
+    for (const k in welt.wege) welt.wege[k].visible = (!!E.weg || !!gef) && k === w; } pilot.stelle(geher && E.fuss !== 'augen' ? geher : null, geher ? bodenHoehe(geher.x, geher.z) : 0, pause ? 0 : sek); kam.stelle(sek, z, geher); if (!ohneBild) { lerche.cockpit.male(f, sek, { ils, ap, hoch: welt.renderer.domElement.height }); welt.male(); maleAnzeigen(); } klang.schritt(f, friert);
   if (gef && !imMenue) gefBild(sek);
   maleAp(); maleZr();
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)

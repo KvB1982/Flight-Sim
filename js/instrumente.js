@@ -11,21 +11,27 @@ const grad3 = k => String(Math.round(((k / GRAD) % 360 + 360) % 360) || 360).pad
 export const kursZeigt = f => f.kurs + (f.kursFehler || 0);
 export const BRETT_ANTEIL = 0.4;              // so viel der Bildhöhe nimmt das Instrumentenbrett ein
 
+// Im 3D-Cockpit sind die Uhren klein im Bild. Dort malt das Spiel Zahlen und Zeiger größer (lesbar(true) … lesbar(false)).
+let G = 1;                                    // so viel größer werden die Zahlen
+const GROESSER = 1.35;
+export function lesbar(an) { G = an ? GROESSER : 1; }
+
 // ---------------------------------------------------------------- Bausteine
 function rund(g, x, y, r, name) {
   g.save(); g.translate(x, y);
   g.fillStyle = '#15171a'; g.beginPath(); g.arc(0, 0, r * 1.07, 0, TAU); g.fill();
   g.fillStyle = '#0a0b0c'; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
   g.strokeStyle = '#3a3e44'; g.lineWidth = r * 0.04; g.stroke();
-  if (name) { g.fillStyle = '#8f98a3'; g.font = `${r * 0.15}px sans-serif`; g.textAlign = 'center'; g.fillText(name, 0, r * 0.42); }
+  if (name) { g.fillStyle = '#8f98a3'; g.font = `${G > 1 ? 'bold ' : ''}${r * 0.15 * (G > 1 ? 1.1 : 1)}px sans-serif`; g.textAlign = 'center'; g.fillText(name, 0, r * 0.42); }
 }
 function striche(g, r, von, bis, n, lang, breit = 0.02, farbe = '#fff') {
   g.strokeStyle = farbe; g.lineWidth = r * breit;
   for (let i = 0; i <= n; i++) { const a = von + (bis - von) * i / n; g.beginPath(); g.moveTo(Math.cos(a) * r * (0.95 - lang), Math.sin(a) * r * (0.95 - lang)); g.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95); g.stroke(); }
 }
-function zahl(g, r, a, text, abstand = 0.68, gr = 0.17) { g.fillStyle = '#fff'; g.font = `bold ${r * gr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, Math.cos(a) * r * abstand, Math.sin(a) * r * abstand); }
+function zahl(g, r, a, text, abstand = 0.68, gr = 0.17) { g.fillStyle = '#fff'; g.font = `bold ${r * gr * G}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, Math.cos(a) * r * abstand, Math.sin(a) * r * abstand); }
 function bogen(g, r, von, bis, farbe, innen = 0.86) { g.strokeStyle = farbe; g.lineWidth = r * 0.07; g.beginPath(); g.arc(0, 0, r * innen, von, bis); g.stroke(); }
 function zeiger(g, r, a, lang = 0.85, breit = 0.045, farbe = '#fff') {
+  breit *= G;
   g.save(); g.rotate(a); g.fillStyle = farbe; g.beginPath(); g.moveTo(-r * 0.15, -r * breit); g.lineTo(r * lang, 0); g.lineTo(-r * 0.15, r * breit); g.closePath(); g.fill(); g.restore();
   g.fillStyle = '#2a2d31'; g.beginPath(); g.arc(0, 0, r * 0.08, 0, TAU); g.fill();
 }
@@ -51,7 +57,7 @@ function horizont(g, x, y, r, f) {
   g.translate(0, ny);
   g.fillStyle = '#2f7fd6'; g.fillRect(-2 * r, -4 * r, 4 * r, 4 * r); g.fillStyle = '#7a4f2a'; g.fillRect(-2 * r, 0, 4 * r, 4 * r);
   g.strokeStyle = '#fff'; g.lineWidth = r * 0.02; g.beginPath(); g.moveTo(-2 * r, 0); g.lineTo(2 * r, 0); g.stroke();
-  g.font = `${r * 0.11}px sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${G > 1 ? 'bold ' : ''}${r * 0.11 * G}px sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let d = -30; d <= 30; d += 5) { if (!d) continue; const b = d % 10 ? 0.12 : 0.25; g.beginPath(); g.moveTo(-r * b, -d * px); g.lineTo(r * b, -d * px); g.stroke(); if (d % 10 === 0) { g.fillText(String(Math.abs(d)), -r * 0.36, -d * px); g.fillText(String(Math.abs(d)), r * 0.36, -d * px); } }
   g.restore();
   // Schräglage-Skala oben (dreht mit dem Horizont), fester Zeiger
@@ -64,13 +70,15 @@ function horizont(g, x, y, r, f) {
 }
 // Höhenmesser: langer Zeiger = Hunderter (eine Runde = 1000 ft), kurzer = Tausender. Dazu die Zahl im Fenster.
 function hoehe(g, x, y, r, f) {
-  rund(g, x, y, r, 'ft');
+  rund(g, x, y, r, G > 1 ? '' : 'ft');
   const ft = (f.p[1] + (f.nn || 0) + (f.hoeheFehler || 0)) / FT;      // f.nn: beim Überlandflug zeigt der Höhenmesser die Höhe über dem Meer
   striche(g, r, -Math.PI / 2, 1.5 * Math.PI, 10, 0.13); striche(g, r, -Math.PI / 2, 1.5 * Math.PI, 50, 0.06, 0.012);
   for (let i = 0; i < 10; i++) zahl(g, r, -Math.PI / 2 + i * TAU / 10, String(i), 0.66, 0.19);
-  g.fillStyle = '#1d2024'; g.fillRect(-r * 0.34, -r * 0.4, r * 0.68, r * 0.24); g.fillStyle = '#e8f0ff'; g.font = `bold ${r * 0.19}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(String(Math.round(ft / 10) * 10), 0, -r * 0.275);
-  zeiger(g, r, -Math.PI / 2 + ft / 10000 * TAU, 0.5, 0.07); zeiger(g, r, -Math.PI / 2 + (ft % 1000) / 1000 * TAU, 0.88, 0.035); g.restore();
+  // Das Fenster mit der Zahl: im 3D-Cockpit unten und über den Zeigern, damit man die Zahl immer lesen kann
+  const fenster = ym => { g.fillStyle = '#1d2024'; const b = G > 1 ? 0.41 : 0.34; g.fillRect(-r * b, (ym - 0.125 * G) * r, r * b * 2, r * 0.24 * G); g.fillStyle = '#e8f0ff'; g.font = `bold ${r * 0.19 * G}px sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(ft / 10) * 10), 0, r * ym); };
+  if (G === 1) fenster(-0.275);
+  zeiger(g, r, -Math.PI / 2 + ft / 10000 * TAU, 0.5, 0.07); zeiger(g, r, -Math.PI / 2 + (ft % 1000) / 1000 * TAU, 0.88, 0.035); if (G > 1) fenster(0.27); g.restore();
 }
 // Wendezeiger: Das Flugzeug neigt sich, je schneller sich der Kurs dreht. Die Kugel unten soll in der Mitte bleiben
 // („auf die Kugel treten“: Kugel rechts = rechtes Seitenruder).
@@ -92,7 +100,7 @@ function kurs(g, x, y, r, f) {
   rund(g, x, y, r);
   g.save(); g.rotate(-kursZeigt(f));
   striche(g, r, 0, TAU, 36, 0.1, 0.02); striche(g, r, 0, TAU, 72, 0.05, 0.012);
-  for (let d = 0; d < 360; d += 30) { g.save(); g.rotate(d * GRAD); g.fillStyle = d % 90 ? '#fff' : '#ffd24a'; g.font = `bold ${r * (d % 90 ? 0.16 : 0.2)}px sans-serif`;
+  for (let d = 0; d < 360; d += 30) { g.save(); g.rotate(d * GRAD); g.fillStyle = d % 90 ? '#fff' : '#ffd24a'; g.font = `bold ${r * (d % 90 ? 0.16 : 0.2) * G}px sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d % 90 ? String(d / 10) : 'NOSW'[d / 90], 0, -r * 0.68); g.restore(); }
   g.restore();
   g.strokeStyle = '#ffb020'; g.lineWidth = r * 0.04; g.beginPath(); g.moveTo(0, -r * 0.35); g.lineTo(0, r * 0.3); g.moveTo(-r * 0.25, -r * 0.05); g.lineTo(r * 0.25, -r * 0.05); g.moveTo(-r * 0.1, r * 0.22); g.lineTo(r * 0.1, r * 0.22); g.stroke();
@@ -100,15 +108,16 @@ function kurs(g, x, y, r, f) {
 }
 // Variometer: zeigt Steigen (Zeiger nach oben) und Sinken (nach unten) in 100 ft/min. Im Anflug sollen es etwa 3 bis 5 nach unten sein.
 function vario(g, x, y, r, f) {
-  rund(g, x, y, r, '100 ft/min');
+  rund(g, x, y, r, G > 1 ? '×100' : '100 ft/min');
   const w = v => Math.PI + clamp(v, -2000, 2000) / 2000 * 172 * GRAD;
   striche(g, r, w(-2000), w(2000), 8, 0.13); striche(g, r, w(-2000), w(2000), 40, 0.06, 0.012);
-  for (const v of [-20, -15, -10, -5, 0, 5, 10, 15, 20]) zahl(g, r, w(v * 100), String(Math.abs(v)), 0.66, 0.16);
+  if (G > 1) zahl(g, r, 0, '20', 0.66, 0.16);      // groß gemalt stünden die beiden 20 aufeinander
+  for (const v of G > 1 ? [-15, -10, -5, 0, 5, 10, 15] : [-20, -15, -10, -5, 0, 5, 10, 15, 20]) zahl(g, r, w(v * 100), String(Math.abs(v)), 0.66, 0.16);
   g.fillStyle = '#8f98a3'; g.font = `${r * 0.11}px sans-serif`; g.fillText('STEIGEN', -r * 0.1, -r * 0.3); g.fillText('SINKEN', -r * 0.1, r * 0.2);
   zeiger(g, r, w(steigZeigt(f) / FT * 60)); g.restore();
 }
 function drehzahl(g, x, y, r, f) {
-  rund(g, x, y, r, 'U/min ×100');
+  rund(g, x, y, r, G > 1 ? '×100' : 'U/min ×100');
   const w = u => 0.75 * Math.PI + clamp(u, 0, 3500) / 3500 * 1.5 * Math.PI;
   bogen(g, r, w(2100), w(2700), '#2fbf4f'); bogen(g, r, w(2700), w(2760), '#e62e2e');
   striche(g, r, w(0), w(3500), 7, 0.13); striche(g, r, w(0), w(3500), 35, 0.06, 0.012);
