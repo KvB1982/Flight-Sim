@@ -17,7 +17,7 @@ export class TorAnsicht {
     const k = this.k; this.U = U; this.A = A; k.innerHTML = ''; this.stand = ''; k.classList.add('an'); document.body.classList.add('am-tor');
     const kopf = el('div', 'tKopf', null, k), F = flugJetzt(U); this.uhr = el('b', 'tUhr', '', kopf); const t = el('div', '', null, kopf);
     el('b', '', `${F.nummer} nach ${nach(F)}`, t); this.spaet = el('span', '', '', t); this.froh = el('span', 'tFroh', '', kopf); el('button', 'klein', '✕ Menü', kopf).onclick = this.tu.menue;
-    this.sagt = el('p', 'tSagt', `Willkommen in ${von(F)}. Gib die Dienste frei – was gleichzeitig geht, spart Zeit.`, k);
+    this.sagt = el('p', 'tSagt', (this.erst ? this.erst + ' ' : `Willkommen in ${von(F)}. `) + 'Gib jetzt die Dienste frei – was gleichzeitig geht, spart Zeit.', k); this.erst = '';
     this.frage = el('div', 'tFrage', null, k); const d = el('div', 'tDienste', null, k); this.knopf = {};
     for (const D of DIENSTE) { const b = el('button', '', null, d); b.onclick = () => { b.blur(); this.tu.starte(D.id); }; const bal = el('i', 'tBalken', null, b); el('em', '', D.bild, b); const x = el('div', '', null, b); this.knopf[D.id] = { b, bal, name: el('b', '', D.name, x), text: el('span', '', '', x) }; }
   }

@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Leute ansehen</title><body style="margin:0;background:#9ab"><script src="../lib/three.min.js"></script>
+<script type="module">
+// Alle Figuren nebeneinander, oben stehend, unten im Sitz (?namen=a,b,c&blau=wort,wort)
+import { Mensch } from '../js/leute.js'; const T = window.THREE, q = new URLSearchParams(location.search), namen = q.get('namen').split(','), blau = (q.get('blau') || '').split(',').filter(Boolean);
+const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement); const s = new T.Scene(); s.background = new T.Color(0x9ab); s.add(new T.AmbientLight(0xffffff, 0.75)); const l = new T.DirectionalLight(0xffffff, 0.6); l.position.set(2, 3, 5); s.add(l);
+const k = new T.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 50); const n = namen.length; k.position.set((n - 1) / 2 * 1.1, 0.9, 1.35 * n + 3); k.lookAt((n - 1) / 2 * 1.1, 0.75, 0);
+let da = 0; namen.forEach((x, i) => { new Mensch(x, { blau, fertig: M => { M.gruppe.position.set(i * 1.1, 0, 0); s.add(M.gruppe); const N = []; M.gruppe.traverse(o => o.isMesh && N.push(o.name)); console.log('NETZE', x, N.join(' ')); if (q.has('steh')) { M.neu(); M.biege('armL', 'unterL', [0.25, -1, 0.05]); M.biege('armR', 'unterR', [-0.25, -1, 0.05]); } else M.sitze(); if (q.has('seite')) M.gruppe.rotation.y = 1.2; da++; window.fertig = da === n; } }); });
+(function f() { r.render(s, k); requestAnimationFrame(f); })();
+</script>

@@ -67,7 +67,8 @@ export function gelandet(K, r, bitteOk) {
   if (vorher > v && vorher > PUENKTLICH) texte.push(`In der Luft hast du ${vorher - v} ${vorher - v === 1 ? 'Minute' : 'Minuten'} aufgeholt.`);
   K.ort = Z.id; K.jobs++; K.je.umlauf = (K.je.umlauf || 0) + 1; U.geld += merkeLohn(K, `Gehalt ${F.nummer}`, GEHALT.flug * (letzter && U.uhr > NACHTRUHE ? GEHALT.ruhe : 1));
   if (letzter) { U.fertig = true; return beende(K, { texte }); }
-  U.nr++; U.tor = true; return { weiter: true, texte };
+  U.nr++; U.tor = true; U.rollt = true;      // rollt = noch nicht auf dem Standplatz (js/einwinken.js)
+  return { weiter: true, texte };
 }
 // Die Abfertigung ist vorbei: A = Abfertigung (js/abfertigung.js). Zu früh losfliegen geht nicht, dann wartet man bis zur Abflugzeit.
 export function torFertig(K, A) {
@@ -92,3 +93,5 @@ function beende(K, { abbruch = false, bruch = false, texte = [] }) {
 }
 // Den Dienst abgeben (zwischen zwei Flügen): Das Gehalt der geflogenen Strecken bleibt
 export const gibAb = K => beende(K, { abbruch: true, texte: ['Eine andere Mannschaft übernimmt den Rest vom Dienst.'] });
+// Auf dem Standplatz angekommen. e = Ergebnis vom Einwinken { min, froh }
+export function eingewinkt(K, e) { const U = K.umlauf; U.rollt = false; U.uhr = Math.max(0, U.uhr + e.min); U.froh = klemme(U.froh + e.froh, 0, 100); return U; }

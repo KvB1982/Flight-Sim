@@ -60,5 +60,7 @@ jobs:
         run: node tools/umlauf.mjs
       - name: Der Kollege im Cockpit
         run: node tools/kollege.mjs
+      - name: Einwinken auf den Standplatz
+        run: node tools/einwinken.mjs
       - name: Bodenkarte und Vorfeld-Licht
         run: node tools/boden.mjs
