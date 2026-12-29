@@ -28,14 +28,19 @@ ol { margin: 6px 0; padding-left: 22px; line-height: 1.45; }
 .touch { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 .touch > div { position: absolute; pointer-events: none; display: flex; gap: 10px; }
 .touch .knopf, .touch .schub, .touch .tstick { pointer-events: auto; }
-.t-links { left: max(14px, env(safe-area-inset-left)); bottom: 46%; align-items: flex-end; }
-.t-rechts { right: max(14px, env(safe-area-inset-right)); bottom: 43%; align-items: flex-end; }
-.t-unten { left: 50%; transform: translateX(-50%); bottom: 41%; }
-.t-oben { right: 12px; top: 8px; }
-body:not(.cockpit-touch) .t-links, body:not(.cockpit-touch) .t-rechts { bottom: 46%; }
+/* Gas und Knüppel sitzen unten in den Ecken bei den Daumen; nur beim gemalten Brett (body.brett-gemalt) darüber, damit die Uhren frei bleiben */
+.t-links { left: max(12px, env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); align-items: flex-end; }
+.t-rechts { right: max(12px, env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); align-items: flex-end; }
+body.brett-gemalt .t-links, body.brett-gemalt .t-rechts { bottom: 43%; }
+.t-links > .t-spalte, .t-rechts > .t-spalte { margin-bottom: 62px; } body.brett-gemalt .t-links > .t-spalte, body.brett-gemalt .t-rechts > .t-spalte { margin-bottom: 0; }   /* Platz für die Daten-Tabelle */
+.t-oben { right: max(12px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); } .t-oben .knopf { white-space: nowrap; }
+.t-pedale { display: flex; align-items: center; justify-content: space-between; } .t-pedale span { font-size: 10px; line-height: 1.1; text-align: center; color: #cfe0ec; text-shadow: 0 1px 3px #000; }
+.knopf.leuchtet { border-color: #5fd07a; background: rgba(38, 92, 56, 0.85); }
+.touch > .t-mehr { display: none; right: max(12px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 48px); width: min(440px, 62vw); grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(14, 19, 24, 0.95); pointer-events: auto; }
+.touch > .t-mehr.auf { display: grid; } .t-mehr .knopf { padding: 12px 8px; } body:has(.t-mehr.auf) .touch { z-index: 7; }
 .t-spalte { display: flex; flex-direction: column; gap: 8px; }
 .knopf { background: rgba(20, 28, 36, 0.72); border: 2px solid rgba(160, 190, 210, 0.45); border-radius: 12px; padding: 12px 12px; font-size: 15px; text-align: center; min-width: 96px; }
-.knopf.an { background: rgba(70, 220, 255, 0.45); } .knopf.blau { border-color: #46dcff; } .knopf.rot { border-color: #ef5a4c; } .knopf.klein { min-width: 0; padding: 8px 10px; font-size: 14px; } .knopf.pedal { min-width: 130px; }
+.knopf.an { background: rgba(70, 220, 255, 0.45); } .knopf.blau { border-color: #46dcff; } .knopf.rot { border-color: #ef5a4c; } .knopf.klein { min-width: 0; padding: 8px 10px; font-size: 14px; } .knopf.pedal { min-width: 0; width: 38px; padding: 10px 0; }
 .schub { position: relative; width: 62px; height: 34vh; min-height: 150px; background: rgba(20, 28, 36, 0.72); border: 2px solid rgba(160, 190, 210, 0.45); border-radius: 14px; }
 .schub i { position: absolute; left: 22px; right: 22px; bottom: 14px; background: #5fd07a; border-radius: 6px; }
 .schub b { position: absolute; left: 6px; right: 6px; height: 26px; background: #e9eef2; border-radius: 8px; }
@@ -282,7 +287,7 @@ body.in-schule #daten.oben, body.in-schule.mit-touch #daten.oben { top: auto; bo
 body.in-schule.mit-touch #daten.cockpit { display: none; }   /* gemaltes Brett mit Finger-Steuerung: kein freier Platz, das Brett zeigt die Werte selbst */
 body.in-schule.mit-touch #daten:not(.cockpit):not(.oben) { top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
 body.in-schule #meldungen, body.in-schule.mit-touch #meldungen, body.in-schule.mit-daten.mit-touch #meldungen { top: max(78px, calc(var(--schule-unten, 166px) + 6px)); }
-@media (max-height: 500px) { body.in-schule.mit-touch #daten.oben { left: 44%; } body.in-schule.mit-touch #meldungen { width: min(40vw, 680px); font-size: 12px; } body.in-schule.mit-touch #daten:not(.cockpit):not(.oben) { bottom: calc(96px + env(safe-area-inset-bottom)); } }
+@media (max-height: 500px) { body.in-schule.mit-touch #meldungen { width: min(40vw, 680px); font-size: 12px; } body.in-schule.mit-touch #daten:not(.cockpit):not(.oben) { bottom: calc(96px + env(safe-area-inset-bottom)); } }
 @media (max-height: 500px) { body.mit-daten.mit-touch #meldungen { top: 78px; } }
 
 /* Herausforderungen (Stufe 6) */
@@ -325,7 +330,34 @@ h3.gruppe { margin: 18px 0 6px; font-size: 16px; } h3.gruppe b { color: #ffc43c;
 #gef details { margin-top: 4px; font-size: 14px; } #gef summary { color: #9fd8ea; padding: 4px 0; } #gef details p { font-size: 14px; margin: 0; }
 .gKnoepfe { display: flex; gap: 10px; margin-top: 10px; position: sticky; bottom: -14px; padding: 6px 0 2px; background: rgba(23, 32, 42, 0.97); } .gKnoepfe button { flex: 1; font-weight: 700; padding: 12px; }
 #sGef { display: flex; gap: 8px; align-self: center; pointer-events: auto; } #sGef button { padding: 8px 14px; font-size: 14px; background: rgba(20, 28, 36, 0.85); color: #e9eef2; }
-body.gefuehrt #meldungen, body.gefuehrt .t-oben .knopf:not(.menueKnopf), body.gefuehrt .t-rechts .t-spalte, body.gefuehrt .t-unten { display: none; }
+body.gefuehrt #meldungen, body.gefuehrt .t-oben .knopf:not(.menueKnopf), body.gefuehrt .t-rechts .t-spalte, body.gefuehrt .t-pedale { display: none; }
 #bGefuehrt { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; margin-top: 12px; background: #1f5fae; border-color: #46dcff; } #bGefuehrt b { font-size: 20px; } #bGefuehrt span { font-size: 14px; color: #dcebfb; } #bGefuehrt em { font-style: normal; font-size: 13px; color: #ffc43c; }
 button.gSchritt { font-size: 15px; padding: 8px 12px; margin: 3px 0; color: #e9eef2; text-align: left; } .gSchritt.sitzt { border-color: #5fd07a; } .gSchritt.ueben { border-color: #ffc43c; }
 @media (max-height: 500px) { #gef { max-height: 62vh; padding: 8px 12px 10px; width: min(64vw, 680px); } #gef p { font-size: 13px; margin-top: 4px; } #gef .gWarum { display: none; } #gef .gTipp, #gef details, #gef details p { font-size: 12px; } #gef.unten { bottom: 50px; max-height: 47vh; } .gKnoepfe button { padding: 8px; font-size: 14px; } .gKopf b { font-size: 14px; } #sGef button { padding: 6px 10px; font-size: 12px; } }
+
+/* ---- Finger-Steuerung: Wer sitzt wo, seit Gas und Knüppel unten in den Ecken liegen (steht mit Absicht ganz am Ende) */
+body.mit-touch.mit-funk #meldungen, body.mit-touch.mit-funk.mit-daten #meldungen { top: 44%; }
+body.mit-touch #plankurz { bottom: auto; top: calc(max(8px, env(safe-area-inset-top)) + 96px); } body.mit-touch #plankurz.an ~ #daten.oben { left: 50%; transform: translateX(-50%); }
+body.mit-touch #stelle { width: min(620px, calc(100vw - 370px)); }
+body.mit-touch:not(.brett-gemalt) #notfall { top: max(110px, calc(var(--feuer-unten, 0px) + 8px)); }
+@media (max-height: 500px) {
+  .touch > div { gap: 8px; } .touch .knopf { padding: 8px 6px; font-size: 13px; min-width: 88px; border-width: 1.5px; } .touch .t-oben .knopf { min-width: 0; padding: 8px 10px; } .touch .knopf.pedal { min-width: 0; width: 32px; }
+  .t-spalte { gap: 6px; } .t-links > .t-spalte, .t-rechts > .t-spalte { margin-bottom: 50px; }
+  .schub { width: 54px; min-height: 0; height: 40vh; } .tstick { width: 134px; height: 134px; } .tknob { width: 54px; height: 54px; margin: -27px 0 0 -27px; }
+  body.brett-gemalt .schub { height: 34vh; }
+  .touch > .t-mehr { width: min(520px, 66vw); grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 8px; top: calc(max(8px, env(safe-area-inset-top)) + 40px); } .touch .t-mehr .knopf { min-width: 0; padding: 11px 4px; }
+  body.mit-touch.mit-funk #meldungen, body.mit-touch.mit-funk.mit-daten #meldungen { top: 58%; width: 52vw; font-size: 12px; }
+  body.mit-touch #plankurz { top: 56px; }
+  body.mit-touch:not(.brett-gemalt) #notfall { bottom: auto; top: max(56px, calc(var(--feuer-unten, 0px) + 6px)); }
+}
+/* Außenansicht mit Daten-Tabelle oben: Der kleine Flugplan rückt eine Zeile tiefer */
+@media (min-height: 501px) { body.mit-touch.mit-daten:has(#daten:not(.cockpit):not(.oben)) #plankurz { top: calc(max(8px, env(safe-area-inset-top)) + 150px); } }
+/* iPhone mit gemaltem Brett: Die Tabelle sitzt unter den Knöpfen am Himmel, nicht auf den Uhren */
+@media (max-height: 500px) { body.brett-gemalt.mit-touch #daten.cockpit { top: calc(max(8px, env(safe-area-inset-top)) + 40px); } }
+/* iPhone: kleiner Flugplan nur mit der nächsten Stelle (außen ohne), damit Gas und Klappen frei bleiben; außen sitzt die Daten-Tabelle darüber */
+@media (max-height: 500px) {
+  body.mit-touch #plankurz tr:nth-child(n+3) { display: none; }
+  body.mit-touch:not(.in-schule) #daten:not(.cockpit):not(.oben) { top: calc(max(8px, env(safe-area-inset-top)) + 40px); }
+  body.mit-touch.mit-daten:has(#daten:not(.cockpit):not(.oben)) #plankurz { top: calc(max(8px, env(safe-area-inset-top)) + 82px); }
+  body.mit-touch.mit-daten:has(#daten:not(.cockpit):not(.oben)) #plankurz table { display: none; }
+}

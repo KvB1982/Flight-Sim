@@ -178,6 +178,18 @@ Review mit zehn Befunden und Plan (Claude Doc): https://claude.ai/artifact/LKBEN
 - Das Skript läuft auch über den Blender-Konnektor in einer offenen Sitzung: Es arbeitet in einer eigenen Szene und räumt nur seine eigenen Sachen weg (`Werkstatt`).
 - **Geprüft:** jedes Teil ohne offene Kanten, Standbilder mit vollem Ausschlag (Heck, Flügel, ganzes Flugzeug), Cockpit, Sperber und Reiher mit laufendem und stehendem Motor. **Nicht geprüft:** Bewegung, echtes iPad. Die Schnittflächen sind glatt und einfarbig, die Räder rollen weiter nicht.
 
+## Finger-Steuerung aufgeräumt (seit 29.12.2026, Schritt 3 aus dem Review Spielspaß)
+
+**Gilt vor älteren Angaben, wo Knöpfe und Kästen mit Finger-Steuerung liegen.** Vorher lagen oben 10 bis 13 Knöpfe, auf dem iPhone über Wind, Gas und Klappen, und Seitenruder, Trimmung und Knüppel mitten im Bild.
+
+- **Oben nur noch** Karte, Ansicht, Mehr, Menü (dazu Zeitraffer im Überlandflug, Schalter und Checkliste im ganzen Flug). Alles andere steckt hinter **„Mehr“** (`EINTRAEGE` in `js/touch.js`; **ein neuer Knopf ist eine Zeile dort**, mit Zustand ist er ein Schalter mit ✓ und das Feld bleibt offen). Es geht zu, wenn man woanders hintippt; das Spiel hält nicht an. Neu für Finger: Wetteransage, Blick geradeaus.
+- **Gas und Knüppel sitzen unten in den Ecken** bei den Daumen. Ausnahme: gemaltes Brett (`body.brett-gemalt`, gesetzt in `js/main.js`), dort darüber.
+- **Seitenruder** sind zwei kleine Knöpfe über den Klappen, für den linken Daumen (der rechte bleibt am Knüppel).
+- **Trimm-Knöpfe** gibt es bei „Leicht“ nicht (das Spiel trimmt selbst), man kann sie unter „Mehr“ einschalten.
+- Kleiner Flugplan mit Finger-Steuerung oben links (iPhone: nur die nächste Stelle), Notfall-Kasten oben rechts unter dem Funkfeuer.
+- Die Lage der Kästen steht am Ende von `css/stil.css`.
+- **Geprüft** im Test-Browser im iPad- und iPhone-Format: Knöpfe und „Mehr“ wirklich angetippt, Standbilder von freiem Flug, Lektion, Überland, ganzem Flug, Herausforderung, geführter Platzrunde, gemaltem Brett, Außenansicht. **Nicht geprüft:** echtes iPad oder iPhone, zwei Daumen gleichzeitig, ob die Knöpfe gut zu treffen sind.
+
 ## Anzeigen in jedem Flug gleich (seit 11.12.2026)
 
 Kristian: „in den herausforderungen sind die anzeigen im cockpit nicht komplett da wie beim einem geplanten flug. bitte überall einheitlich einbauen“.

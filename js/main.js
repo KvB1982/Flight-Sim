@@ -799,6 +799,8 @@ function bild(sek, ohneBild) {
   // Daten-Tabelle: Kurs, Höhe, Fahrt, Steigen, Nick, Querlage, Trimm, Gas, Klappen auf einen Blick (beim Überlandflug mit „Soll“ aus dem Plan)
   daten.male(f, sek, E.daten !== false && !imMenue && !geher && !ergebnisAuf, E.kamera === 'cockpit' && !blick.brettWeg && !blick.d3, reise ? () => ansicht.planInfo(f) : null, E.kamera === 'cockpit' && blick.d3);
   messeSchule();
+  // Unter dem gemalten Brett ist kein Platz: Dort sitzen Gas und Knüppel über den Uhren, sonst unten in den Ecken bei den Daumen
+  document.body.classList.toggle('brett-gemalt', !!touch && E.kamera === 'cockpit' && !geher && !blick.brettWeg && !blick.d3);
   if (touch) touch.zeige(neigung.an, eingabe.handyAn, !!ablauf, !!geher, !!reise, unterricht || gef ? null : ap.aktiv);
   empfang.pruefen();
   // Einmal pro Sekunde ein „Ping“ ans Handy: Es schickt ihn sofort zurück, daran sieht der Flugrekorder die Verspätung des Funks.
@@ -1016,7 +1018,8 @@ $('tasten').innerHTML = TASTEN_HILFE.map(([t, was]) => `<div><b>${t}</b><span>${
 }
 
 const touch = istTouch ? baueTouch(eingabe, { karte: () => eingabe.druecke('karte'), unterlagen: () => eingabe.druecke('unterlagen'), raffer: () => eingabe.druecke('raffer'), brett: () => eingabe.druecke('brett'), liste: () => eingabe.druecke('liste'),
-  kamera: () => eingabe.druecke('kamera'), menue, weg: () => eingabe.druecke('weg'), blickMitte: () => kam.mitte(), mitte: () => { neigung.mitte(); empfang.senden({ k: 'mitte' }); melde('Diese Haltung ist jetzt die Mitte', 'info', 2); }, neigen: () => $('bNeigen').onclick() }) : null;
+  kamera: () => eingabe.druecke('kamera'), menue, weg: () => eingabe.druecke('weg'), blickMitte: () => kam.mitte(), mitte: () => { neigung.mitte(); empfang.senden({ k: 'mitte' }); melde('Diese Haltung ist jetzt die Mitte', 'info', 2); }, neigen: () => $('bNeigen').onclick(),
+  stand: () => ({ daten: E.daten !== false, weg: !!E.weg, plan: !!E.plankurz, neigen: neigung.an, hilfe: hilfeJetzt()[0].toUpperCase() + hilfeJetzt().slice(1), leicht: hilfeJetzt() === 'leicht' }) }) : null;
 document.body.classList.toggle('mit-touch', !!touch);
 
 // Zum Testen: __flugsim.angehalten = true hält die eigene Schleife an, step(n) rechnet n Bilder (je 1/60 s) vor.
