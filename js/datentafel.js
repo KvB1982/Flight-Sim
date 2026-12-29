@@ -9,6 +9,7 @@ import { kursZeigt, steigZeigt, BRETT_ANTEIL } from './instrumente.js';
 const grad3 = r => String(Math.round(((r / GRAD) % 360 + 360) % 360) || 360).padStart(3, '0');
 const r10 = v => Math.round(v / 10) * 10;
 const plus = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v);
+const WICHTIG = ['kurs', 'hoehe', 'fahrt', 'steig', 'gas', 'klappen', 'raeder', 'raederZu', 'motoren'];      // für Anfänger: nur das hier
 export const DATEN_TAKT = 0.2;              // so oft (Sekunden) werden die Zahlen neu geschrieben – öfter flimmert es nur
 
 // Die Zeilen der Tabelle als reine Daten (ohne Bildschirm, damit man sie prüfen kann).
@@ -39,7 +40,7 @@ export function datenZeilen(f, soll) {
 
 // Das Band auf dem Bildschirm (ein <div id="daten"> aus index.html)
 export class DatenTafel {
-  constructor(el) { this.el = el; this.zeit = 0; this.text = ''; this.an = false; }
+  constructor(el) { this.el = el; this.zeit = 0; this.text = ''; this.an = false; this.kurz = false; }      // kurz = nur das Wichtigste zeigen
   // zeigen = ob es gerade zu sehen sein soll; cockpit = ob das Instrumentenbrett unten liegt (dann sitzt das Band darüber)
   // oben = im 3D-Cockpit: das Band liegt oben, damit es die Uhren im Bild nicht verdeckt
   male(f, sek, zeigen, cockpit, sollVon, oben = false) {
@@ -48,7 +49,7 @@ export class DatenTafel {
     this.el.classList.toggle('cockpit', cockpit); this.el.classList.toggle('oben', oben);
     this.el.style.setProperty('--brett', (BRETT_ANTEIL * 100) + '%');
     this.zeit -= sek; if (this.zeit > 0) return; this.zeit = DATEN_TAKT;
-    const Z = datenZeilen(f, sollVon ? sollVon() : null);
+    const Z = datenZeilen(f, sollVon ? sollVon() : null).filter(z => !this.kurz || WICHTIG.includes(z.id));
     let h = '';
     for (const z of Z) h += `<div class="dz${z.warn ? ' warn' : ''}" data-id="${z.id}"><i>${z.name}</i><b>${z.wert}</b><u>${z.einheit}</u>${z.soll !== null ? `<s>Soll ${z.soll}</s>` : ''}</div>`;
     if (h !== this.text) { this.text = h; this.el.innerHTML = h; }

@@ -391,6 +391,8 @@ body:not(.mit-touch):has(#evZeile.an) #meldungen { top: 122px; }      /* sonst l
 @media (max-height: 500px) { body.mit-touch:not(.mit-liste) #meldungen { width: 58vw; left: 47%; } body.mit-touch .meldung { font-size: 13px; padding: 6px 10px; } }
 
 /* ---- Karriere: Schwarzes Brett, Kontobuch, Abrechnung */
+.kunde { color: #ffb3c1; } .kKunde { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #ffffff1c; } .kKunde i { font-style: normal; font-size: 28px; } .kKunde div { display: flex; flex-direction: column; gap: 2px; } .kKunde span { font-size: 14px; opacity: 0.85; }
+#spaeter { margin-top: 14px; } #spaeter .kacheln { margin-top: 10px; }
 .kBrett { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .kJob { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin: 0; padding: 12px 14px; border-radius: 12px; background: #2a2416; border-color: #a98a4a; }
 .kJob i { font-style: normal; font-size: 30px; line-height: 1; } .kJob div { flex: 1; display: flex; flex-direction: column; gap: 3px; } .kJob b { font-size: 17px; } .kJob span { font-size: 14px; color: #e6dcc4; line-height: 1.3; } .kJob small { font-size: 12.5px; color: #b8c9d6; } .kJob small.bitte { color: #ffe08a; } .kJob em { font-style: normal; font-weight: 700; font-size: 18px; color: #8fe6a3; white-space: nowrap; }

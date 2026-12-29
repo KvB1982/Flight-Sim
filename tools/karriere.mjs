@@ -1,7 +1,8 @@
 // Prüft die Karriere (js/karriere.js):  node tools/karriere.mjs  [laut]
 // Angebote an jedem Platz, Abrechnung, Lizenzen, und ein ausgedachter Pilot, der Job für Job durch die ganze Karriere fliegt.
-import { lade, merke, neuesBrett, baueJob, rechneAb, anmelden, andereAngebote, brichAb, bestanden, kannAnmelden, hat, lackiere, baueAus, JOBS, LIZENZEN, PREIS } from '../js/karriere.js';
+import { lade, merke, neuesBrett, baueJob, rechneAb, anmelden, andereAngebote, brichAb, bestanden, kannAnmelden, hat, lackiere, baueAus, inDerLuft, aufraeumen, JOBS, LIZENZEN, PREIS } from '../js/karriere.js';
 import { AUSBAUTEN } from '../js/hangar.js';
+import { KUNDEN, HERZEN, GESCHENK, herzen } from '../js/kunden.js';
 import { PLAETZE, platzVon } from '../js/region.js';
 import { rechne, punktVon } from '../js/navigation.js';
 import { WETTER } from '../js/atmosphaere.js';
@@ -57,6 +58,15 @@ for (const [name, guete, bitte, pech] of [['mittelgut', 3.3, 0.6, 0.05], ['Anfä
 }
 { const K = neuesBrett(lade(neu())), g = K.geld; ok('Andere Angebote: einmal je Flug umsonst, dann 15 €, ohne Geld gar nicht', andereAngebote(K) && K.geld === g && andereAngebote(K) && K.geld === g - 15 && (K.geld = 5, !andereAngebote(K)));
   const K2 = neuesBrett(lade(neu())), r = K2.ruf; brichAb(K2, K2.brett[0], 10); ok('In der Luft abgebrochen: Sprit und ein Punkt Ruf', K2.geld === 120 - 22 && K2.ruf === r - 1 && /abgebrochen/.test(K2.nachricht)); }
+// ---- Stammkunden
+{ const unvoll = KUNDEN.filter(k => k.saetze.length !== HERZEN || !Object.keys(k.jobs).length || Object.entries(k.jobs).some(([t, j]) => !JOBS[t] || !/\{(ziel|motiv)\}/.test(j[0]) || (JOBS[t].sonder === 'banner') !== !!j[1])); ok(`${KUNDEN.length} Stammkunden vollständig`, !unvoll.length, unvoll.map(k => k.name).join());
+  const K = { ...lade(neu()), lizenzen: Object.fromEntries(LIZENZEN.map(L => [L.id, 'da'])), ruf: 70, geld: 5000 }, gut = { amZiel: true, motive: true, liter: 5, landung: 4, sterne: 4 }; let n = 0, mit = 0, alle = 0, doppelt = 0, geschenke = 0;
+  while (KUNDEN.some(k => herzen(K, k.id) < HERZEN) && n < 600) { if (!K.brett.length) neuesBrett(K); const von = K.brett.filter(j => j.kunde); alle += K.brett.length; mit += von.length; doppelt += von.length - new Set(von.map(j => j.kunde)).size; const j = von.find(x => herzen(K, x.kunde) < HERZEN) || K.brett[0], A = rechneAb(K, j, gut, true, j.punkte.at(-1)); if (A.herz && A.herz.geschenk) geschenke++; n++; }
+  ok('Alle Kunden kommen vor, jeder schenkt genau einmal', geschenke === KUNDEN.length && !doppelt, `nach ${n} Jobs alle Herzen, ${Math.round(mit / alle * 100)} % der Angebote von Stammkunden`);
+  const eins = { ...lade(neu()) }, j = { ...K.brett[0], typ: 'bote', kunde: 'resi' }, ohne = rechneAb(eins, j, gut, false, 'augsburg'); ok('Ohne erfüllte Bitte kein Herz', !ohne.herz && !herzen(eins, 'resi')); const A = rechneAb(eins, j, gut, true, 'augsburg'); ok('Mit Bitte ein Herz und ein Satz', A.herz && A.herz.herzen === 1 && !A.herz.geschenk && A.herz.satz === KUNDEN[0].saetze[0] && !herzen(lade(neu()), 'resi')); }
+// ---- Neu geladen mitten im Job
+{ const s = neu(), K = neuesBrett(lade(s)), r = K.ruf, g = K.geld; merke(s, inDerLuft(K, K.brett[0], 10)); const da = aufraeumen(s), L = lade(s); ok('Seite mitten im Job neu geladen: Sprit und ein Punkt Ruf, genau einmal', da && L.geld === g - 22 && L.ruf === r - 1 && /mitten im Flug/.test(L.nachricht) && !aufraeumen(s));
+  const t = neu(), M = neuesBrett(lade(t)); inDerLuft(M, M.brett[0], 10); rechneAb(M, M.brett[0], { amZiel: true, motive: true, liter: 5, landung: 4, sterne: 4 }, true, 'augsburg'); merke(t, M); ok('Nach der Abrechnung ist nichts mehr offen', !aufraeumen(t)); }
 // ---- Hangar: Lackierungen und Ausbauten
 { const alt = neu(); alt.setItem('flugsim.karriere.v1', JSON.stringify({ v: 1, geld: 1000, ruf: 30, ort: 'lerchenfeld', lizenzen: { gaeste: 'da' }, jobs: 4, je: {}, saat: 7, brett: [], buch: [] })); const K = lade(alt);
   ok('Lackierung kaufen, wechseln, zu teure gibt es nicht', lackiere(K, 'sonne') && K.geld === 910 && lackiere(K, 'werk') && lackiere(K, 'sonne') && K.geld === 910 && K.lack === 'sonne' && !lackiere({ ...K, geld: 5, lacke: {} }, 'kapitaen'));

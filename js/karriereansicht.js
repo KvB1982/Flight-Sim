@@ -4,6 +4,7 @@ import { LIZENZEN, hat, kannAnmelden, lizenzVon, suchPreis } from './karriere.js
 import { BITTEN } from './auftraege.js';
 import { platzVon } from './region.js';
 import { LACKIERUNGEN, AUSBAUTEN, hatLack, hatAusbau } from './hangar.js';
+import { KUNDEN, HERZEN, GESCHENK, kundeVon, herzen, herzText } from './kunden.js';
 import { FLUGZEUGE } from './flugzeuge.js';
 import { WETTER } from './atmosphaere.js';
 
@@ -26,12 +27,17 @@ export function maleKarriere(k, K, offen, tu, ziel) {
   const b = el('div', 'kBrett', null, k);
   for (const j of K.brett) {
     const x = el('button', 'kJob', null, b); x.onclick = () => tu.fliege(j); el('i', '', j.bild, x); const t = el('div', '', null, x);
-    el('b', '', j.name, t); el('span', '', j.text, t); el('small', '', `${j.nm} NM, etwa ${j.min} min · ${j.zeit === 'nacht' ? '🌙 Nacht · ' : ''}${WETTER[j.wetter].name}`, t); if (j.flugzeug) el('small', '', `🛩️ Du fliegst den ${FLUGZEUGE[j.flugzeug].name}`, t); el('small', 'bitte', BITTEN[j.bitte].text + ' (Bonus)', t);
+    el('b', '', j.name, t); el('span', '', j.text, t); if (j.kunde) el('small', 'kunde', `${kundeVon(j.kunde).name} ${herzText(herzen(K, j.kunde))}`, t); el('small', '', `${j.nm} NM, etwa ${j.min} min · ${j.zeit === 'nacht' ? '🌙 Nacht · ' : ''}${WETTER[j.wetter].name}`, t); if (j.flugzeug) el('small', '', `🛩️ Du fliegst den ${FLUGZEUGE[j.flugzeug].name}`, t); el('small', 'bitte', BITTEN[j.bitte].text + ' (Bonus)', t);
     el('em', '', euro(j.lohn), x);
   }
   if (!K.brett.length) el('p', '', 'Hier hängt gerade nichts. Schau nach neuen Angeboten.', b);
   { const p = suchPreis(K), b = el('button', 'klein', p ? `↻ Andere Angebote suchen (${euro(p)})` : '↻ Andere Angebote suchen (einmal je Flug umsonst)', k); b.disabled = K.geld < p; b.onclick = tu.neueAngebote; }
   el('p', 'hinweis', 'Vom Lohn gehen Sprit und Landegebühr ab. Je besser dein Ruf, desto höher der Lohn. Neue Angebote gibt es dort, wo du landest.', k);
+  { // Stammkunden: Wer noch kein Herz hat, steht nur als Zahl da
+    const da = KUNDEN.filter(q => herzen(K, q.id)), d = el('details', '', null, k); d.open = da.length > 0; el('summary', '', `Stammkunden (${da.length} von ${KUNDEN.length})`, d);
+    el('p', 'hinweis', `Erfüllst du einem Kunden seine Bitte, bekommst du ein Herz. Je Herz zahlt er 5 % mehr, beim ${HERZEN}. gibt es ein Geschenk (${euro(GESCHENK)}).`, d);
+    for (const q of da) { const z = el('div', 'kKunde', null, d); el('i', '', q.bild, z); const t = el('div', '', null, z); el('b', '', `${q.name} ${herzText(herzen(K, q.id))}`, t); el('span', '', `„${q.saetze[herzen(K, q.id) - 1]}“`, t); }
+  }
   el('h2', '', 'Lizenzen', k);
   for (const L of LIZENZEN) {
     const da = hat(K, L.id), an = K.lizenzen[L.id] === 'angemeldet', d = el('div', 'akStufe' + (da ? ' da' : an || kannAnmelden(K, L) ? ' jetzt' : ''), null, k); d.id = 'lizenz-' + L.id; el('i', '', L.bild, d);
@@ -68,5 +74,6 @@ export function maleAbrechnung(k, A, K) {
   let summe = 0; for (const z of A.zeilen) { summe += z.betrag; const x = el('div', 'kZeile', null, d); el('span', '', z.text, x); el('b', z.betrag < 0 ? 'minus' : '', euro(z.betrag), x); }
   const s = el('div', 'kZeile summe', null, d); el('span', '', `Auf dem Konto: ${euro(K.geld)}`, s); el('b', summe < 0 ? 'minus' : '', (summe > 0 ? '+' : '') + euro(summe), s);
   el('p', '', `Dein Ruf: ${K.ruf} von 100${A.ruf ? ` (${A.ruf > 0 ? '+' : '−'}${Math.abs(A.ruf)})` : ''}`, d);
+  if (A.herz) { const z = el('div', 'kKunde', null, d); el('i', '', A.herz.kunde.bild, z); const t = el('div', '', null, z); el('b', '', `${A.herz.kunde.name} ${herzText(A.herz.herzen)}`, t); el('span', '', `„${A.herz.satz}“`, t); }
   if (A.lizenz) el('p', 'gut', `🎉 Prüfung bestanden! Neue Lizenz: ${lizenzVon(A.lizenz).name}. Das bringt dir: ${lizenzVon(A.lizenz).bringt}.`, d);
 }

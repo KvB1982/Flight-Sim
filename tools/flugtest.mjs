@@ -3,6 +3,7 @@
 // und vergleicht sie mit dem Wunsch (SOLL). Ohne Grafik.
 import { neuesFlugzeug, setze, schritt, abrissTempo, masse, KN, TAKT } from '../js/physik.js';
 import { FT } from '../js/flugzeuge.js';
+import { mitHilfe } from '../js/hilfen.js';
 import { Pilot, ruhig, windWelt, GRAD, wickel } from './pilot.mjs';
 
 const kn = v => v / KN, fpm = v => v / FT * 60;
@@ -214,6 +215,17 @@ for (const wind of [15, 25]) {
   let raus = 99;
   for (let t = 0; t < 10 && !f.bruch; t += TAKT) { schritt(f, { hoehe: -0.3, quer: 0, seite: 1, gas: 0, bremse: 0 }, TAKT, ruhig); if (raus === 99 && Math.abs(f.w[1]) < 10 * GRAD && !f.trudelt) raus = t; }
   pruefe('  heraus nach (Seitenruder gegen, Knüppel vor)', raus, 0, 4, 's');
+}
+
+// ---- Hilfe „locker“: schützt wie „leicht“, trimmt und richtet aber nicht auf
+{
+  const flieg = (stufe, o, e, sek, je) => { const f = neuesFlugzeug('lerche'); setze(f, o); let m = { roll: 0, abriss: 0, nick: 0 }; for (let t = 0; t < sek && !f.bruch; t += TAKT) { const x = { hoehe: 0, quer: 0, seite: 0, gas: 0.75, bremse: 0, ...(typeof e === 'function' ? e(t) : e) }; schritt(f, mitHilfe(x, f, stufe, TAKT), TAKT, ruhig); m = { roll: Math.max(m.roll, Math.abs(f.roll) / GRAD), abriss: Math.max(m.abriss, f.abriss), nick: Math.max(m.nick, f.nick / GRAD) }; } return { f, ...m }; };
+  const oben = { hoehe: 1200, tempo: 100 * KN, gas: 0.75, trimm: -0.45 };
+  const voll = flieg('locker', oben, { quer: 1 }, 20); pruefe('Locker: voll Querruder, größte Schräglage', voll.roll, 40, 52, 'Grad');
+  const zieh = flieg('locker', oben, { hoehe: 1, gas: 0.3 }, 40); pruefe('Locker: voll gezogen, kein Abriss', zieh.abriss, 0, 0.5, ''); pruefe('  größte Nase hoch', zieh.nick, 12, 28, 'Grad'); pruefe('  Trimmung bleibt liegen', zieh.f.trimm, -0.45, -0.45, '');
+  const k = t => ({ quer: t < 1.5 ? 0.5 : 0 }), a = flieg('locker', oben, k, 8), b = flieg('leicht', oben, k, 8), c = flieg('mittel', oben, k, 8);
+  pruefe('Kurve losgelassen, Schräglage nach 6 s: leicht', Math.abs(b.f.roll) / GRAD, 0, 6, 'Grad'); pruefe('  locker', Math.abs(a.f.roll) / GRAD, 10, 45, 'Grad'); pruefe('  mittel', Math.abs(c.f.roll) / GRAD, 10, 60, 'Grad');
+  const tief = flieg('locker', { hoehe: 5, tempo: 62 * KN, gas: 1, trimm: -0.2 }, { quer: -1, gas: 1, hoehe: 0.1 }, 12); pruefe('Locker: voll links nach dem Abheben, kein Bruch', tief.f.bruch ? 1 : 0, 0, 0, '');
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -158,6 +158,8 @@
         <button class="kachel" data-zu="buch"><i>📒</i><b>Pilotenakte</b><span>Rang, Abzeichen, Flugbuch, Rekorder</span><em id="kBuch"></em></button>
         <button class="kachel" data-zu="einst"><i>⚙️</i><b>Einstellungen</b><span>Steuerung, Hilfen, Ansicht, Ton</span><em id="kEinst"></em></button>
       </div>
+      <!-- Für Anfänger liegt hier, was man erst später braucht (maleMenue in js/main.js schiebt die Kachel hin und her) -->
+      <details id="spaeter"><summary>Für später</summary><div class="kacheln"></div></details>
     </div>
     <div class="mSeite" data-seite="schule">
       <button class="zurueck" data-zu="start">← Zurück</button>
@@ -182,8 +184,9 @@
       <h2 class="titel">🛩️ Freier Flug</h2>
       <h2>Welches Flugzeug?</h2><div class="wahl" id="wFlugzeug"></div><p class="hinweis"></p>
       <h2>Wo geht es los?</h2><div class="wahl" id="wStart"></div><p id="startText" class="hinweis"></p>
-      <h2>Wetter</h2><div class="wahl" id="wWetter"></div>
-      <h2>Tageszeit</h2><div class="wahl" id="wZeit"></div>
+      <details id="wetterKasten"><summary id="wetterKopf">Wetter und Tageszeit</summary>
+        <h2>Wetter</h2><div class="wahl" id="wWetter"></div>
+        <h2>Tageszeit</h2><div class="wahl" id="wZeit"></div></details>
       <p class="hinweis" id="freiEinst"></p>
       <button id="bLos">Frei fliegen</button>
     </div>
@@ -233,7 +236,7 @@
       <p class="hinweis">Gilt für alle Flüge.</p>
       <h2>Hilfen</h2><div class="wahl" id="wHilfe"></div>
       <h2>Ansicht</h2><div class="wahl" id="wKamera"></div>
-      <div class="wahl" style="margin-top:8px"><button id="bWeg">Flugweg in der Luft zeigen</button><button id="bVerkehr">Andere Flugzeuge</button> <button id="bUeberraschung">Andere Flugzeuge</button><button id="bDaten">Daten-Tabelle im Flug</button><button id="bModell">Lerche</button><button id="bCockpit">Cockpit</button></div>
+      <div class="wahl" style="margin-top:8px"><button id="bWeg">Flugweg in der Luft zeigen</button><button id="bVerkehr">Andere Flugzeuge</button> <button id="bUeberraschung">Andere Flugzeuge</button><button id="bDaten">Daten-Tabelle im Flug</button><button id="bDatenKurz">Daten-Tabelle</button><button id="bModell">Lerche</button><button id="bCockpit">Cockpit</button></div>
       <p class="hinweis">Blick drehen: mit dem Finger oder der Maus über das Bild ziehen (Tasten J L I K). Doppel-Tipp oder U = wieder geradeaus.</p>
       <h2>Steuerung</h2>
       <div class="wahl"><button id="bHandy">Handy als Steuerknüppel verbinden</button><button id="bNeigen">Dieses Gerät neigen</button><button id="bTon">Ton</button></div>

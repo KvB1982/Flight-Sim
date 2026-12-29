@@ -1,13 +1,14 @@
 // Flugsimulator – Hilfen für den Piloten. Ohne Grafik.
 // Die Physik bleibt immer dieselbe. Die Hilfen bewegen nur Ruder, die der Pilot sonst selbst bewegen müsste.
 //   'leicht' : Seitenruder von allein, Trimmung von allein, Schräglage höchstens 35°, Nase fällt und steigt nicht zu weit
+//   'locker' : dazwischen – Seitenruder von allein, dazu Schutz vor zu viel Schräglage (45°), zu steiler Nase und Abriss. Trimmen und Kurven beenden macht der Pilot selbst
 //   'mittel' : nur das Seitenruder von allein (Kugel in der Mitte, Pendeln der Nase wird gedämpft)
 //   'echt'   : nichts – außer auf Wunsch den „Füßen“ (FUSS_MIT): Das Seitenruder geht beim Querruder mit, wie bei einem Piloten
 import { fluegel, fussKraft, G } from './physik.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export const STUFEN = ['leicht', 'mittel', 'echt'];
-export const STUFEN_TEXT = { leicht: 'Leicht: Seitenruder, Trimmung und Schräglage mit Hilfe', mittel: 'Mittel: nur das Seitenruder mit Hilfe', echt: 'Echt: alles selbst – nur die Füße gehen beim Querruder von allein mit' };
+export const STUFEN = ['leicht', 'locker', 'mittel', 'echt'];
+export const STUFEN_TEXT = { leicht: 'Leicht: Seitenruder, Trimmung und Schräglage mit Hilfe', locker: 'Locker: Seitenruder mit Hilfe und Schutz vor dem Absturz, trimmen und aufrichten selbst', mittel: 'Mittel: nur das Seitenruder mit Hilfe', echt: 'Echt: alles selbst – nur die Füße gehen beim Querruder von allein mit' };
 
 const GIER_DAEMPF = 1.5;      // so stark tritt die Hilfe gegen das Pendeln der Nase (0 = gar nicht, so war es bis 25.11.2026)
 const PEDAL_VOLL = 0.3;       // ab so viel eigenem Pedal hält die Hilfe die Kugel gar nicht mehr in der Mitte
@@ -72,30 +73,31 @@ export function mitHilfe(e, f, stufe, dt, fuesse) {
     a.quer = clamp(a.quer + (T.clSeite * (a.seite - e.seite) * T.ruderMax.seite * fuss - frei * clamp(gierRoll, -0.03, 0.03)) / (T.clQuer * T.ruderMax.quer), -1, 1);
     if (Math.abs(e.quer) < 0.05) a.quer = clamp(a.quer - frei * 0.08 * f.roll, -1, 1);       // losgelassen: ganz sanft zurück, so wie es das Schieben sonst täte
   }
-  if (stufe === 'leicht' && !f.amBoden) {
+  const leicht = stufe === 'leicht', schutz = leicht || stufe === 'locker';
+  if (schutz && !f.amBoden) {
     // Trimmung wandert langsam dem Knüppel nach: Wer die Nase lange irgendwo hinhält, muss bald nicht mehr drücken oder ziehen.
     // Sie geht aber nur so weit, dass das Flugzeug losgelassen nie langsamer als etwa 60 Knoten wird.
-    f.trimm = clamp(f.trimm + a.hoehe * 0.1 * dt, -1, Math.max(f.trimm, 0.3));
+    if (leicht) f.trimm = clamp(f.trimm + a.hoehe * 0.1 * dt, -1, Math.max(f.trimm, 0.3));
     // Dicht über dem Boden ist die Hilfe strenger: tief = 1 am Boden, 0 ab 15 m (50 ft). Dort höchstens 8° Schräglage und kaum Nase runter – sonst streift der Flügel
     const tief = clamp(1 - f.hoeheGrund / 15, 0, 1);
-    // Nicht zu steil: Über 15° Nase hoch und unter 12° Nase runter hält die Hilfe dagegen
-    const hochRate = -f.w[0];
-    a.hoehe = clamp(a.hoehe, clamp((-0.21 + 0.17 * tief - f.nick) * 6 - hochRate * 1.2, -1, 1), clamp((0.26 - f.nick) * 6 - hochRate * 1.2, -0.4, 1));
+    // Nicht zu steil: Über 15° Nase hoch und unter 12° Nase runter hält die Hilfe dagegen (bei „locker“ erst ab 20° und 17°)
+    const hochRate = -f.w[0], mehr = leicht ? 0 : 0.09;
+    a.hoehe = clamp(a.hoehe, clamp((-0.21 - mehr * (1 - tief) + 0.17 * tief - f.nick) * 6 - hochRate * 1.2, -1, 1), clamp((0.26 + mehr - f.nick) * 6 - hochRate * 1.2, -0.4, 1));
     // Nicht zu langsam: Kurz bevor die Strömung abreißt, lässt die Hilfe nicht weiter ziehen
     const frei = fluegel(f.T, f.alpha, f.klappen)[3] - f.alpha;                 // so viele Grad (im Bogenmaß) sind noch Luft bis zum Abriss
     if (frei < 0.07) a.hoehe = Math.min(a.hoehe, clamp((frei - 0.035) * 20, -0.5, 1));
-    // Schräglage begrenzen und beim Loslassen sanft aufrichten
-    const grenze = (35 - 27 * tief) * Math.PI / 180, rollRate = f.w[2] * Math.sign(f.roll);    // rollRate + = wird noch schräger
+    // Schräglage begrenzen und (nur bei „leicht“) beim Loslassen sanft aufrichten
+    const voll = leicht ? 35 : 45, grenze = (voll - (voll - 8) * tief) * Math.PI / 180, rollRate = f.w[2] * Math.sign(f.roll);    // rollRate + = wird noch schräger
     if (Math.sign(a.quer) === Math.sign(f.roll) && a.quer !== 0) a.quer = Math.sign(a.quer) * Math.min(Math.abs(a.quer), clamp((grenze - Math.abs(f.roll)) * 4 - rollRate * 0.6, -1, 1));
-    if (Math.abs(e.quer) < 0.06) {
+    if (leicht && Math.abs(e.quer) < 0.06) {
       h.quer = clamp((h.quer || 0) - f.roll * 0.8 * dt, -0.3, 0.3);        // was dauerhaft schief zieht, wird ausgeglichen
       a.quer = clamp(-f.roll * 1.2 - f.w[2] * 0.5 + h.quer, -0.5, 0.5);
     }
 
     // In der Kurve etwas mitziehen, sonst fällt die Nase
-    a.hoehe = clamp(a.hoehe + 0.25 * (1 / Math.max(0.7, Math.cos(f.roll)) - 1), -1, 1);
+    if (leicht) a.hoehe = clamp(a.hoehe + 0.25 * (1 / Math.max(0.7, Math.cos(f.roll)) - 1), -1, 1);
   }
   // Am Boden und kurz darüber nicht zu steil ziehen, sonst schlägt das Heck auf die Bahn
-  if (stufe === 'leicht' && f.hoeheGrund < 4 && f.nick > 0.08) a.hoehe = Math.min(a.hoehe, clamp((0.17 - f.nick) * 8 + f.w[0] * 1.5, -0.3, 1));
+  if (schutz && f.hoeheGrund < 4 && f.nick > 0.08) a.hoehe = Math.min(a.hoehe, clamp((0.17 - f.nick) * 8 + f.w[0] * 1.5, -0.3, 1));
   return a;
 }
