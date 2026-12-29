@@ -5,6 +5,7 @@
 import { baueFlug, merkeLohn, neuesBrett, hat } from './karriere.js';
 import { PLAETZE, platzVon } from './region.js';
 import { PLAN_MIN } from './abfertigung.js';
+import { KAPITAENE, kapitaenVon } from './kollege.js';
 
 export const NACHTRUHE = 22 * 60 + 30, PUENKTLICH = 5, FLUEGE = 4;
 export const GEHALT = { flug: 260, puenktlich: 450, froh: 200, ruhe: 0.5 };      // je Flug, Bonus am Ende; ruhe = so viel bleibt vom letzten Flug, wenn man die Nachtruhe reißt
@@ -31,7 +32,7 @@ export function neuerUmlauf(K) {
     const nr = 100 + Math.floor(w() * 800); fluege.forEach((F, i) => { F.nummer = `Seeadler ${nr + i}`; });
     // Der Flugplan: Der letzte Flug soll um 22:05 Uhr am Tor stehen. Davon wird rückwärts gerechnet.
     let t = NACHTRUHE - 25; for (let i = FLUEGE - 1; i >= 0; i--) { fluege[i].an = t; t -= Math.round(fluege[i].min) + ROLLEN; fluege[i].ab = t; t -= PLAN_MIN; }
-    return { basis: S.id, fluege, nr: 0, uhr: fluege[0].ab + 4 + Math.floor(w() * 10),      // die Maschine kam schon mit etwas Verspätung herein
+    return { basis: S.id, kapitaen: nimm(KAPITAENE, w).id, lob: 0, fluege, nr: 0, uhr: fluege[0].ab + 4 + Math.floor(w() * 10),      // die Maschine kam schon mit etwas Verspätung herein
        froh: 75, dazu: { liter: 0, schief: 0, reifen: false }, hatte: [], logbuch: [], geld: 0, tor: false };
   }
   return null;
@@ -55,6 +56,7 @@ export function gelandet(K, r, bitteOk) {
     U.fertig = true; const warum = r.gesprungen ? 'Du bist im Flug gesprungen. Der Dienst endet hier.' : r.bruch ? 'Nach dem Bruch ist der Dienst vorbei. Alle steigen heil aus.' : `Nicht in ${Z.name} angekommen. Eine andere Mannschaft übernimmt.`;
     return beende(K, { abbruch: true, bruch: !!r.bruch, texte: [warum] });
   }
+  if (r.zeugnis) { U.lob += r.zeugnis.sterne; texte.push(r.zeugnis.text); }
   U.uhr += r.min + ROLLEN; const L = r.landung, froh = L >= 5 ? 8 : L >= 4 ? 4 : L >= 3 ? 0 : -10;
   U.froh += froh + (bitteOk ? 0 : -6); if (L <= 2) texte.push('Die Landung war hart. Hinten hat jemand „Autsch!“ gerufen.'); else if (L >= 5) texte.push('Butterweich gelandet. In der Kabine wird geklatscht.');
   if (!bitteOk) texte.push(U.dazu.reifen ? 'Der angeschnittene Reifen hat einen harten Schlag abbekommen.' : 'Unterwegs war es zu wild. Zwei Becher Tomatensaft sind umgefallen.');
@@ -81,6 +83,7 @@ function beende(K, { abbruch = false, bruch = false, texte = [] }) {
   if (!abbruch) {
     if (v <= PUENKTLICH) bu('Bonus: pünktlich Feierabend', GEHALT.puenktlich); if (U.froh >= 80) bu('Bonus: zufriedene Fluggäste', GEHALT.froh);
     ruf = 2 + (v <= PUENKTLICH ? 2 : 0) + (U.froh >= 80 ? 1 : 0) - (ruhe ? 0 : 2); K.umlaeufe = (K.umlaeufe || 0) + 1;
+    if (U.lob >= 10) { ruf++; texte.push(`${kapitaenVon(U.kapitaen).name} schreibt ein Lob ins Dienstbuch.`); }
     if (!ruhe) texte.push(`Es ist ${uhrText(U.uhr)} Uhr. Die Nachtruhe ab ${uhrText(NACHTRUHE)} Uhr habt ihr gerissen: Für den letzten Flug gibt es nur das halbe Gehalt.`);
   } else ruf = bruch ? -3 : U.nr ? 0 : -1;
   const vor = K.ruf; K.ruf = klemme(K.ruf + ruf, 0, 100); K.umlauf = null; K.frei = true; neuesBrett(K);

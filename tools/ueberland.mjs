@@ -98,10 +98,10 @@ export function fliege(plan, wetterName = 'ruhig', opt = {}) {
   let rafferZeit = 0, rafferKurs = 0, rafferHoehe = 0, tLog = 0;
   for (let t = 0; t < 3 * 3600 && !R.fertig; t += TAKT) {
     const s = p.sicht();
-    reisePilot(p, s, f, TAKT, R, m, opt);
+    const griffe = opt.kollege && [f.klappenStufe, f.fahrwerkRaus]; reisePilot(p, s, f, TAKT, R, m, opt); if (griffe) [f.klappenStufe, f.fahrwerkRaus] = griffe;      // mit Kollege: Klappen und Räder macht nur er (tools/kollege.mjs)
     const war = R.raffer, soll = R.soll && { ...R.soll };
     schritt(f, mitHilfe(R.steuer(f, p.e, TAKT), f, 'mittel', TAKT), TAKT, welt);
-    flug.schritt(f, TAKT); R.schritt(f, TAKT, flug);
+    flug.schritt(f, TAKT); R.schritt(f, TAKT, flug); if (opt.nach) opt.nach(f, R, TAKT, t);
     if (war && soll) { rafferZeit += TAKT; rafferKurs = Math.max(rafferKurs, Math.abs(wickel(f.kurs - soll.kurs)) / GRAD); rafferHoehe = Math.max(rafferHoehe, Math.abs(f.p[1] - soll.y) / FT); }
     for (const x of R.meldungen.splice(0)) log.push(`${Math.round(t)} s  ${x.text}`);
     for (const x of R.funk.sagen.splice(0)) log.push(`${Math.round(t)} s  ${x.wer}: ${x.text}`);

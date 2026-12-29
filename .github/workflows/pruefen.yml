@@ -58,5 +58,7 @@ jobs:
         run: node tools/bussard.mjs reiher
       - name: Umlauf und Abfertigung am Tor
         run: node tools/umlauf.mjs
+      - name: Der Kollege im Cockpit
+        run: node tools/kollege.mjs
       - name: Bodenkarte und Vorfeld-Licht
         run: node tools/boden.mjs

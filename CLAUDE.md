@@ -225,7 +225,15 @@ Befunde und Reihenfolge (Claude Doc): https://claude.ai/artifact/VG5Q3cD8oAgazk7
 - **Abfertigung** (`js/abfertigung.js`): acht Dienste (`DIENSTE`) mit Reihenfolge; was zugleich geht, spart Zeit (geschickt etwa 24 Minuten, nacheinander 45, Plan 28; eine Minute = 2,6 echte Sekunden). Sprit wählen, Ladeplan prüfen (schief beladen = Trimmung verstellt), je Aufenthalt ein Zwischenfall, vor dem letzten Flug zwei. **Neuer Zwischenfall = Eintrag in `ZWISCHENFAELLE`.** Solange eine Frage offen ist, steht die Uhr.
 - **Bild und Knöpfe:** `js/torbild.js` (Wagen aus den Formen von `flugplatzbau.js`, Fluggäste und Leute aus Powershot in `modelle/leute/`), `js/toransicht.js` (Knöpfe, Dienstplan, Auswertung). In `js/main.js` ist `tor` gesetzt, solange man am Tor steht; dann läuft nur `torSchritt`. Die Welt ist dabei schon die des nächsten Flugs. Unterwegs zeigt `umlaufZeile` Uhrzeit und Ankunft.
 - **Geprüft:** `node tools/umlauf.mjs` (läuft auf GitHub mit; 120 ganze Dienste von drei ausgedachten Piloten), im Test-Browser Standbilder und angetippte Knöpfe am PC, iPad- und iPhone-Format und bei Nacht: Dienstplan, Abfertigung vom Aussteigen bis zum Zurückschieben, nächster Flug, Auswertung (Landung vorgetäuscht). **Nicht geprüft:** ein ganzer Umlauf von einem Menschen geflogen, echtes Gerät, Bewegung. Alle Zahlen geschätzt.
-- **Grenzen:** Abgefertigt wird auf dem Vorfeld, nicht an der Fluggastbrücke. Gerollt wird nicht (vom Ausrollen geht es gleich ans Tor und vom Tor auf die Bahn), die Leute gehen in acht festen Schritt-Bildern. Einwinker und Kollege im Cockpit fehlen noch (Teil 3).
+- **Grenzen:** Abgefertigt wird auf dem Vorfeld, nicht an der Fluggastbrücke. Gerollt wird nicht (vom Ausrollen geht es gleich ans Tor und vom Tor auf die Bahn), die Leute gehen in acht festen Schritt-Bildern.
+
+## Flughafen und Linie, Teil 3: der Kollege im Cockpit (Stufe 8, seit 29.12.2026)
+
+- **`js/kollege.js`** (ohne three.js): Auf jedem Karriere-Flug mit dem Reiher sitzt ein Kapitän daneben (`KAPITAENE`: Brandt, Huber, Yılmaz, Petersen; **neuer Kapitän = Eintrag dort**; im Umlauf den ganzen Tag derselbe). Er sagt beim Start die Tempi an, mahnt (Schräglage, zu schnell, zu langsam, Sinkrate, Räder vergessen) und redet einmal im Reiseflug. Dasselbe mahnt er immer seltener.
+- **Handgriffe auf Ansage:** Der grüne Knopf (`#evKnopf`, Umschalt + 1) zeigt immer nur den nächsten passenden: „Fahrwerk ein!“, „Klappen ein!“, im Anflug Klappen, Räder, Klappen. Der Kollege macht es. Die eigenen Hebel gehen weiter.
+- Nach dem Flug ein Zeugnis mit 1 bis 3 Sternen; vier gute Zeugnisse im Umlauf (`U.lob`) geben einen Punkt Ruf.
+- **Geprüft:** `node tools/kollege.mjs` (läuft auf GitHub mit): Der künstliche Pilot fliegt zwei Linienflüge, bei denen nur der Kollege Klappen und Räder bewegt. Standbilder mit angetipptem Knopf (PC, iPad-, iPhone-Format). **Nicht geprüft:** von einem Menschen geflogen, echtes Gerät.
+- **Grenzen:** Nur Text (keine Aufnahmen), der rechte Sitz ist leer, man fliegt immer selbst. Einwinker und Rollen zum Tor fehlen.
 
 ## Karriere, Teil 1c: zweimotoriger Habicht 58 (seit 29.12.2026)
 

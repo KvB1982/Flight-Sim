@@ -21,6 +21,7 @@ import * as UM from './umlauf.js';
 import { Abfertigung, SEK_JE_MIN } from './abfertigung.js';
 import { TorAnsicht, maleDienstplan, maleUmlauf } from './toransicht.js';
 import { TorBild } from './torbild.js';
+import { Kollege } from './kollege.js';
 import { baueBallon } from './ballonbild.js';
 import { planVon } from './gefuehrt_flug.js';
 import { ReiseAnsicht } from './reiseansicht.js';
@@ -193,6 +194,7 @@ function los(lektion, sofort) {
   tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
   f.schlepp = 0; const sonder = plan && plan.job && plan.job.sonder;      // Springer absetzen, Banner ziehen: dafür gibt es keine Überraschung
   unterwegs = sonder ? new Sonderjob(reise, plan.job) : plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false && !f.T.turbine, ohneUmleiten: !!tagAuftrag, gast: !tagAuftrag || !!tagAuftrag.A.gast || !!(KA.JOBS[tagAuftrag.A.typ] || {}).gast, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
+  { const job = plan && plan.job, U = job && job.typ === 'umlauf' && KA.lade(localStorage).umlauf; kollege = job && f.T.turbine ? new Kollege({ wer: U ? U.kapitaen : null, hallo: !U || U.nr === 0 }) : null; }
   dunst = null; evZu(); sonderBild.neu(sonder ? unterwegs : null);
   eingabe.e.gas = f.gas || s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true); gefAnsicht.zu();
@@ -279,12 +281,18 @@ function evWaehle(i) {
   if (!evPause || !unterwegs || !unterwegs.E.karte(unterwegs.k).knoepfe[i]) return;
   unterwegs.waehle(i, f); $('ereignis').classList.remove('an'); evPause = false; pause = false; rest = 0; rek.ereignis(f, 'unterwegs', { text: unterwegs.E.name, wahl: i });
 }
-const sonderBild = new SonderBild(welt.szene), sonderTaste = () => { if (!pause && unterwegs && unterwegs.sonder && reise) { unterwegs.druecke(f); rek.ereignis(f, 'sonderjob', { text: unterwegs.E.name }); } };
+const sonderBild = new SonderBild(welt.szene), sonderTaste = () => { if (kollege && !pause && reise) { if (kollege.druecke(f)) { klang.piep(); kollegeSchritt(0); } return; } if (!pause && unterwegs && unterwegs.sonder && reise) { unterwegs.druecke(f); rek.ereignis(f, 'sonderjob', { text: unterwegs.E.name }); } };
 $('evKnopf').onclick = () => { $('evKnopf').blur(); sonderTaste(); };
+// Im Verkehrsflugzeug sitzt ein Kapitän daneben (js/kollege.js): Er liest mit, mahnt und macht die Handgriffe, die man ansagt
+let kollege = null;
+function kollegeSchritt(sek) {
+  const Z = reise.ziel; if (sek) kollege.schritt(f, sek, { weit: Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz), letztes: reise.navi.letztes, hoch: f.p[1] - Z.hoehe });
+  for (const m of kollege.meldungen.splice(0)) { melde(m.text, m.art, m.art === 'warn' ? 7 : 6); rek.ereignis(f, 'kollege', { text: m.text }); }
+}
 function unterwegsSchritt(sek) {
   const U = unterwegs; if (U.sonder) sonderBild.schritt(f, sek); if (reise.fertig) { $('evZeile').classList.remove('an'); $('evKnopf').classList.remove('an'); return; }
   if (tagAuftrag) tagAuftrag.schritt(f); jobMerken(sek);
-  U.schritt(f, sek);
+  U.schritt(f, sek); if (kollege) kollegeSchritt(sek);
   for (const m of U.meldungen.splice(0)) { melde(m.text, m.art, 9); if (m.art === 'gut') klang.fanfare(false); }
   if (U.zustand === 'karte' && !evPause) {
     const K = U.E.karte(U.k); $('evTitel').textContent = K.titel; $('evText').textContent = K.text; $('evKnoepfe').innerHTML = '';
@@ -292,7 +300,7 @@ function unterwegsSchritt(sek) {
     if (ansicht.kartenAuf) ansicht.karteUm(); $('ereignis').classList.add('an'); evPause = true; pause = true;
   }
   const zeile = umlaufZeile() || (U.zeile ? U.zeile(f) : ''); if (zeile !== evStand) { evStand = zeile; $('evZeile').textContent = zeile; $('evZeile').classList.toggle('an', !!zeile); }
-  { const t = U.sonder && U.knopf(f), b = $('evKnopf'); if (b.dataset.t !== (t || '')) { b.dataset.t = t || ''; b.textContent = (t || '') + (touch ? '' : '  (Umschalt + 1)'); } b.classList.toggle('an', !!t); }
+  { const t = kollege ? (kollege.knopf(f) || {}).text : U.sonder && U.knopf(f), b = $('evKnopf'); if (b.dataset.t !== (t || '')) { b.dataset.t = t || ''; b.textContent = (t || '') + (touch ? '' : '  (Umschalt + 1)'); } b.classList.toggle('an', !!t); }
   if (U.ballon) { ballon.visible = Math.hypot(U.k.x - f.p[0], U.k.z - f.p[2]) < 12000; ballon.position.set(U.k.x, U.k.y, U.k.z); }
   // Dunst: Die Sicht geht in einer Minute langsam zurück
   if (U.sicht) {
@@ -841,7 +849,7 @@ function maleSchilder(W, H) {
 // ---------------------------------------------------------------- Überlandflug: Navi, Funk, Karte im Flug (js/reiseansicht.js), Auswertung
 const ansicht = new ReiseAnsicht({ melde, sprich: (t, wer, ersatz) => klang.sprich(t, wer, ersatz), stimmeAus, druecke: k => eingabe.druecke(k), pause: () => pause, offen: () => ergebnisAuf, ende: () => zeigeReise(),
   springe: Z => springe(Z), sprungZu: () => { if (spPause) { spPause = false; pause = false; } } });
-eingabe.ziffer = (n, umschalt) => evPause ? (evWaehle(n - 1), true) : umschalt && n === 1 && unterwegs && unterwegs.sonder ? (sonderTaste(), true) : pruefung && umschalt ? (notfallTaste(n), true) : !!reise && ansicht.ziffer(n);      // Herausforderung: Umschalt + Ziffer = Knopf im Notfall-Kasten       // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer, nicht dem Gas
+eingabe.ziffer = (n, umschalt) => evPause ? (evWaehle(n - 1), true) : umschalt && n === 1 && (kollege || unterwegs && unterwegs.sonder) ? (sonderTaste(), true) : pruefung && umschalt ? (notfallTaste(n), true) : !!reise && ansicht.ziffer(n);      // Herausforderung: Umschalt + Ziffer = Knopf im Notfall-Kasten       // im Überlandflug gehören die Ziffern dem Funk und dem Funkfeuer, nicht dem Gas
 // Auswertung: Eintrag ins Flugbuch, dann fünf Sterne und die Karte. Beim ganzen Überlandflug zählen auch die Checklisten,
 // und das Flugzeug merkt sich, was im Tank bleibt.
 function zeigeReise() {
@@ -852,12 +860,13 @@ function zeigeReise() {
   const job = (R.planAnfang || R.plan).job;
   // Auftrag des Tages und Aufgabe unterwegs: stehen mit in der Auswertung und zählen für die Pilotenakte
   const A = tagAuftrag && tagAuftrag.ergebnis(r), U = unterwegs && unterwegs.ergebnis; r.mehr = [];
+  const ZG = kollege && !r.bruch && r.amZiel ? kollege.zeugnis(r.landung) : null; if (ZG) r.mehr.push({ ok: ZG.sterne > 1, text: ZG.text });
   if (A) r.mehr.push({ ok: A.ok, text: `${job ? 'Bitte bei' : 'Auftrag'} „${tagAuftrag.A.name}“: ${A.text}` }); if (U) r.mehr.push({ ok: U.gut, text: `${U.name}: ${U.text}` });
   buchen({ auftrag: A && A.ok && !job ? tagAuftrag.tag : 0, ueberraschung: !!U && U.gut && !unterwegs.sonder && !r.bruch, sauber: !!b && !b.bruch && b.regeln === 5, geplant: r.sterne >= 3, nm: r.amZiel && !R.gesprungen ? r.strecke : 0 }); rekEnde('überland', { sterne: r.sterne });
   ergebnisAuf = true; pause = true; malePanels();
   ansicht.auswertung(f, r, b, () => los(R.planAnfang || R.plan), () => { menue(); planer.auf(); });
   // Karriere: Lohn, Kosten, Ruf. Für den Auftrag des Tages gibt es ein kleines Trinkgeld aufs Konto (einmal am Tag)
-  const K = KA.lade(localStorage); if (job && job.typ === 'umlauf' && K.umlauf) { zeigeUmlauf(K, r, !!A && A.ok); return; }
+  const K = KA.lade(localStorage); if (job && job.typ === 'umlauf' && K.umlauf) { zeigeUmlauf(K, { ...r, zeugnis: ZG }, !!A && A.ok); return; }
   const n = flug.note, steht = r.bruch ? null : r.amZiel ? R.ziel.id : n && n.aufBahn ? n.platz : null;
   if (job) {
     r.motive = job.sonder ? !!U && U.gut : R.navi.punkte.slice(1, -1).every(p => p.getroffen); const AB = KA.rechneAb(K, job, r, !!A && A.ok, steht); KA.merke(localStorage, K);
