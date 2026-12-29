@@ -56,6 +56,10 @@ jobs:
         run: node tools/bussard.mjs habicht
       - name: Verkehrsflugzeug Reiher 72 (Messwerte, Landung, Überlandflug)
         run: node tools/bussard.mjs reiher
+      - name: Jet Kranich 320 (Messwerte und Landung von Hand)
+        run: node tools/bussard.mjs kranich
+      - name: Jet mit Flugcomputer und automatischer Landung
+        run: node tools/jet.mjs
       - name: Umlauf und Abfertigung am Tor
         run: node tools/umlauf.mjs
       - name: Der Kollege im Cockpit

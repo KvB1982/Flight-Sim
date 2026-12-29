@@ -7,7 +7,7 @@
 import { KN, FT, GRAD, FLUGZEUGE, musterVon } from './flugzeuge.js';
 import { dichte, RHO0 } from './physik.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, ort, NM, NN, hoechstesZwischen, platzVon } from './region.js';
-import { anflug, windDreieck, reiseGas, EBEN_VOR, RUNDE_HOCH } from './anflug.js';
+import { anflug, windDreieck, reiseGas, rundeFuer } from './anflug.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wickel = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -98,12 +98,12 @@ export function rechne(plan, wind = { aus: 0, kn: 0 }) {
   const S = P[0] && platzVon(P[0].id), Z = P.length > 1 && platzVon(P[P.length - 1].id), steigMin = S ? Math.max(0, plan.hoehe - S.meer / FT) / REISE.steigen : 0, zeitBeine = zeit;
   let A = null, abMin = 0;
   if (beine.length && Z) {
-    let ab = Math.min(EBEN_VOR, weit / 3), i = beine.length - 1;
+    const RU = rundeFuer(M); let ab = Math.min(RU.eben, weit / 3), i = beine.length - 1;
     // vom Ziel aus rückwärts über die Beine gehen, bis das abgeschnittene Stück erreicht ist
     while (i > 0 && ab > beine[i].strecke + 1e-9) { ab -= beine[i].strecke; abMin += beine[i].min; i--; }
     const b = beine[i], u = b.strecke ? clamp(1 - ab / b.strecke, 0, 1) : 0; abMin += Math.min(ab, b.strecke) / b.grund * 60;
-    A = anflug(Z, { x: b.von.x + (b.nach.x - b.von.x) * u, z: b.von.z + (b.nach.z - b.von.z) * u }, wind, auf100(Z.meer / FT + RUNDE_HOCH), M.tempoMal);
-    A.abNm = Math.min(EBEN_VOR, weit / 3); A.abMin = abMin; A.liter = A.teile.reduce((s, t) => s + t.min / 60 * (reiseGas(t.art) ? REISE.verbrauch : REISE.anflugVerbrauch), 0);
+    A = anflug(Z, { x: b.von.x + (b.nach.x - b.von.x) * u, z: b.von.z + (b.nach.z - b.von.z) * u }, wind, auf100(Z.meer / FT + RU.hoch), M.tempoMal, RU);
+    A.abNm = Math.min(RU.eben, weit / 3); A.abMin = abMin; A.liter = A.teile.reduce((s, t) => s + t.min / 60 * (reiseGas(t.art) ? REISE.verbrauch : REISE.anflugVerbrauch), 0);
   }
   zeit += steigMin * (1 - REISE.steigTempo / tas) - abMin;
   const liter = zeit / 60 * REISE.verbrauch + steigMin / 60 * (REISE.steigVerbrauch - REISE.verbrauch) + (A ? A.liter : 0) + REISE.rollen;
@@ -139,7 +139,7 @@ export class Navi {
     const L = this.lage(f), p = this.punkte[this.nr];
     p.nah = Math.min(p.nah, L.weit);
     // Wie weit neben der Linie? Rund um den Startplatz (5 km) und den Zielplatz (10 km) zählt es nicht: Dort fliegt man zur Platzrunde und in den Anflug.
-    const amStart = this.nr === 1 && Math.hypot(f.p[0] - L.von.x, f.p[2] - L.von.z) < 5000, amZiel = this.letztes && L.weit < 10000;
+    const jet = !!f.T.runde, amStart = this.nr === 1 && Math.hypot(f.p[0] - L.von.x, f.p[2] - L.von.z) < (jet ? 18000 : 5000), amZiel = this.letztes && L.weit < (jet ? 32000 : 10000);      // der Jet fliegt größere Bögen
     if (!f.amBoden && !amStart && !amZiel && !this.frei) this.maxAb = Math.max(this.maxAb, Math.min(Math.abs(L.ablage), L.weit));
     if (this.letztes) return null;
     if (L.weit < TREFFER * 0.6 || (L.entlang > L.lang && p.nah < 8000) || (p.nah < TREFFER && L.weit > p.nah + 400)) {

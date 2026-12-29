@@ -37,13 +37,15 @@ export class Klang {
     const filter = c.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 500;
     this.motorLaut = c.createGain(); this.motorLaut.gain.value = 0; filter.connect(this.motorLaut); this.motorLaut.connect(aus);
     this.motor = [1, 2.02].map((k, i) => { const o = c.createOscillator(); o.type = i ? 'square' : 'sawtooth'; const g = c.createGain(); g.gain.value = i ? 0.15 : 0.5; o.connect(g); g.connect(filter); o.start(); return { o, k }; });
+    // Düsentriebwerk (nur im Jet): ein hoher, singender Ton und breites Rauschen
+    const heul = c.createOscillator(), hf = c.createBiquadFilter(); heul.type = 'sawtooth'; hf.type = 'bandpass'; hf.frequency.value = 1400; hf.Q.value = 6; this.heul = heul; this.heulFilter = hf; this.heulLaut = c.createGain(); this.heulLaut.gain.value = 0; heul.connect(hf); hf.connect(this.heulLaut); this.heulLaut.connect(aus); heul.start();
     // Wind: Rauschen
     const n = c.sampleRate * 2, puffer = c.createBuffer(1, n, c.sampleRate), d = puffer.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.rauschPuffer = puffer;
     const rauschen = c.createBufferSource(); rauschen.buffer = puffer; rauschen.loop = true;
     const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 700; wf.Q.value = 0.6;
-    this.windLaut = c.createGain(); this.windLaut.gain.value = 0; rauschen.connect(wf); wf.connect(this.windLaut); this.windLaut.connect(aus); rauschen.start();
+    this.windLaut = c.createGain(); this.windLaut.gain.value = 0; rauschen.connect(wf); wf.connect(this.windLaut); { const jf = c.createBiquadFilter(); jf.type = 'lowpass'; jf.frequency.value = 420; this.duese = jf; this.dueseLaut = c.createGain(); this.dueseLaut.gain.value = 0; rauschen.connect(jf); jf.connect(this.dueseLaut); this.dueseLaut.connect(aus); } this.windLaut.connect(aus); rauschen.start();
     // Abrisswarnung: hoher Dauerton
     const horn = c.createOscillator(); horn.type = 'square'; horn.frequency.value = 2400; this.hornLaut = c.createGain(); this.hornLaut.gain.value = 0; horn.connect(this.hornLaut); this.hornLaut.connect(aus); horn.start();
   }
@@ -51,7 +53,9 @@ export class Klang {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, an = !this.stumm && !pause && !f.bruch;
     for (const m of this.motor) m.o.frequency.setTargetAtTime(Math.max(12, f.drehzahl / 60 * (f.T.turbine ? 6 : 2) * m.k), t, 0.05);    // Zweiblatt-Propeller: zwei „Schläge“ pro Umdrehung
-    this.motorLaut.gain.setTargetAtTime(an && f.drehzahl > 100 ? 0.12 + 0.3 * f.gas : 0, t, 0.08);
+    const jet = !!f.T.duese, n = Math.min(1.1, f.drehzahl / f.T.vollDreh), innen = f.stoer ? 1.6 : 1; this.heul.frequency.setTargetAtTime(500 + 1500 * n, t, 0.2); this.heulFilter.frequency.setTargetAtTime(500 + 1500 * n, t, 0.2); this.heulLaut.gain.setTargetAtTime(an && jet && f.drehzahl > 100 ? 0.012 + 0.02 * n : 0, t, 0.15);
+    this.duese.frequency.setTargetAtTime(180 + 900 * n * n, t, 0.2); this.dueseLaut.gain.setTargetAtTime(an && jet && f.drehzahl > 100 ? (0.08 + 0.5 * n * n * n) * innen : 0, t, 0.2);
+    this.motorLaut.gain.setTargetAtTime(an && !jet && f.drehzahl > 100 ? 0.12 + 0.3 * f.gas : 0, t, 0.08);
     this.windLaut.gain.setTargetAtTime(an ? Math.min(0.5, Math.pow(f.tas / 70, 2) * 0.35) : 0, t, 0.1);
     // Die Warnung kommt schon kurz vor dem Abriss, wie in echt
     const nah = !f.amBoden && f.ias > 8 && f.alpha > (f.T.caMax + f.T.caMaxKlappe * f.klappen - f.T.ca0 - f.T.caKlappe * f.klappen) / f.T.caAnstieg - 0.045;

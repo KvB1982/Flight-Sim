@@ -156,6 +156,34 @@ FLUGZEUGE.reiher = { ...FLUGZEUGE.habicht,
   kurz: 'Verkehrsflugzeug mit 72 Sitzen und zwei Turbinen. Schwer und träge: alles früh machen. Abheben mit 110 kn, Endanflug 110 bis 118 kn, nur auf den großen Flughäfen.',
   schild: ['REIHER 72', 'Lerchenwerke · Verkehrsflugzeug', 'RÄDER HÖCHSTENS 170 KN · KLAPPEN 160 KN', 'EIN MOTOR: NIE LANGSAMER ALS 100 KN', 'EIN MOTOR: BESTES STEIGEN MIT 130 KN']
 };
+// Der Kranich 320: Mittelstrecken-Jet mit zwei Düsen und 174 Sitzen (Stufe 9). 60 Tonnen, 250 Knoten im Reiseflug, 135 im Endanflug.
+// duese = Düsentriebwerke statt Propeller: Der Schub bleibt auch bei Tempo fast gleich (großes propV0), eine tote Düse bremst nur wenig.
+// stoerklappen = nach dem Aufsetzen klappen Bremsklappen auf den Flügeln hoch, und beim Bremsen hilft der Umkehrschub (Newton).
+// computer = Flugcomputer: Der Autopilot kann den ganzen Flugplan abfliegen; landung = er kann mit dem ILS auch selbst landen.
+FLUGZEUGE.kranich = { ...FLUGZEUGE.reiher,
+  name: 'Kranich 320', leer: 42500, zuladung: 13000, tank: 15000, traeg: [3200000, 4300000, 1400000],
+  flaeche: 122.6, spann: 34, tiefe: 4.2, ca0: 0.28, caMax: 1.20, caKlappe: 0.75, caMaxKlappe: 0.98, cw0: 0.0215, cwK: 0.043, cwKlappe: 0.062, cwFahrwerk: 0.019,
+  motoren: [5.95, -5.95], leistung: 32500000, propGut: 0.86, propV0: 130, propDreh: 0, propBremse: 0.25, duese: true, verbrauch: 2.2, stoerklappen: 70000, bremsMal: 0.26,
+  cmRuder: 1.7, cmDreh: -26, cnGier: -0.18, cnSeite: 0.1, cnSchiebe: 0.10, cySeite: 0.12, trimmMitte: 0.07, trimmWeg: 0.07, ruderWeichAb: 95, seiteWeichAb: 92, fahrwerkTempo: 0.12, klappenTempo: 0.08,
+  raeder: [
+    { ort: [0, -3.97, 12.25], feder: 300000, daempf: 60000, lenkt: true },
+    { ort: [3.8, -3.97, -0.75], feder: 1900000, daempf: 260000, bremst: true },
+    { ort: [-3.8, -3.97, -0.75], feder: 1900000, daempf: 260000, bremst: true }
+  ],
+  sporn: { ort: [0, -1.45, -12.6], feder: 2500000, daempf: 260000, bruchAb: 2.0 },
+  huelle: [['Flügel', 16.6, 0.7, -4], ['Flügel', -16.6, 0.7, -4], ['Triebwerk', 5.95, -3.25, 4.5], ['Triebwerk', -5.95, -3.25, 4.5], ['Bauch', 0, -2.2, 0]],
+  lastMax: 3.75, lastMin: -1.5, lastMaxKlappen: 3.0,
+  v: { abriss0: 114, abriss: 130, abheben: 142, steigen: 210, gleiten: 210, anflug: 136, klappenMax: 200, normalMax: 320, nie: 350, fahrwerkMax: 240, vEin: 110, vEinSteig: 170 },
+  reise: { tempo: 250, verbrauch: 3300, rollen: 250, reserve: 30, steigen: 2200, steigTempo: 210, steigVerbrauch: 9000, anflugVerbrauch: 3000, sinken: 1500 },
+  lagen: { steig: { gas: 1, trimm: -0.31, nick: 7.7 }, reise: { gas: 0.55, trimm: -0.6, nick: 1.9 }, sink: { gas: 0.18, trimm: -0.57, nick: 0.2 }, k30: { gas: 0.42, trimm: 0.24, nick: 2.6 },
+    k20: { gas: 0.55, trimm: 0.2, nick: 6 }, k20sink: { gas: 0.36, trimm: 0.22, nick: 3.9 }, k10: { gas: 0.52, trimm: 0.12, nick: 7 }, k10sink: { gas: 0.32, trimm: 0.19, nick: 4.8 },
+    runde: { gas: 0.5, trimm: 0.05, nick: 7.2 }, rundeSink: { gas: 0.3, trimm: 0.08, nick: 5 } },
+  trimmStart: 0, klappenStart: 1, autopilot: { langsam: 132, tempo: [135, 300], steigen: 2000, hoch: 25000 }, tempoMal: 2.1, landeMal: 2.3,
+  // die große Runde um den Flughafen (Bedeutung: rundeFuer in anflug.js) und das kleinste Tempo je Klappenstufe für den Flugcomputer
+  runde: { hoch: 2000, ab: 5000, vor: 11000, nach: 3500, eben: 13, einflug: 3500, quer: 3000, lauf: 1200, steigen: 2200, raus: 5 }, minTempo: [190, 165, 148, 137], wahl: 'Kranich 320', lizenz: 'kranich', bahnMin: 2200, cockpit: [0, 0.30, 14.6], auge: [0.53, 1.08, 14.55], heimat: 'muenchen', computer: true, landung: true,
+  kurz: 'Mittelstrecken-Jet mit 174 Sitzen. Schnell und schwer: Er braucht viele Kilometer zum Langsamwerden. Abheben mit 142 kn, Endanflug 136 bis 142 kn, Bahnen ab 2200 m.',
+  schild: ['KRANICH 320', 'Lerchenwerke · Mittelstrecke', 'RÄDER HÖCHSTENS 240 KN · KLAPPEN 200 KN', 'EIN TRIEBWERK: NIE LANGSAMER ALS 110 KN', 'EIN TRIEBWERK: BESTES STEIGEN MIT 170 KN']
+};
 // Welches Muster gehört zu einem Flugplan? (ohne Angabe die Lerche)
 export const musterVon = plan => FLUGZEUGE[plan && plan.flugzeug] || FLUGZEUGE.lerche;
 // So viele Liter passen in den Tank (ein Liter Flugbenzin wiegt 0,72 kg)

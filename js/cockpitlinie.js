@@ -4,7 +4,7 @@
 // Achsen: x = links, y = oben, z = vorn (Meter). Der Ursprung liegt da, wo FLUGZEUGE[art].cockpit ihn im Flugzeug hinstellt.
 // baueCockpitLinie(eltern, art) hat dieselben Griffe wie baueCockpit3d: gruppe, auge, zeige(an), male(f, dt, mehr); dazu kopf = wo der Kollege sitzt.
 import { TAU, clamp, leinwand, bildVon, rauschen, Eimer, lage, kiste, rolle, stabLage, platte, gitter, rundRechteck, polster, glatt, wulst, ladeTeil, einpassen, grau } from './cockpitteile.js';
-import { SchirmFlaeche, fluglage, navi, triebwerk, leiste, reserve, rechner, warnungen } from './bildschirme.js';
+import { SchirmFlaeche, fluglage, navi, triebwerk, leiste, reserve, rechner, warnungen, zustand } from './bildschirme.js';
 const THREE = window.THREE;
 
 // ---------------------------------------------------------------- Bauplan
@@ -22,6 +22,11 @@ const BAUART = {
   reiher: {
     farbe: { brett: '#50565a', huelle: 0xaeb0ac, sitz: 0x8d98b4, dunkel: 0x2b2e33 },
     schirme: [...beide(0.655, 0.072, 0.215, 0.215, fluglage), ...beide(0.41, 0.072, 0.215, 0.215, navi, 0.1), [0, 0.072, 0.205, 0.215, triebwerk, 0.1], [0.205, 0.124, 0.092, 0.095, reserve, 0.05]], raeder: [0.205, 0.012], steuer: 'horn'
+  },
+  // Kranich 320: größere Bildschirme, zwei davon in der Mitte untereinander, blaugraues Brett und ein Steuerknüppel an der Seite statt einer Säule
+  kranich: {
+    farbe: { brett: '#46586a', huelle: 0xa9b2ba, sitz: 0x5a78b0, dunkel: 0x23303f },
+    schirme: [...beide(0.662, 0.070, 0.235, 0.222, fluglage), ...beide(0.405, 0.070, 0.235, 0.222, navi, 0.1), [0, 0.086, 0.235, 0.190, triebwerk, 0.1], [0, -0.105, 0.235, 0.135, zustand, 0.3], [0.206, 0.128, 0.098, 0.090, reserve, 0.05]], raeder: [0.206, 0.012], steuer: 'knueppel', fms: [0.040, 0.585], bank: 0.375
   }
 };
 
@@ -100,7 +105,7 @@ export function baueCockpitLinie(eltern, art) {
   const rahmen = ([x, y, b, h]) => { const loch = rundRechteck(-b / 2, -h / 2, b / 2, h / 2, 0.005), r = b > 0.15 ? 0.013 : 0.008; E.schwarz.dazu(platte(rundRechteck(-b / 2 - r, -h / 2 - r, b / 2 + r, h / 2 + r, 0.013), [loch.slice().reverse()], 0.012, 0.0025), bl(x, y, -0.014)); };
   A.schirme.forEach(rahmen);
   // kleine Knöpfe unter den großen Bildschirmen, Lautsprecher und Lüftung außen
-  for (const [x, y, b, h] of A.schirme) if (b > 0.2) for (let i = 0; i < 7; i++) E.gummi.dazu(i === 0 || i === 6 ? rolle(0.007, 0.008, 0.012, 14).rotateX(Math.PI / 2) : kiste(0.016, 0.009, 0.006), bl(x + (i - 3) * b / 6.6, y - h / 2 - 0.028, -0.004));
+  for (const [x, y, b, h] of A.schirme) if (b > 0.2 && (x || A.steuer === 'horn')) for (let i = 0; i < 7; i++) E.gummi.dazu(i === 0 || i === 6 ? rolle(0.007, 0.008, 0.012, 14).rotateX(Math.PI / 2) : kiste(0.016, 0.009, 0.006), bl(x + (i - 3) * b / 6.6, y - h / 2 - 0.028, -0.004));
   // Kante des Blendschutzes: in der Mitte gerade, außen in weitem Bogen zu den Seiten herum
   const lippe = []; for (let i = -30; i <= 30; i++) { const t = i / 30, a = Math.abs(t), k = glatt((a - 0.66) / 0.34); lippe.push([Math.sign(t) * (a * 1.08), LIPPE.y - 0.045 * k, LIPPE.z - 0.27 * k * k]); }
   const LQ = [[0.03, -0.075], [-0.004, -0.072], [-0.016, -0.05], [-0.020, -0.02], [-0.014, 0.0], [0.004, 0.010], [0.03, 0.012]];
@@ -121,7 +126,7 @@ export function baueCockpitLinie(eltern, art) {
   E.brett.dazu(gitter(KS.map(([z, y]) => [-KB, -KB + 0.012, KB - 0.012, KB].map((x, i) => [x, y + (i % 3 ? 0.006 : 0), z]))));
   { const a = KS[2], b = KS[3], l = Math.hypot(a[0] - 0.12 - b[0], 0.05), z1 = a[0] - 0.13, w = Math.atan2(a[1] - b[1], a[0] - b[0]); tafel(0.285, 0.62, konsolenBild(F.brett), lage(0, -0.040, -0.08, Math.PI / 2 - w, 0, 0).multiply(lage(0, 0, 0, 0, 0, 0))); }
   // zwei Flugcomputer mit Tastatur, vorn auf der Konsole
-  const FMS = [[0.076, 'l'], [-0.076, 'r']].map(([x]) => lage(x, 0.062, 0.685, Math.PI / 2 - 0.62)); for (const m of FMS) { E.schwarz.dazu(platte(rundRechteck(-0.070, -0.085, 0.070, 0.085, 0.008), [], 0.02, 0.003), m); for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) E.dunkel.dazu(kiste(0.013, 0.009, 0.005), m.clone().multiply(lage((i - 3) * 0.0175, -0.022 - j * 0.0145, -0.004))); }
+  const FMS = [[0.076, 'l'], [-0.076, 'r']].map(([x]) => lage(x, (A.fms || [0.062])[0], (A.fms || [0, 0.685])[1], Math.PI / 2 - 0.62)); for (const m of FMS) { E.schwarz.dazu(platte(rundRechteck(-0.070, -0.085, 0.070, 0.085, 0.008), [], 0.02, 0.003), m); for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) E.dunkel.dazu(kiste(0.013, 0.009, 0.005), m.clone().multiply(lage((i - 3) * 0.0175, -0.022 - j * 0.0145, -0.004))); }
   for (const s of [1, -1]) {
     // Seitenkonsole mit Ablage, Handrad für das Bugrad, Lampe, Luftdüse
     E.brett.dazu(gitter([[0.86, 0.60, 0.2, -0.3, HINTEN].map(z => [s * 0.84, BODEN, z]), [0.86, 0.60, 0.2, -0.3, HINTEN].map(z => [s * 0.85, 0.16, z]), [0.86, 0.60, 0.2, -0.3, HINTEN].map(z => [s * 0.865, 0.185, z]), [0.86, 0.60, 0.2, -0.3, HINTEN].map(z => [s * 1.26, 0.205, z])]));
@@ -147,7 +152,7 @@ export function baueCockpitLinie(eltern, art) {
   // ================================================================ 5. Was sich bewegt
   const teil = (geo, stoff, e = gruppe) => { const m = new THREE.Mesh(geo, STOFF[stoff]); e.add(m); return m; };
   // Hebel auf der Konsole: Schub (groß, einer je Turbine), dahinter Klappen rechts und Störklappen links
-  const hebelBank = new THREE.Group(); hebelBank.position.set(0, -0.005, 0.44); gruppe.add(hebelBank); teil(polster(-0.10, -0.06, 0.09, 0.035, 0.27, 0.02), 'dunkel', hebelBank);
+  const hebelBank = new THREE.Group(); hebelBank.position.set(0, -0.005, A.bank || 0.44); gruppe.add(hebelBank); teil(polster(-0.10, -0.06, 0.09, 0.035, 0.27, 0.02), 'dunkel', hebelBank);
   const hebel = (x, hoch, griff, stoff) => { const g = new THREE.Group(); g.position.set(x, -0.03, 0); hebelBank.add(g); teil(kiste(0.007, hoch, 0.02).translate(0, hoch / 2, 0), 'metall', g); teil(griff.translate(0, hoch, 0), stoff, g); return g; };
   const schub = [0.026, -0.026].map(x => hebel(x, 0.15, polster(-0.018, -0.016, 0.018, 0.016, 0.040, 0.008), 'schwarz')), klappe = hebel(-0.095, 0.11, kiste(0.036, 0.014, 0.022), 'weiss'), stoer = hebel(0.095, 0.10, rolle(0.012, 0.012, 0.03, 12).rotateZ(Math.PI / 2), 'metall');
   const trimm = [1, -1].map(s => { const r = teil(rolle(0.095, 0.095, 0.014, 32).rotateZ(Math.PI / 2), 'schwarz'); r.position.set(s * (KB + 0.010), -0.06, 0.42); teil(kiste(0.016, 0.03, 0.012).translate(0, 0.075, 0), 'weiss', r); return r; });
@@ -161,12 +166,18 @@ export function baueCockpitLinie(eltern, art) {
     for (const d of [1, -1]) { teil(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.04, 0, 0], [0.10, -0.022, 0], [0.145, 0, 0], [0.160, 0.05, -0.005], [0.150, 0.105, -0.012]].map(([a, b, c]) => new THREE.Vector3(d * a, b, c))), 24, 0.016, 12), 'schwarz', horn); teil(new THREE.SphereGeometry(0.018, 12, 10).translate(d * 0.150, 0.107, -0.012), 'schwarz', horn); teil(rolle(0.005, 0.005, 0.01, 8).rotateX(Math.PI / 2).translate(d * 0.152, 0.095, -0.03), d > 0 ? 'rot' : 'metall', horn); }
     return { saeule, horn };
   }) : [];
+  // Steuerknüppel auf der Seitenkonsole (wie bei einem Computerspiel), daneben ein ausklappbarer Tisch
+  const knueppel = A.steuer === 'knueppel' ? [1, -1].map(s => {
+    const g = new THREE.Group(); g.position.set(s * 0.955, 0.205, 0.33); gruppe.add(g); teil(rolle(0.042, 0.055, 0.03, 22), 'schwarz', g); const k = new THREE.Group(); k.position.y = 0.02; g.add(k);
+    teil(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0.05, -0.004], [0, 0.10, 0.006], [0, 0.145, 0.026]].map(p => new THREE.Vector3(...p))), 18, 0.019, 12), 'schwarz', k); teil(new THREE.SphereGeometry(0.024, 14, 10).scale(1, 1.1, 1.25).translate(0, 0.150, 0.030), 'schwarz', k); teil(rolle(0.007, 0.007, 0.01, 10).translate(s * -0.010, 0.177, 0.026), 'rot', k);
+    const tisch = teil(polster(-0.15, -0.008, 0.13, 0.008, 0.38, 0.006), 'dunkel'); tisch.position.set(s * AUGE[0], -0.03, 0.44); return k;
+  }) : [];
   const pedale = []; for (const x of [AUGE[0], -AUGE[0]]) for (const s of [1, -1]) { const p = new THREE.Group(); p.position.set(x + s * 0.11, BODEN + 0.02, 0.80); gruppe.add(p); teil(kiste(0.095, 0.15, 0.014).translate(0, 0.10, 0).rotateX(-0.4), 'metall', p); for (const h of [0.05, 0.085, 0.12, 0.155]) teil(kiste(0.085, 0.009, 0.008).translate(0, h, -0.010).rotateX(-0.4), 'gummi', p); teil(kiste(0.02, 0.2, 0.02).translate(0, 0.05, 0.06), 'schwarz', p); pedale.push({ p, seite: s }); }
 
   const C = { gruppe, da: true, auge: AUGE, kopf: [-AUGE[0] - 0.01, AUGE[1] - 0.135, AUGE[2] - 0.09], zeige: an => { gruppe.visible = an; }, ort: () => [] };
   C.male = (f, dt, mehr) => {
     if (!gruppe.visible) return; const R = f.ruder || { hoehe: 0, quer: 0, seite: 0 };
-    for (const h of hoerner) { h.saeule.rotation.x = -0.14 * clamp(R.hoehe, -1, 1); h.horn.rotation.z = clamp(R.quer, -1, 1) * 0.8; } for (const { p, seite } of pedale) p.position.z = 0.80 - seite * clamp(R.seite, -1, 1) * 0.05 + (f.bremse || 0) * 0.02;
+    for (const h of hoerner) { h.saeule.rotation.x = -0.14 * clamp(R.hoehe, -1, 1); h.horn.rotation.z = clamp(R.quer, -1, 1) * 0.8; } for (const k of knueppel) { k.rotation.x = -0.3 * clamp(R.hoehe, -1, 1); k.rotation.z = 0.3 * clamp(R.quer, -1, 1); } for (const { p, seite } of pedale) p.position.z = 0.80 - seite * clamp(R.seite, -1, 1) * 0.05 + (f.bremse || 0) * 0.02;
     schub.forEach((g, i) => { g.rotation.x = -0.6 + 1.05 * clamp(f.gas, 0, 1) - (f.segel && f.segel[i] ? 0.25 : 0); }); klappe.rotation.x = 0.4 - 0.85 * clamp(f.klappen, 0, 1); stoer.rotation.x = f.stoer ? -0.4 : 0.35; for (const r of trimm) r.rotation.x = (f.trimm || 0) * 8;
     radHebel.position.y = f.fahrwerkRaus ? -0.032 : -0.004; const farbe = f.fahrwerk > 0.98 ? 0x35e05a : f.fahrwerk < 0.02 ? 0x22262a : 0xf0b020; for (const m of lampen) m.material.color.setHex(farbe);
     { const W = warnungen(f), blink = (C.uhr = (C.uhr || 0) + dt) % 0.8 < 0.5; for (const { m, k } of warn) m.material.color.setHex(W.some(w => w[1] === (k ? '#ffd23a' : '#ff4136')) && blink ? (k ? 0xffb020 : 0xff2a1a) : k ? 0x4a3210 : 0x4a1512); }

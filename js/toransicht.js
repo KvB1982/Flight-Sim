@@ -1,9 +1,10 @@
 // Flugsimulator – die Knöpfe zur Abfertigung am Tor (js/abfertigung.js): oben die Uhr, unten die Dienste, in der Mitte die Frage,
 // wenn etwas schiefgeht. Dazu der Dienstplan auf der Karriere-Seite und die Auswertung nach jedem Flug (js/umlauf.js).
 import { DIENSTE, PLAN_MIN } from './abfertigung.js';
-import { flugJetzt, uhrText, spaet, luftBisNacht, NACHTRUHE, PUENKTLICH, GEHALT, FLUEGE } from './umlauf.js';
+import { flugJetzt, uhrText, spaet, luftBisNacht, NACHTRUHE, PUENKTLICH, GEHALT, FLUEGE, FIRMEN } from './umlauf.js';
 import { platzVon } from './region.js';
 import { WETTER } from './atmosphaere.js';
+import { FLUGZEUGE } from './flugzeuge.js';
 
 const el = (tag, cls, text, eltern) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (eltern) eltern.appendChild(e); return e; };
 const euro = n => Math.round(n).toLocaleString('de-DE') + ' €', ZEIT = { tag: '☀️ Tag', abend: '🌆 Abend', nacht: '🌙 Nacht' };
@@ -40,10 +41,10 @@ export class TorAnsicht {
 
 // Der Dienstplan auf der Karriere-Seite. U = der laufende Umlauf oder null. tu = { neu(), weiter(), abgeben() }
 export function maleDienstplan(k, U, tu) {
-  el('h2', '', 'Dienst bei der Seeadler', k);
+  el('h2', '', U ? `Dienst bei der ${FIRMEN[U.art || 'reiher']}` : 'Dienst bei der Fluggesellschaft', k);
   if (!U) {
     el('p', '', `Ein ganzer Arbeitstag: vier Linienflüge, dazwischen fertigst du die Maschine am Boden ab. Um ${uhrText(NACHTRUHE)} Uhr beginnt die Nachtruhe. ${euro(GEHALT.flug)} je Flug, dazu bis zu ${euro(GEHALT.puenktlich + GEHALT.froh)} Bonus.`, k);
-    el('button', 'an', '🗓️ Dienst beginnen', k).onclick = tu.neu; return;
+    const w = el('div', 'wahl', null, k); for (const a of [...tu.mit].reverse()) el('button', 'an', `🗓️ Dienst mit dem ${FLUGZEUGE[a].name}`, w).onclick = () => tu.neu(a); return;
   }
   const p = el('div', 'dPlan', null, k);
   U.fluege.forEach((F, i) => {

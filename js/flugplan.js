@@ -10,7 +10,7 @@
 import { FT, GRAD } from './flugzeuge.js';
 import { PLAETZE, ORTE, SEEN, GIPFEL, platzVon, platzWelt, bahnBeiWind, bahnKurs, bodenHoehe, NN, NM } from './region.js';
 import { rechne, kursVon, wickel, grad3, FEUER } from './navigation.js';
-import { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, reiseGas, IST_ANFLUG, abflug } from './anflug.js';
+import { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, reiseGas, IST_ANFLUG, abflug, rundeFuer } from './anflug.js';
 export { RUNDE_HOCH, RUNDE_AB, RUNDE_VOR, RUNDE_NACH, EBEN_VOR, bahnOrt, fussMeer, IST_ANFLUG };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -97,17 +97,17 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
   if (!B.length || !S || !Z) return { ok: false, R, stuecke: [], zeilen: [], zeit: 0, liter: 0, weit: 0 };
   const hS = S.meer / FT, hZ = Z.meer / FT, k = REISE.steigTempo / R.tas;        // k: Im Steigflug kommt man nur so viel voran wie im Reiseflug mal k
   const anfang = [0]; for (const b of B) anfang.push(anfang[anfang.length - 1] + b.strecke);
-  const D = anfang[B.length], eben = Math.max(0, D - Math.min(EBEN_VOR, D / 3));
+  const D = anfang[B.length], RU = rundeFuer(R.muster), SINK = REISE.sinken || SINKEN, eben = Math.max(0, D - Math.min(RU.eben, D / 3));
   // Wo ist die Reisehöhe h erreicht? Vom Start aus Bein für Bein vorwärts gehen, bis die Steigzeit verbraucht ist.
   const steigEnde = h => { let t = Math.max(0, h - hS) / REISE.steigen; for (let i = 0; i < B.length; i++) { const kann = t * B[i].grund * k / 60; if (kann <= B[i].strecke) return anfang[i] + kann; t -= B[i].strecke / (B[i].grund * k) * 60; } return Infinity; };
   // Wo muss der Sinkflug beginnen? Von der Stelle „eben“ aus rückwärts gehen, bis die Sinkzeit verbraucht ist.
   const sinkAnfang = (h, hUnten) => {
-    let t = Math.max(0, h - hUnten) / SINKEN, s = eben;
+    let t = Math.max(0, h - hUnten) / SINK, s = eben;
     for (let i = B.length - 1; i >= 0; i--) { if (s <= anfang[i]) continue; const stueck = s - anfang[i], kann = t * B[i].grund / 60; if (kann <= stueck) return s - kann; t -= stueck / B[i].grund * 60; s = anfang[i]; }
     return -Infinity;
   };
   // Ist die Strecke zu kurz, um so hoch zu steigen und wieder herunterzukommen? Dann die höchste Höhe suchen, die noch geht.
-  const hRunde = auf100(hZ + RUNDE_HOCH);
+  const hRunde = auf100(hZ + RU.hoch);
   let hoch = Math.max(plan.hoehe, hS), gekuerzt = false;
   const passt = h => steigEnde(h) <= sinkAnfang(h, Math.min(hRunde, h)) + 1e-9;
   if (!passt(hoch)) { gekuerzt = true; let a = hS, b = hoch; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (passt(m)) a = m; else b = m; } hoch = a; }
@@ -131,10 +131,10 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
     const mitte = (a.s + e.s) / 2, i = ortBei(mitte).i, b = B[i];
     const art = mitte < sToc ? 'steig' : mitte > sTod && hoch > hUnten + 1 ? 'sink' : 'reise';
     const grund = b.grund * (art === 'steig' ? k : 1), min = lang / grund * 60, je = art === 'steig' ? REISE.steigVerbrauch : REISE.verbrauch;
-    const h1 = art === 'steig' ? Math.min(hoch, h + min * REISE.steigen) : art === 'sink' ? Math.max(hUnten, h - min * SINKEN) : h;
+    const h1 = art === 'steig' ? Math.min(hoch, h + min * REISE.steigen) : art === 'sink' ? Math.max(hUnten, h - min * SINK) : h;
     const A = ortBei(a.s), E = ortBei(e.s);
     stuecke.push({ art, name: NAME[art], bein: i, von: a.name, nach: e.name, nachPunkt: b.nach.name, s0: a.s, s1: e.s, lang, t0: t, t1: t + min, min, h0: h, h1, kurs: b.kurs, steuer: b.steuer, vor: b.vor, grund,
-      ias: art === 'steig' ? REISE.steigTempo : REISE.tempo, steig: art === 'steig' ? REISE.steigen : art === 'sink' ? -SINKEN : 0, liter0: liter, liter1: liter + min / 60 * je, je,
+      ias: art === 'steig' ? REISE.steigTempo : REISE.tempo, steig: art === 'steig' ? REISE.steigen : art === 'sink' ? -SINK : 0, liter0: liter, liter1: liter + min / 60 * je, je,
       x0: A.x, z0: A.z, x1: E.x, z1: E.z, sicher: auf100(b.hoch + 1000), gelaende: b.hoch });
     t += min; liter += min / 60 * je; h = h1;
   }
@@ -172,7 +172,7 @@ export function flugplan(plan, wind = { aus: 0, kn: 0 }) {
   const hinweise = [...R.hinweise];
   if (gekuerzt) hinweise.push({ art: 'warn', text: `Die Strecke ist zu kurz für ${plan.hoehe} ft: Mehr als ${Math.floor(hoch / 100) * 100} ft schaffst du nicht, bevor du wieder sinken musst. Plane tiefer.` });
   zeilen.sort((a, b) => a.zeit - b.zeit);
-  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, abflug: abflug(S, B[0].nach, wind, hoch, R.muster.tempoMal), hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
+  return { ok: R.ok, R, stuecke, zeilen, funk, zeit: t, liter, weit, strecke: D, anflug: AN, abflug: abflug(S, B[0].nach, wind, hoch, R.muster.tempoMal, RU), hoch, gekuerzt, hStart: hS, hZiel: hZ, hRunde: hUnten, start: S, ziel: Z, bahnStart: S.bahnen[bahnBeiWind(S, wind.aus * GRAD, wind.kn)], bahnZiel: Z.bahnen[bz],
     tas: R.tas, muster: R.muster, tank, reserve: REISE.reserve / 60 * REISE.verbrauch, noetig: R.noetig, hinweise, wind };
 }
 

@@ -5,7 +5,7 @@
 //
 // Ein neuer Job ist ein Eintrag in JOBS, eine neue Lizenz ein Eintrag in LIZENZEN.
 import { PLAETZE, platzVon, ORTE, SEEN, hoechstesZwischen, NN, NM } from './region.js';
-import { FT, literVoll } from './flugzeuge.js';
+import { FT, literVoll, FLUGZEUGE } from './flugzeuge.js';
 import { rechne, punktVon } from './navigation.js';
 import { flugplan } from './flugplan.js';
 import { routen } from './routen.js';
@@ -39,6 +39,8 @@ export const JOBS = {
   charter: { name: 'Charterflug', gast: true, brauch: 'habicht', satz: 2.2, art: 'hin', weit: [75, 240], flugzeug: 'habicht', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft', 'schoen'], texte: [['⚽', 'Eine Fußballmannschaft nach {ziel}', 'Die halbe jedenfalls. Die andere Hälfte fährt Bus und ärgert sich.'], ['🎬', 'Filmteam nach {ziel}', 'Fünf Leute, neun Koffer und eine Kamera, die niemand außer ihnen anfassen darf.'], ['🏥', 'Spenderorgan nach {ziel}', 'Eine Kühlbox, ein Arzt, und in der Klinik läuft schon die Uhr.']] },
   linie: { name: 'Linienflug', gast: true, brauch: 'reiher', satz: 1.6, art: 'hin', weit: [85, 260], flugzeug: 'reiher', nurGross: true, vonGross: true, firma: true, hoehe: 8000, bitten: ['sanft', 'ruhig', 'eilig'], texte: [['🛫', 'Seeadler 214 nach {ziel}', '68 Fluggäste, ein Dackel und eine Torte auf Platz 4A.'], ['🛫', 'Seeadler 37 nach {ziel}', 'Der frühe Flug: Alle sind müde, und der Kaffee ist heiß.'],
     ['🛫', 'Seeadler 508 nach {ziel}', 'Eine Schulklasse sitzt hinten. Es wird gesungen.'], ['🛫', 'Seeadler 121 nach {ziel}', 'Ausgebucht. In {ziel} warten schon die nächsten.']] },
+  jet: { name: 'Jetflug', gast: true, brauch: 'kranich', satz: 2.0, art: 'hin', weit: [110, 330], flugzeug: 'kranich', nurGross: true, vonGross: true, firma: true, hoehe: 11000, bitten: ['sanft', 'ruhig', 'eilig'], texte: [['🛩️', 'Alpenflug 1802 nach {ziel}', '174 Sitze, 171 besetzt. Drei haben den Wecker überhört.'], ['🛩️', 'Alpenflug 77 nach {ziel}', 'Ein Orchester an Bord. Die Kontrabässe haben eigene Plätze.'],
+    ['🛩️', 'Alpenflug 440 nach {ziel}', 'Ferienbeginn. Hinten fragt schon jemand, wann wir da sind.'], ['🛩️', 'Alpenflug 963 nach {ziel}', 'Eine Hochzeitsgesellschaft. Das Kleid hängt in der Garderobe und darf nicht knittern.']] },
   nachtpost: { name: 'Nachtpost', brauch: 'nacht', satz: 1.6, art: 'hin', zeit: 'nacht', nurAsphalt: true, bitten: ['eilig', 'sanft'], texte: [['🌙', 'Nachtpost nach {ziel}', 'Morgen früh um sechs muss alles sortiert sein.'], ['🗞️', 'Die Morgenzeitung nach {ziel}', 'Druckfrisch und noch warm.']] },
   kurier: { name: 'Schlechtwetter-Kurier', brauch: 'instrumente', satz: 2.1, art: 'hin', wetter: 'tief', nurGross: true, bitten: ['schoen', 'sanft'], texte: [['🌧️', 'Eilkurier nach {ziel}', 'Bei diesem Wetter fliegt sonst niemand. Du landest mit dem ILS.'], ['🏥', 'Medizin nach {ziel}', 'Die Wolken hängen tief, aber die Klinik wartet.']] }
 };
@@ -63,7 +65,10 @@ export const LIZENZEN = [
     wenn: [brauchtLizenz('bussard', 'Bussard 36'), brauchtLizenz('instrumente', 'Instrumentenflug'), { text: 'Ruf 50', ist: K => K.ruf, soll: 50 }], pruefung: { aufgabe: 'einmotorig', sterne: 2, name: 'Prüfung: Mit einem Motor' } },
   { id: 'reiher', bild: '✈️', name: 'Verkehrspilot: Reiher 72', kosten: 2500, text: 'Zwanzig Tonnen, zwei Turbinen, 72 Sitze. Die Fluggesellschaft Seeadler sucht Erste Offiziere.', bringt: 'Linienflüge von den großen Flughäfen aus. Sprit und Gebühren zahlt die Fluggesellschaft, der Reiher 72 auch im freien Flug',
     wenn: [brauchtLizenz('habicht', 'Berufspilot: Habicht 58'), { text: 'Ruf 60', ist: K => K.ruf, soll: 60 }],
-    pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Reiher 72', text: 'Von München nach Stuttgart, noch ohne Fluggäste. Alles dauert länger als gewohnt: früh sinken, früh langsam werden.', punkte: ['muenchen', 'o:Augsburg', 'stuttgart'], hoehe: 9000, bitte: 'sanft', flugzeug: 'reiher' } }
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Reiher 72', text: 'Von München nach Stuttgart, noch ohne Fluggäste. Alles dauert länger als gewohnt: früh sinken, früh langsam werden.', punkte: ['muenchen', 'o:Augsburg', 'stuttgart'], hoehe: 9000, bitte: 'sanft', flugzeug: 'reiher' } },
+  { id: 'kranich', bild: '🛩️', name: 'Jetpilot: Kranich 320', kosten: 4000, text: 'Sechzig Tonnen, zwei Düsen, 250 Knoten. Der Flugcomputer fliegt den Plan, und mit dem ILS landet der Jet sogar selbst.', bringt: 'Jetflüge und ganze Dienste mit dem Kranich 320 bei der Alpenflug, der Kranich auch im freien Flug',
+    wenn: [brauchtLizenz('reiher', 'Verkehrspilot: Reiher 72'), { text: 'Fünf Linienflüge', ist: K => (K.je.linie || 0) + (K.je.umlauf || 0), soll: 5 }, { text: 'Ruf 70', ist: K => K.ruf, soll: 70 }],
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Kranich 320', text: 'Von München nach Stuttgart, ohne Fluggäste. Starte von Hand, dann probier den Flugcomputer aus. Landen darfst du selbst oder zusehen.', punkte: ['muenchen', 'o:Augsburg', 'stuttgart'], hoehe: 12000, bitte: 'sanft', flugzeug: 'kranich' } }
 ];
 export const lizenzVon = id => LIZENZEN.find(L => L.id === id);
 export const kannAnmelden = (K, L) => !K.lizenzen[L.id] && L.wenn.every(b => b.ist(K) >= b.soll) && K.geld >= L.kosten;
@@ -88,16 +93,16 @@ export function baueAus(K, id) {
 const wuerfel = saat => () => { saat = (saat * 1664525 + 1013904223) % 4294967296; return saat / 4294967296; };
 const nimm = (liste, w) => liste[Math.floor(w() * liste.length)];
 const MILD = ['ruhig', 'ruhig', 'leicht', 'seite'];
-const istZiel = (P, T, K) => (!T.nurAsphalt || P.belag !== 'gras') && (!T.nurGross || P.gross) && (!P.tal || (K.ruf >= 50 && !T.wetter && !T.zeit));
+const istZiel = (P, T, K) => (!T.nurAsphalt || P.belag !== 'gras') && (!T.nurGross || P.gross) && (!T.flugzeug || P.lang >= (FLUGZEUGE[T.flugzeug].bahnMin || 0)) && (!P.tal || (K.ruf >= 50 && !T.wetter && !T.zeit));
 // Den Plan fertig machen: Höhe über allen Bergen, und zu kurz zum Steigen darf die Strecke auch nicht sein. null = geht nicht
 function planFuer(ids, wetter, flugzeug, mindestens = 4000) {
-  const punkte = ids.map(punktVon), hoehe = Math.max(mindestens, rechne({ punkte, hoehe: 4000, sprit: Infinity, flugzeug }).mindest); if (hoehe > (flugzeug === 'reiher' ? 13000 : 9000)) return null;
+  const punkte = ids.map(punktVon), hoehe = Math.max(mindestens, rechne({ punkte, hoehe: 4000, sprit: Infinity, flugzeug }).mindest); if (hoehe > (flugzeug === 'kranich' ? 20000 : flugzeug === 'reiher' ? 13000 : 9000)) return null;
   const plan = { punkte, hoehe, sprit: Infinity, flugzeug }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 0.86 * literVoll(flugzeug)) return null;
   const F = flugplan(plan, WETTER[wetter]); return !F.stuecke.length || F.gekuerzt ? null : { hoehe, R };
 }
 // kunde = ein Stammkunde (js/kunden.js) oder null
 export function baueJob(K, typ, w, kunde = null) {
-  const T = JOBS[typ], S = platzVon(K.ort), wetter = T.wetter || nimm(T.zeit ? ['ruhig', 'leicht'] : MILD, w); let ids, wo; if (T.vonGross && !S.gross) return null;      // Linienflüge gibt es nur an den großen Flughäfen
+  const T = JOBS[typ], S = platzVon(K.ort), wetter = T.wetter || nimm(T.zeit ? ['ruhig', 'leicht'] : MILD, w); let ids, wo; if (T.vonGross && (!S.gross || S.lang < (FLUGZEUGE[T.flugzeug].bahnMin || 0))) return null;      // Linienflüge gibt es nur an den großen Flughäfen
   if (T.art === 'hin') {
     const ziele = PLAETZE.filter(P => { const d = Math.hypot(P.mx - S.mx, P.mz - S.mz) / 1000; const [von, bis] = T.weit || [18, S.id === 'nuernberg' ? 170 : 115]; return P !== S && d > von && d < bis && istZiel(P, T, K); }); if (!ziele.length) return null;      // Nürnberg liegt weit draußen
     // nahe Plätze kommen öfter dran als ferne
@@ -116,9 +121,9 @@ export function baueJob(K, typ, w, kunde = null) {
 export function neuesBrett(K) {
   const w = wuerfel(K.saat = (K.saat * 31 + 17) % 1000003), arten = Object.keys(JOBS).filter(t => hat(K, JOBS[t].brauch)), brett = [], platz = hatAusbau(K, 'anzeige') ? 5 : 4;
   // Nach dem Botenflug kommt einer der gut bezahlten Jobs, danach alles bunt gemischt
-  const misch = l => l.map(t => [w(), t]).sort((a, b) => a[0] - b[0]).map(q => q[1]), rest = arten.filter(t => t !== 'bote'), teuer = misch(rest.filter(t => ['linie', 'reise', 'charter', 'nachtpost', 'kurier'].includes(t))).slice(0, 1);
-  const linie = arten.includes('linie') ? ['linie'] : [];      // wer den Reiher fliegen darf, findet an jedem großen Flughafen einen Linienflug
-  const reihe = ['bote', ...linie, ...teuer.filter(t => t !== 'linie'), ...misch(rest.filter(t => !teuer.includes(t))), ...Array.from({ length: 24 }, () => nimm(arten, w))];
+  const misch = l => l.map(t => [w(), t]).sort((a, b) => a[0] - b[0]).map(q => q[1]), rest = arten.filter(t => t !== 'bote'), teuer = misch(rest.filter(t => ['linie', 'jet', 'reise', 'charter', 'nachtpost', 'kurier'].includes(t))).slice(0, 1);
+  const linie = ['jet', 'linie'].filter(t => arten.includes(t));      // wer den Reiher fliegen darf, findet an jedem großen Flughafen einen Linienflug
+  const reihe = ['bote', ...linie, ...teuer.filter(t => !linie.includes(t)), ...misch(rest.filter(t => !teuer.includes(t) && t !== 'jet')), ...Array.from({ length: 24 }, () => nimm(arten, w))];
   // Etwa jedes zweite Angebot kommt von einem Stammkunden, jeder hat höchstens eins
   const wer = t => { const wahl = KUNDEN.filter(k => k.jobs[t] && !brett.some(b => b.kunde === k.id)), zahl = w(); return wahl.length && zahl < 0.5 ? wahl[Math.floor(zahl * 2 * wahl.length)] : null; };
   for (const t of reihe) { if (brett.length >= platz) break; for (let i = 0; i < 4; i++) { const k = wer(t), j = baueJob(K, t, w, k); if (j && !brett.some(b => b.name === j.name || b.punkte.join() === j.punkte.join())) { brett.push(j); break; } } }
@@ -130,7 +135,7 @@ export function neuesBrett(K) {
 export const suchPreis = K => K.frei !== false ? 0 : PREIS.suche;
 export function andereAngebote(K) { const p = suchPreis(K); if (K.geld < p) return false; if (p) bucht(K, 'Andere Angebote gesucht', -p); K.frei = false; neuesBrett(K); return true; }
 // Einen Job in der Luft abbrechen: verflogener Sprit und ein Punkt Ruf (bei einer Prüfung nur der Sprit). K.nachricht steht einmal auf der Karriere-Seite.
-const FIRMA = job => job.typ === 'linie' || job.flugzeug === 'reiher';      // Sprit und Gebühren zahlt die Fluggesellschaft
+const FIRMA = job => job.typ === 'linie' || job.flugzeug === 'reiher' || job.flugzeug === 'kranich';      // Sprit und Gebühren zahlt die Fluggesellschaft
 export function brichAb(K, job, liter, neuGeladen) {
   if (FIRMA(job)) liter = 0;
   // Im Umlauf kostet Umkehren vor allem Zeit: Der Flug bleibt im Dienstplan, die Uhr ist aber weitergelaufen
@@ -146,8 +151,9 @@ export function aufraeumen(speicher) { const K = lade(speicher); if (!K.laeuft) 
 
 // ---------------------------------------------------------------- Für den Dienstplan (js/umlauf.js)
 // Einen Linienflug von Platz a nach Platz b planen, mit der ersten Route, die geht. null = keine
-export function baueFlug(a, b, wetter, zeit) {
-  for (const r of routen(a, b, 8000, WETTER[wetter])) { const P = r.ids.length < 5 && planFuer(r.ids, wetter, 'reiher', 8000); if (P) return { punkte: r.ids, hoehe: P.hoehe, wetter, zeit, min: Math.round(P.R.zeit), nm: Math.round(P.R.weit) }; }
+export function baueFlug(a, b, wetter, zeit, art = 'reiher') {
+  const hoch = art === 'kranich' ? 11000 : 8000;
+  for (const r of routen(a, b, hoch, WETTER[wetter])) { const P = r.ids.length < 5 && planFuer(r.ids, wetter, art, hoch); if (P) return { punkte: r.ids, hoehe: P.hoehe, wetter, zeit, min: Math.round(P.R.zeit), nm: Math.round(P.R.weit) }; }
   return null;
 }
 export const merkeLohn = (K, text, betrag) => bucht(K, text, betrag);

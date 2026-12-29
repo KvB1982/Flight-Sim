@@ -44,6 +44,15 @@ BAU.reiher = {
   ],
   lampen: { rot: [12.95, 1.62, 0.6], gruen: [-12.95, 1.62, 0.6], blitzL: [12.95, 1.62, 0.2], blitzR: [-12.95, 1.62, 0.2], dreh: [0, 5.95, -13.7], lande: [0, -1.2, 10.7], heck: [0, 0.8, -14.6] }
 };
+BAU.kranich = {
+  cockpit: [0, 0, 0], breit: 2.3, nase: 5, eigeneFarben: true, propeller: [],
+  beine: [
+    { ort: [0, -1.75, 12.25], lang: 1.82, r: 0.4, achse: 'x', winkel: -1.6, seite: 0, dick: 2.4, zwilling: 0.24 },
+    { ort: [3.55, -1.05, -0.75], lang: 2.34, r: 0.58, achse: 'z', winkel: -1.62, seite: 1, dick: 3.6, zwilling: 0.42 },
+    { ort: [-3.55, -1.05, -0.75], lang: 2.34, r: 0.58, achse: 'z', winkel: 1.62, seite: -1, dick: 3.6, zwilling: 0.42 }
+  ],
+  lampen: { rot: [16.7, 0.9, -3.4], gruen: [-16.7, 0.9, -3.4], blitzL: [16.75, 0.9, -4.2], blitzR: [-16.75, 0.9, -4.2], dreh: [0, 2.35, 1.5], lande: [0, -2.4, 12.8], heck: [0, 1.1, -20] }
+};
 const ebenen = (breit, [ox, oy, oz] = [0, 0, 0], nase = 0.93) => [[1, 0, 0, -breit], [-1, 0, 0, -breit], [0, 1, 0, -1.25], [0, -1, 0, nase > 2 ? -3 : -0.56], [0, 0, 1, -nase], [0, 0, -1, -1.32]].map(([a, b, c, d]) => new THREE.Plane(new THREE.Vector3(a, b, c), d - a * ox - b * oy - c * oz));
 
 const lack = farbe => new THREE.MeshPhongMaterial({ color: farbe, specular: 0x333333, shininess: 40 });
@@ -85,7 +94,7 @@ const lade = art => new Promise(ok => new GLTFLoader().load(new URL(`../modelle/
 export function baueReiseflugzeug(art) {
   const A = BAU[art], KABINE = ebenen(A.breit, FLUGZEUGE[art].cockpit, A.nase), KABINE_WELT = KABINE.map(e => e.clone()), IM_COCKPIT = new THREE.Vector3(...A.cockpit);
   const g = new THREE.Group(), haupt = new THREE.Group(); g.add(haupt); g.visible = false;
-  const M = { metall: lack(0x8d949c), blank: lack(0xc9cdd2), gummi: new THREE.MeshLambertMaterial({ color: 0x1d1f22 }), haut: lack(0xd6d8dc), bauch: lack(0x0d4a56) };
+  const M = { metall: lack(0x8d949c), blank: lack(0xc9cdd2), gummi: new THREE.MeshLambertMaterial({ color: 0x1d1f22 }), haut: lack(0xd6d8dc), bauch: lack(art === 'kranich' ? 0xc3c8cd : 0x0d4a56) };
   const beine = A.beine.map(B => { const b = baueBein(B, M); haupt.add(b.gel); return b; });
   const props = A.propeller.map(P => {
     const g = new THREE.Group(); g.position.set(...P.ort); haupt.add(g);
@@ -113,7 +122,7 @@ export function baueReiseflugzeug(art) {
       g.position.set(...f.p); g.quaternion.set(...f.q);
       if (Z.kabine) { g.updateMatrixWorld(true); KABINE_WELT.forEach((e, i) => e.copy(KABINE[i]).applyMatrix4(g.matrixWorld)); }
       const R = f.T.ruderMax, wH = f.ruder.hoehe * R.hoehe + f.trimm * 0.1, wQ = f.ruder.quer * R.quer, wK = -f.klappen * 32 * Math.PI / 180, T = Z.T;
-      if (T) { um(T.hoeheL, wH); um(T.hoeheR, wH); um(T.querR, wQ); um(T.querL, -wQ); um(T.seite, f.ruder.seite * R.seite); um(T.klappeL, wK); um(T.klappeR, wK); }
+      if (T) { um(T.hoeheL, wH); um(T.hoeheR, wH); um(T.querR, wQ); um(T.querL, -wQ); um(T.seite, f.ruder.seite * R.seite); um(T.klappeL, wK); um(T.klappeR, wK); if (T.aussenL) { um(T.aussenL, wK); um(T.aussenR, wK); } }
       // Jeder Propeller dreht für sich: Ein toter Motor dreht nur im Fahrtwind mit, in Segelstellung steht er still und zeigt die schmale Kante nach vorn
       props.forEach((p, i) => {
         const zwei = props.length > 1, seg = zwei && f.segel[i], n = seg ? 0 : zwei && f.triebwerk[i] < 0.02 ? Math.min(260, f.ias * 4) : f.drehzahl, b = T && T[p.P.blatt];

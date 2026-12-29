@@ -164,6 +164,9 @@ export function schritt(f, e, dt, welt) {
     const jeder = schub / 2, voll = leistung / T.leistung; schub = 0;
     T.motoren.forEach((x, i) => { const k = f.triebwerk[i], s = jeder * k - stau * (T.propBremse || 1) * (f.segel[i] ? 0.02 : 0.28 * Math.max(0, 1 - 3 * voll * k)); schub += s; einseitig -= x * s; });
   }
+  // Jet nach dem Aufsetzen: Bremsklappen hoch (sie drücken das Flugzeug auf die Räder), und solange man bremst, blasen die Düsen nach vorn
+  f.stoer = !!T.stoerklappen && f.amBoden && f.gas < 0.15 && vVor > (f.stoer ? 12 : 30) && (f.stoer || f.bremse > 0.2);
+  if (f.stoer) { kraft[1] -= A * 0.7; kraft[2] -= stau * S * 0.07 + (f.bremse > 0.2 && vVor > 25 ? T.stoerklappen : 0); }
   kraft[2] += schub;
   if (dreh > 0) f.sprit = Math.max(0, f.sprit - T.verbrauch * (0.08 + 0.92 * leistung / T.leistung) * (T.motoren ? (f.triebwerk[0] + f.triebwerk[1]) / 2 : 1) * dt);
   f.drehzahl = dreh > 0 ? dreh + (1 - f.gas) * vVor * 6 : Math.min(900, vVor * 12);
@@ -234,7 +237,7 @@ export function schritt(f, e, dt, welt) {
     // Rollt das Rad, richten sich die Borsten nach reifenLang Metern neu aus – deshalb zählt beim Fahren der Winkel zur
     // Fahrtrichtung (Schräglauf), und im Stand hält der Reifen wie festgeklebt, bis die Kraft zu groß wird und er rutscht.
     const hart = T.reifenHart * N, ruhe = T.reifenDaempf * N / (1 + vLang * vLang);
-    const haltQ = T.reifenHalt * N, haltL = N * (0.02 + (rad.bremst ? 0.65 * f.bremse : 0));
+    const haltQ = T.reifenHalt * N, haltL = N * (0.02 + (rad.bremst ? (T.bremsMal || 0.65) * f.bremse : 0));
     let zq = f.radQuer[i] + (vQuer - Math.abs(vLang) * f.radQuer[i] / T.reifenLang) * dt, zl = f.radLang[i] + vLang * dt;
     if (hart > 1) { zq = clamp(zq, -haltQ / hart, haltQ / hart); zl = clamp(zl, -haltL / hart, haltL / hart); } else zq = zl = 0;
     f.radQuer[i] = zq; f.radLang[i] = zl;
@@ -264,7 +267,7 @@ export function schritt(f, e, dt, welt) {
   if (beruehrt && warInLuft) {
     const sink = -f.v[1];
     f.ereignisse.push({ art: 'aufsetzen', sink, ias: f.ias, roll: f.roll, nick: f.nick, x: f.p[0], z: f.p[2], kurs: f.kurs,
-      schraeg: Math.atan2(mal(f.v, fl), Math.max(1, mal(f.v, fv))), flugZeit: f.luftZeit, last: f.last, mal: T.tempoMal || 1 });
+      schraeg: Math.atan2(mal(f.v, fl), Math.max(1, mal(f.v, fv))), flugZeit: f.luftZeit, last: f.last, mal: T.landeMal || T.tempoMal || 1 });
     if (sink > 3.6) f.bruch = 'Fahrwerk';                          // über 700 Fuß pro Minute: Das Fahrwerk bricht
   }
   f.amBoden = beruehrt > 0;

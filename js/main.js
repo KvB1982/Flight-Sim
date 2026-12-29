@@ -4,7 +4,7 @@ import { FT, GRAD, FLUGZEUGE, literVoll } from './flugzeuge.js';
 import { mitHilfe, STUFEN, STUFEN_TEXT } from './hilfen.js';
 import { neueLuft, WETTER } from './atmosphaere.js';
 import { PLATZ, bodenHoehe, platzrunde, anflugweg } from './platz.js';
-import { NN, NM, naechsterPlatz, bahnBeiWind, platzVon, bahnLage } from './region.js';
+import { NN, NM, naechsterPlatz, bahnBeiWind, platzVon, bahnLage, bahnKurs } from './region.js';
 import { HERAUSFORDERUNGEN, GRUPPEN, Pruefung, herausforderungVon, ladeBeste, merkeBeste } from './herausforderungen.js';
 import { Ils, ilsVon, maleIls } from './ils.js';
 import { ZEITEN, wolkenDecke, bahnInSicht, wetterAnsage } from './wetter.js';
@@ -61,7 +61,7 @@ import { Klang } from './klang.js';
 import { Kamera } from './kamera.js';
 import { TempoWaechter } from './tempo.js';
 import { scheinwerfer } from './nachtlicht.js';
-import { Autopilot, TEILE } from './autopilot.js';
+import { Autopilot, TEILE, teileFuer } from './autopilot.js';
 import { Rekorder, merkeFlug, ladeFluege, ladeFlug, loescheFlug, teile } from './rekorder.js';
 
 const THREE = window.THREE;
@@ -199,7 +199,7 @@ function los(lektion, sofort) {
   tagAuftrag = plan && plan.job ? new Auftrag(plan.job, reise, 0) : plan && plan.auftrag ? new Auftrag(AUFTRAEGE.find(a => a.id === plan.auftrag), reise, plan.tag) : null;
   f.schlepp = 0; const sonder = plan && plan.job && plan.job.sonder;      // Springer absetzen, Banner ziehen: dafür gibt es keine Überraschung
   unterwegs = sonder ? new Sonderjob(reise, plan.job) : plan && !gp ? new Unterwegs(reise, { an: E.ueberraschung !== false && !f.T.turbine, ohneUmleiten: !!tagAuftrag, gast: !tagAuftrag || !!tagAuftrag.A.gast || !!(KA.JOBS[tagAuftrag.A.typ] || {}).gast, nur: plan.nur || null }) : null; if (reise) reise.unterwegs = unterwegs;
-  { const job = plan && plan.job, U = job && job.typ === 'umlauf' && KA.lade(localStorage).umlauf; kollege = job && f.T.turbine ? new Kollege({ wer: U ? U.kapitaen : null, hallo: !U || U.nr === 0 }) : null; kapitaen.nimm(kollege && kollege.K.id); }
+  { const job = plan && plan.job, U = job && job.typ === 'umlauf' && KA.lade(localStorage).umlauf; kollege = job && f.T.turbine ? new Kollege({ ap, wer: U ? U.kapitaen : null, hallo: !U || U.nr === 0 }) : null; kapitaen.nimm(kollege && kollege.K.id); }
   dunst = null; evZu(); sonderBild.neu(sonder ? unterwegs : null);
   eingabe.e.gas = f.gas || s.lage.gas || 0; eingabe.handyTrimm = 0;
   rest = 0; VOR.da = false; pause = false; imMenue = false; kam.mitte(true); gefAnsicht.zu();
@@ -291,7 +291,7 @@ $('evKnopf').onclick = () => { $('evKnopf').blur(); sonderTaste(); };
 // Im Verkehrsflugzeug sitzt ein Kapitän daneben (js/kollege.js): Er liest mit, mahnt und macht die Handgriffe, die man ansagt
 let kollege = null; const kapitaen = new Kapitaen(lerche.gruppe);
 function kollegeSchritt(sek) {
-  const Z = reise.ziel; if (sek) kollege.schritt(f, sek, { weit: Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz), letztes: reise.navi.letztes, hoch: f.p[1] - Z.hoehe });
+  const Z = reise.ziel; if (sek) kollege.schritt(f, sek, { weit: Math.hypot(f.p[0] - Z.mx, f.p[2] - Z.mz), letztes: reise.navi.letztes, hoch: f.p[1] - Z.hoehe, ein: Math.cos(f.kurs - bahnKurs(Z, reise.endeZiel)) > 0.3 });
   for (const m of kollege.meldungen.splice(0)) { kapitaen.sagt(); melde(m.text, m.art, m.art === 'warn' ? 7 : 6); rek.ereignis(f, 'kollege', { text: m.text }); }
 }
 function unterwegsSchritt(sek) {
@@ -355,7 +355,7 @@ function umlaufWeiter(hier) {
   const P = reise.start, { x, z, kurs } = standplatz(P);
   tor = { A: new Abfertigung({ noetig: reise.rechnung.noetig, hatte: U.hatte, mal: U.nr === UM.FLUEGE - 1 ? 2 : 1 }), P, x, z, kurs, schub: 0, kamera: E.kamera };
   setze(f, { x, z, kurs, boden: P.hoehe }); f.motorAn = false; f.drehzahl = 0; if (verkehr) verkehr.raeume(spieler());
-  $('meldungen').innerHTML = ''; if (hier) torAnsicht.erst = hier; E.kamera = 'hinten'; kam.mitte(true); blick.az = blick.jetztAz = 2.2; blick.el = blick.jetztEl = 0.02; blick.weit = 14; torBild.zeige(f, P.hoehe); torAnsicht.auf(U, tor.A);
+  $('meldungen').innerHTML = ''; if (hier) torAnsicht.erst = hier; E.kamera = 'hinten'; kam.mitte(true); blick.az = blick.jetztAz = 2.2; blick.el = blick.jetztEl = 0.02; blick.weit = 14; blick.weit = f.T.duese ? 17 : 14; torBild.zeige(f, P.hoehe); torAnsicht.auf(U, tor.A);
 }
 // Rollen zum Standplatz: Man steuert selbst, der Einwinker zeigt den Weg (js/einwinken.js). Alles andere (Funk, Navi, Uhr) ruht.
 let einwink = null; const einwinkBild = new EinwinkBild(welt.szene);
@@ -402,7 +402,7 @@ let umlaufStand = null;
 function maleKarriereSeite() {
   const K = KA.lade(localStorage), D = lies(localStorage), offen = karriereOffen(), neu = () => { KA.merke(localStorage, K); maleKarriereSeite(); }; if (offen && !K.brett.length) KA.merke(localStorage, KA.neuesBrett(K));
   $('kKarriere').textContent = offen ? `${K.brett.length} Angebote · ${euro(K.geld)} · Ruf ${K.ruf}` : 'Ab Rang „Alleinflieger“';
-  maleKarriere($('karriereSeite'), K, offen, { dienst: k => { if (K.umlauf || UM.kannUmlauf(K)) maleDienstplan(k, K.umlauf, { neu: () => { K.umlauf = UM.neuerUmlauf(K); neu(); }, weiter: () => umlaufWeiter(), abgeben: () => { const E1 = UM.gibAb(K); K.nachricht = `Dienst abgegeben. Heute verdient: ${euro(E1.geld)}.`; neu(); } }); },
+  maleKarriere($('karriereSeite'), K, offen, { dienst: k => { if (K.umlauf || UM.kannUmlauf(K)) maleDienstplan(k, K.umlauf, { mit: UM.dienstMit(K), neu: a => { K.umlauf = UM.neuerUmlauf(K, a); if (!K.umlauf) K.nachricht = 'Von hier aus gibt es gerade keinen Dienst mit diesem Flugzeug.'; neu(); }, weiter: () => umlaufWeiter(), abgeben: () => { const E1 = UM.gibAb(K); K.nachricht = `Dienst abgegeben. Heute verdient: ${euro(E1.geld)}.`; neu(); } }); },
     fliege: losJob, neueAngebote: () => { if (KA.andereAngebote(K)) neu(); }, anmelden: id => { if (KA.anmelden(K, id)) klang.fanfare(false); neu(); }, lackiere: id => { if (KA.lackiere(K, id)) klang.fanfare(false); neu(); lackiereAlle(); }, baueAus: id => { if (KA.baueAus(K, id)) klang.fanfare(false); neu(); }, schule: () => zeigeSeite('schule'), frei: () => { E.karriereFrei = true; merke(); maleMenue(); },
     pruefung: L => L.pruefung.aufgabe ? los(herausforderungVon(L.pruefung.aufgabe)) : losJob({ ...L.pruefung, lizenz: L.id }) }, { rang: RAENGE[rangVon(D)], naechster: naechster(D) });
 }
@@ -719,8 +719,10 @@ const apGeht = () => !imMenue && !geher && !ergebnisAuf && !pause;
 function apSchalte(was) {
   if (!apGeht()) return;
   if (unterricht || gef) { melde('In der Flugschule fliegst du selbst – der Autopilot bleibt aus.', 'info', 4); return; }
-  ap.schalte(was, f); apAuf = true;
+  apPlan(); ap.schalte(was, f); apAuf = true;
 }
+// Der Flugcomputer im Jet bekommt immer den Plan, der gerade gilt (nach einer Umleitung ist es ein neuer)
+function apPlan() { const F = reise && f.T.computer ? ansicht.F : null; if (ap.plan === F) return; ap.plan = F; if (ap.an.route) { if (F) ap.ladePlan(f); else ap.alleAus('Flugcomputer aus: Der Flugplan ist weg.'); } }
 function apStelle(was, r) { if (!apGeht() || unterricht || gef) return; ap.stelle(was, r, f); apAuf = true; }
 {
   // Der Kasten wird einmal gebaut: je Teil ein großer Knopf (an / aus, mit dem Ziel) und − und ＋. Wer − oder ＋ hält, zählt schnell weiter.
@@ -735,7 +737,7 @@ function apStelle(was, r) { if (!apGeht() || unterricht || gef) return; ap.stell
       knopf.addEventListener('pointerdown', ev => { ev.preventDefault(); stopp(); apStelle(k, r); warte = setTimeout(() => { lauf = setInterval(() => apStelle(k, r), 60); }, 400); });
       for (const was of ['pointerup', 'pointercancel', 'pointerleave']) knopf.addEventListener(was, stopp);
     }
-    if (k === 'anflug') m.style.visibility = p.style.visibility = 'hidden';      // beim Anflug gibt es kein Ziel zu verstellen: Das sagt das ILS
+    if (k === 'anflug' || k === 'route') m.style.visibility = p.style.visibility = 'hidden';      // beim Anflug gibt es kein Ziel zu verstellen: Das sagt das ILS
     z.append(b, m, p); zeilen.appendChild(z);
   }
   // darunter: ILS einstellen (wie F4), damit es auch mit dem Finger geht
@@ -745,9 +747,10 @@ function apStelle(was, r) { if (!apGeht() || unterricht || gef) return; ap.stell
   $('apAus').onclick = () => eingabe.druecke('apAus');
 }
 function maleAp() {
-  const zeigen = !imMenue && !geher && !ergebnisAuf && !unterricht && !gef, s = ap.stand();
+  const zeigen = !imMenue && !geher && !ergebnisAuf && !unterricht && !gef, s = ap.stand(f, reise);
   const stand = JSON.stringify([zeigen, apAuf, s, ap.gewaehlt, ils.I && ils.I.id, !!ils.I]);
   if (stand === apStand) return; apStand = stand;
+  $('ap_route').parentNode.style.display = s.some(x => x.id === 'route') ? '' : 'none';
   $('ap').classList.toggle('an', zeigen); $('ap').classList.toggle('auf', apAuf); $('ap').classList.toggle('aktiv', ap.aktiv);
   $('apKopf').textContent = (apAuf ? '▾ ' : '▸ ') + 'Autopilot' + (touch && apAuf ? '  ✕' : '') + (ap.aktiv && !apAuf ? ': ' + s.filter(x => x.an).map(x => x.name + ' ' + x.text).join(' · ') : '');
   for (const x of s) { const b = $('ap_' + x.id); b.textContent = `${x.name} ${x.an ? x.text : 'aus'}`; b.classList.toggle('an', x.an); b.parentNode.classList.toggle('wahl', ap.gewaehlt === x.id); }
@@ -1002,7 +1005,7 @@ function bild(sek, ohneBild) {
   if (gef && !pause && gef.zustand === 'zaehlen') gef.schritt(f, sek);
   if (!friert) {
     f.trimm = Math.max(-1, Math.min(1, f.trimm + eingabe.trimm * 0.25 * sek));
-    if (!geher && !unterricht && !gef) ap.pruefe(f, e, sek);        // Autopilot: Fliegt der Pilot wieder selbst? Geht es überhaupt noch?
+    if (!geher && !unterricht && !gef) { apPlan(); ap.pruefe(f, e, sek); if (reise) reise.computer = ap.an.route; }        // Autopilot: Fliegt der Pilot wieder selbst? Geht es überhaupt noch?
     const R = geher ? null : rafferer(), mal = R && R.raffer ? R.rafferMal : 1;        // im Zeitraffer läuft die Zeit schneller: mehr Rechenschritte je Bild
     rest = Math.min(rest + sek * mal, 0.1 * mal);
     while (rest >= TAKT) {

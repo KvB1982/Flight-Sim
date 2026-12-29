@@ -14,7 +14,7 @@ export const KAPITAENE = [
     plausch: ['Dieser Knopf da? Den habe ich noch nie gebraucht. Finger weg.', 'Meine Frau sagt, ich brumme. Ich brumme nicht.', 'In meinem ersten Flugzeug gab es keine Heizung. Da waren wir noch Piloten!', 'Hast du noch so ein Käsebrot? Nur aus Interesse.'],
     zeugnis: ['Das war nix. Morgen nochmal, aber anders.', 'Ging so. Für einen Dienstag.', 'Hm. Das war… gut. Sag es keinem.'] },
   { id: 'yilmaz', bild: '👩‍✈️', name: 'Kapitänin Yılmaz', art: 'fröhlich',
-    hallo: 'Hallo! Aylin. Schön, dass du da bist! Heute machen wir zweiundsiebzig Leute glücklich.', mahnt: t => `Achtung, ${t[0].toLowerCase()}${t.slice(1)}`, gut: 'Super!',
+    hallo: 'Hallo! Aylin. Schön, dass du da bist! Heute machen wir ganz viele Leute glücklich.', mahnt: t => `Achtung, ${t[0].toLowerCase()}${t.slice(1)}`, gut: 'Super!',
     plausch: ['Ich zähle immer die Seen. Heute sind es schon sieben!', 'Weißt du, warum Wolken nie allein sind? Weil sie so gern aufquellen. Schlecht, ich weiß.', 'In Reihe 3 sitzt ein Mädchen, das auch Pilotin werden will. Die Landung ist für sie, ja?', 'Mein Bruder fährt Straßenbahn. Er sagt, wir haben es leicht: keine Schienen im Weg.'],
     zeugnis: ['Kopf hoch! Das kann jedem passieren. Morgen wird es besser.', 'Schöner Flug! Ein paar Kleinigkeiten üben wir noch.', 'Wow! Ich wollte klatschen, aber ich hatte die Hände voll.'] },
   { id: 'petersen', bild: '👨‍✈️', name: 'Kapitän Petersen', art: 'genau',
@@ -27,7 +27,8 @@ export const kapitaenVon = id => KAPITAENE.find(k => k.id === id) || KAPITAENE[0
 const R10 = x => Math.round(x / 10) * 10;
 // w = Würfel (0…1), wer = Kennung aus KAPITAENE oder nichts (dann wird gewürfelt)
 export class Kollege {
-  constructor({ wer = null, w = Math.random, hallo = true } = {}) {
+  constructor({ wer = null, w = Math.random, hallo = true, ap = null } = {}) {
+    this.ap = ap;      // der Autopilot, damit er den Flugcomputer einschalten kann
     this.K = wer ? kapitaenVon(wer) : KAPITAENE[Math.floor(w() * KAPITAENE.length)]; this.w = w; this.meldungen = []; this.fehler = new Map(); this.war = {}; this.zeit = {}; this.t = 0; this.oben = false; this.gelandet = false;
     this.plauschBei = 60 + w() * 120; this.reiseZeit = 0; if (hallo) this.sag(this.K.hallo);
   }
@@ -37,7 +38,7 @@ export class Kollege {
   mahne(id, stimmt, dt, nach, text) {
     const z = this.zeit[id] ??= { an: 0, ruhe: 0 }; z.ruhe -= dt; if (!stimmt) { z.an = 0; return; } z.an += dt; if (z.an < nach || z.ruhe > 0) return; const n = (this.fehler.get(id) || 0) + 1; z.ruhe = 12 * Math.pow(2.5, n - 1); this.fehler.set(id, n); this.sag(this.K.mahnt(text()), 'warn');
   }
-  // jedes Bild. L = { weit: Meter bis zum Ziel, letztes: letztes Bein?, hoch: Meter über dem Zielplatz }
+  // jedes Bild. L = { weit: Meter bis zum Ziel, letztes: letztes Bein?, hoch: Meter über dem Zielplatz, ein: fliegt schon in Richtung der Landebahn? }
   schritt(f, dt, L) {
     const v = f.T.v, kn = f.ias / KN, h = f.hoeheGrund; this.t += dt; this.L = L; if (f.bruch) return;
     // Startlauf: Tempo ansagen
@@ -57,7 +58,7 @@ export class Kollege {
     this.mahne('langsam', h > 40 && kn < v.anflug * 0.9 && !(nah && h < 15), dt, 1.5, () => `Wir werden langsam: ${Math.round(kn)} Knoten. Gas!`);
     if (nah && tief && h > 20) {
       this.mahne('schnell', L.hoch < 300 && kn > v.anflug * 1.25, dt, 3, () => `${Math.round(kn)} Knoten, wir wollen ${v.anflug}. Gas weg.`);
-      this.mahne('sinkt', f.steig < -6.2, dt, 1.5, () => `Sinkrate! ${Math.round(-f.steig / FT * 60 / 100) * 100} Fuß pro Minute.`);
+      this.mahne('sinkt', f.steig < (f.T.duese ? -7.2 : -6.2), dt, 1.5, () => `Sinkrate! ${Math.round(-f.steig / FT * 60 / 100) * 100} Fuß pro Minute.`);
       this.mahne('unten', !f.fahrwerkRaus && L.weit < 5500, dt, 0.5, () => 'Die Räder sind noch drin!');
       if (f.fahrwerk > 0.98 && f.klappenStufe >= f.T.klappen.length - 1) this.einmal('klar', 'Drei grüne Lampen, Klappen ganz draußen. Klar zur Landung.', 'gut');
     }
@@ -67,20 +68,23 @@ export class Kollege {
   // Was könnte man jetzt ansagen? { id, text } oder null. Es gibt immer nur einen Handgriff zur Zeit, der richtige zur richtigen Zeit.
   knopf(f) {
     const L = this.L, v = f.T.v, kn = f.ias / KN, voll = f.T.klappen.length - 1; if (!L || f.amBoden || f.bruch || !this.oben) return null;
-    const an = L.letztes && L.weit < 22000 && L.hoch < 1500 && this.war.klappenEin;      // im Anflug
+    const jet = !!f.T.duese, mal = jet ? 1.7 : 1, an = L.letztes && L.weit < 22000 * (jet ? 1.3 : 1) && L.hoch < 1500 && this.war.klappenEin;      // im Anflug
     if (!an) {
       if (f.fahrwerkRaus && this.war.steigt) return { id: 'raederEin', text: '🗣️ „Fahrwerk ein!“' };
       if (!f.fahrwerkRaus && f.klappenStufe === 0) this.war.klappenEin = true;
-      return f.klappenStufe > 0 && f.hoeheGrund > 120 && kn > v.abheben * 1.12 ? { id: 'klappenEin', text: '🗣️ „Klappen ein!“' } : null;
+      if (f.T.computer && this.ap && this.ap.plan && !this.ap.aktiv && f.klappenStufe === 0 && f.hoeheGrund > 460 && !this.war.route) return { id: 'route', text: '🗣️ „Autopilot: Flugplan!“' };
+      return f.klappenStufe > 0 && f.hoeheGrund > 120 && kn > v.abheben * (jet ? 1.3 : 1.12) ? { id: 'klappenEin', text: '🗣️ „Klappen ein!“' } : null;
     }
     if (f.klappenStufe === 0 && kn < v.klappenMax - 4) return { id: 'klappenAus', text: `🗣️ „Klappen ${f.T.klappen[1]}!“` };
-    if (!f.fahrwerkRaus && L.weit < 15000 && kn < v.fahrwerkMax - 4) return { id: 'raederAus', text: '🗣️ „Fahrwerk raus!“' };
-    if (f.fahrwerkRaus && f.klappenStufe < voll && L.weit < (f.klappenStufe === 1 ? 11000 : 7500) && kn < v.klappenMax - 8) return { id: 'klappenAus', text: `🗣️ „Klappen ${f.T.klappen[f.klappenStufe + 1]}!“` };
+    if (jet && f.klappenStufe === 1 && kn < 172 && !f.fahrwerkRaus && !L.ein) return { id: 'klappenAus', text: `🗣️ „Klappen ${f.T.klappen[2]}!“` };
+    if (!f.fahrwerkRaus && L.weit < 15000 && (!jet || L.ein) && kn < v.fahrwerkMax - 4) return { id: 'raederAus', text: '🗣️ „Fahrwerk raus!“' };
+    if (f.fahrwerkRaus && f.klappenStufe < voll && L.weit < (f.klappenStufe === 1 ? 11000 : 7500) * mal && kn < v.klappenMax - 8) return { id: 'klappenAus', text: `🗣️ „Klappen ${f.T.klappen[f.klappenStufe + 1]}!“` };
     return null;
   }
   // Der Kollege macht den Handgriff und sagt ihn zurück
   druecke(f) {
     const k = this.knopf(f); if (!k) return null; const stufe = f.klappenStufe;
+    if (k.id === 'route') { this.war.route = true; this.sag(this.ap.schalte('route', f) ? 'Autopilot fliegt den Plan. Klappen und Räder sagst du an.' : 'Der Flugcomputer mag gerade nicht. Flieg noch ein Stück von Hand.'); return k.id; }
     if (k.id === 'raederEin') { f.fahrwerkRaus = false; this.sag('Fahrwerk kommt rein.'); } else if (k.id === 'raederAus') { f.fahrwerkRaus = true; this.sag('Fahrwerk fährt aus. Gleich haben wir drei grüne.'); }
     else if (k.id === 'klappenEin') { f.klappenStufe = 0; this.war.klappenEin = true; this.sag('Klappen sind drin.'); } else { f.klappenStufe = stufe + 1; this.sag(`Klappen ${f.T.klappen[stufe + 1]}.`); }
     return k.id;

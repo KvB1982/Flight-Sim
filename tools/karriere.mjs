@@ -54,7 +54,7 @@ for (const [name, guete, bitte, pech] of [['mittelgut', 3.3, 0.6, 0.05], ['Anfä
     fluege++; min += j.min; const A = rechneAb(K, j, schief ? { amZiel: false, bruch: 'x', liter: 10, landung: 0, sterne: 0 } : { amZiel: true, motive: true, liter: j.min * 0.55, landung, sterne: landung }, !schief && w() < bitte, schief ? null : j.punkte.at(-1));
     if (K.geld === 0) leer++; if (laut) console.log(`     Flug ${fluege}  ${j.name}  ${A.zeilen.map(z => z.betrag).join(' ')}  Geld ${K.geld}  Ruf ${K.ruf}`);
   }
-  ok(`Karriere „${name}“: alle Lizenzen in 4 bis 20 Spielstunden`, LIZENZEN.every(L => hat(K, L.id)) && min > 240 && min < 1200, `${fluege} Flüge, ${(min / 60).toFixed(1)} Stunden, ${JSON.stringify(da)}, Ruf ${K.ruf}, ${leer}-mal pleite`);
+  ok(`Karriere „${name}“: alle Lizenzen in 4 bis 30 Spielstunden`, LIZENZEN.every(L => hat(K, L.id)) && min > 240 && min < 1800, `${fluege} Flüge, ${(min / 60).toFixed(1)} Stunden, ${JSON.stringify(da)}, Ruf ${K.ruf}, ${leer}-mal pleite`);
 }
 { const K = neuesBrett(lade(neu())), g = K.geld; ok('Andere Angebote: einmal je Flug umsonst, dann 15 €, ohne Geld gar nicht', andereAngebote(K) && K.geld === g && andereAngebote(K) && K.geld === g - 15 && (K.geld = 5, !andereAngebote(K)));
   const K2 = neuesBrett(lade(neu())), r = K2.ruf; brichAb(K2, K2.brett[0], 10); ok('In der Luft abgebrochen: Sprit und ein Punkt Ruf', K2.geld === 120 - 22 && K2.ruf === r - 1 && /abgebrochen/.test(K2.nachricht)); }

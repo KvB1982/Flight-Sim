@@ -28,6 +28,11 @@ export const EINFLUG = 1200;         // der Einflugpunkt liegt so viele Meter sc
 export const QUER_EIN = 900;         // von der anderen Seite: so weit rechts der Bahn beginnt man den Querabflug (Meter)
 export const GLEITWEG = 3;           // Endanflug: so steil (Grad)
 
+// Ein Jet ist zu schnell für die kleine Platzrunde: Er braucht allein für eine Kurve vier Kilometer. Deshalb hat jedes Flugzeug seine eigene Runde
+// (T.runde in flugzeuge.js, dieselben Namen), sonst gilt diese hier. eben = Meilen, hoch = Fuß, der Rest in Metern; lauf, steigen, raus = Abflug.
+const RUNDE_KLEIN = { hoch: RUNDE_HOCH, ab: RUNDE_AB, vor: RUNDE_VOR, nach: RUNDE_NACH, eben: EBEN_VOR, einflug: EINFLUG, quer: QUER_EIN, lauf: 330, steigen: 700, raus: 2 };
+export const rundeFuer = T => T && T.runde ? { ...RUNDE_KLEIN, ...T.runde } : RUNDE_KLEIN;
+
 // Die Stücke des Anflugs mit Tempo, Klappen und dem, was zu tun ist. Die Zahlen passen zur Platzrunde in der Flugschule (schule.js).
 export const ANFLUG_TEILE = {
   zufahrt: { name: 'Zum Einflugpunkt', ias: 100, klappen: 0, tun: 'Höhe der Platzrunde halten, Zielplatz rufen, Landeliste' },
@@ -61,22 +66,22 @@ export function windDreieck(kurs, tas, wind) {
 // Zurück: { ende (welche Bahn), bahn (Nummer), seite ('gegen' oder 'quer' = von welcher Seite man kommt), teile: [Stück …], min, nm }
 // Jedes Stück: { art, name, ecke, tun, klappen, ias, a: [x, z], b: [x, z], h0, h1 (ft über dem Meer), kurs, steuer, vor, grund, nm, min }
 // mal = so viel schneller als die Lerche (T.tempoMal in flugzeuge.js)
-export function anflug(Z, A, wind, hRunde, mal = 1) {
+export function anflug(Z, A, wind, hRunde, mal = 1, r = RUNDE_KLEIN) {
   const flott = v => Math.round(v * mal / 5) * 5;
   const ende = bahnBeiWind(Z, wind.aus * GRAD, wind.kn), L = Z.lang, hZ = Z.meer / FT;
   const O = (l, q) => bahnOrt(Z, ende, l, q);
   // Höhe auf dem Gleitweg, wenn man so viele Meter vor dem Aufsetzpunkt ist
   const gleit = m => hZ + m * Math.tan(GLEITWEG * GRAD) / FT;
-  const G = O(L / 2, -RUNDE_AB), T = O(0, -RUNDE_AB), B = O(-RUNDE_VOR, -RUNDE_AB), F = O(-RUNDE_VOR, 0), Ziel = O(Z.zielpunkt, 0);
+  const G = O(L / 2, -r.ab), T = O(0, -r.ab), B = O(-r.vor, -r.ab), F = O(-r.vor, 0), Ziel = O(Z.zielpunkt, 0);
   // Von welcher Seite kommt man? Links der Bahn (quer < 0) liegt die Platzrunde – von dort geht es schräg hinein. Ebenso, wenn man von hinten
   // (vor dem Bahnanfang) kommt. Nur wer rechts der Bahn und schon weiter vorn ankommt, fliegt hinter dem Bahnende im Querabflug hinüber.
   const lage = bahnLage(Z, ende, A.x, A.z), seite = lage.quer > 0 && lage.laengs > 0 ? 'quer' : 'gegen';
   const wege = seite === 'gegen'
-    ? [['zufahrt', [A.x, A.z], O(L / 2 + EINFLUG, -RUNDE_AB - EINFLUG)], ['einflug', null, G], ['gegen', null, T]]
-    : [['zufahrt', [A.x, A.z], O(L + RUNDE_NACH, QUER_EIN)], ['querein', null, O(L + RUNDE_NACH, -RUNDE_AB)], ['gegen', null, T]];
+    ? [['zufahrt', [A.x, A.z], O(L / 2 + r.einflug, -r.ab - r.einflug)], ['einflug', null, G], ['gegen', null, T]]
+    : [['zufahrt', [A.x, A.z], O(L + r.nach, r.quer)], ['querein', null, O(L + r.nach, -r.ab)], ['gegen', null, T]];
   wege.push(['gegenSink', null, B], ['quer', null, F], ['end', null, Ziel]);
   // Höhen: bis querab vom Bahnanfang auf der Platzrunde, dann gleichmäßig sinken bis auf den Gleitweg beim Eindrehen in den Endanflug
-  const hF = Math.min(hRunde, gleit(RUNDE_VOR + Z.zielpunkt)), sinkWeg = RUNDE_VOR + RUNDE_AB, hB = hRunde - (hRunde - hF) * RUNDE_VOR / sinkWeg;
+  const hF = Math.min(hRunde, gleit(r.vor + Z.zielpunkt)), sinkWeg = r.vor + r.ab, hB = hRunde - (hRunde - hF) * r.vor / sinkWeg;
   const hoehe = { zufahrt: [hRunde, hRunde], einflug: [hRunde, hRunde], querein: [hRunde, hRunde], gegen: [hRunde, hRunde], gegenSink: [hRunde, hB], quer: [hB, hF], end: [hF, hZ] };
   // Das wahre Tempo rechnen wir mit der Luft in der Höhe der Platzrunde (unten ist der Unterschied klein)
   const luft = Math.sqrt(RHO0 / dichte(hRunde * FT));
@@ -112,7 +117,7 @@ export const ABFLUG_STEIGEN = 700;   // Fuß je Minute im Steigflug (wie REISE.s
 
 // S = Startplatz, N = erster Punkt danach ({ x, z }), wind = { aus, kn }, hoch = Reisehöhe in Fuß über dem Meer.
 // Zurück: { ende, bahn, links (über den Querabflug?), teile, raus: [x, z], hRaus, min, nm } – die Stücke haben dieselbe Form wie beim Anflug.
-export function abflug(S, N, wind, hoch, mal = 1) {
+export function abflug(S, N, wind, hoch, mal = 1, r = RUNDE_KLEIN) {
   const flott = v => Math.round(v * mal);
   const ende = bahnBeiWind(S, wind.aus * GRAD, wind.kn), L = S.lang, hS = S.meer / FT, O = (l, q) => bahnOrt(S, ende, l, q);
   const bk = bahnKurs(S, ende), zumPunkt = kursVon(S.mx, S.mz, N.x, N.z), weg = Math.hypot(N.x - S.mx, N.z - S.mz);
@@ -120,11 +125,11 @@ export function abflug(S, N, wind, hoch, mal = 1) {
   // Liegt der erste Punkt hinten links, fliegt man erst den Querabflug der (Links-)Platzrunde. Sonst dreht man nach dem Steigen
   // auf dem kürzesten Weg auf Kurs – nach rechts auch, denn dann ist man schon über das Bahnende hinaus und aus der Platzrunde.
   const links = dreh < -Math.PI / 2;
-  const wege = [['rollstart', O(0, 0), O(ABFLUG_LAUF, 0)], ['abSteig', null, O(L + RUNDE_NACH, 0)]];
-  if (links) wege.push(['abQuer', null, O(L + RUNDE_NACH, -RUNDE_AB)]);
+  const wege = [['rollstart', O(0, 0), O(r.lauf, 0)], ['abSteig', null, O(L + r.nach, 0)]];
+  if (links) wege.push(['abQuer', null, O(L + r.nach, -r.ab)]);
   // „raus“: von der Stelle, an der man abdreht, 2 NM in Richtung des ersten Punkts (bei kurzen Strecken höchstens halb so weit)
-  const [dx0, dz0] = wege[wege.length - 1][2], bis = Math.hypot(N.x - dx0, N.z - dz0) || 1, r = Math.min(ABFLUG_RAUS * NM, Math.max(500, Math.min(bis, weg) * 0.5));
-  const raus = [dx0 + (N.x - dx0) * r / bis, dz0 + (N.z - dz0) * r / bis];
+  const [dx0, dz0] = wege[wege.length - 1][2], bis = Math.hypot(N.x - dx0, N.z - dz0) || 1, weitR = Math.min(r.raus * NM, Math.max(500, Math.min(bis, weg) * 0.5));
+  const raus = [dx0 + (N.x - dx0) * weitR / bis, dz0 + (N.z - dz0) * weitR / bis];
   wege.push(['abRaus', null, raus]);
   const luft = Math.sqrt(RHO0 / dichte(Math.min(hoch, hS + 1500) * FT));
   const teile = []; let von = wege[0][1], h = hS;
@@ -132,7 +137,7 @@ export function abflug(S, N, wind, hoch, mal = 1) {
     const start = a || von, T0 = ABFLUG_TEILE[art], kurs = kursVon(start[0], start[1], b[0], b[1]), nm = Math.hypot(b[0] - start[0], b[1] - start[1]) / NM;
     // Im Startlauf ist das Flugzeug im Schnitt halb so schnell wie beim Abheben
     const { vor, grund } = art === 'rollstart' ? { vor: 0, grund: Math.max(10, flott(T0.ias) / 2 - wind.kn * Math.cos(wind.aus * GRAD - kurs)) } : windDreieck(kurs, flott(T0.ias) * luft, wind);
-    const min = nm / grund * 60, h1 = art === 'rollstart' ? hS : Math.min(hoch, h + min * ABFLUG_STEIGEN);
+    const min = nm / grund * 60, h1 = art === 'rollstart' ? hS : Math.min(hoch, h + min * r.steigen);
     teile.push({ art, name: T0.name, ecke: ABFLUG_ECKE[art], tun: mal > 1 ? T0.tun.replace(/(\d+) kn/g, (m, v) => flott(+v) + ' kn') : T0.tun, klappen: T0.klappen, ias: flott(T0.ias), a: start, b, h0: h, h1, kurs, steuer: kurs + vor, vor, grund, nm, min });
     von = b; h = h1;
   }
