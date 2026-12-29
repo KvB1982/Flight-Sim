@@ -6,7 +6,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const TASTEN_HILFE = [
   ['← →', 'Querruder: Schräglage und Kurve'], ['↓ / ↑', 'ziehen (Nase hoch) / drücken (Nase runter)'],
   ['Q / E', 'Seitenruder links / rechts (am Boden: lenken)'], ['W / S', 'mehr Gas / weniger Gas (auch Bild↑ Bild↓, Ziffern 0–9)'],
-  ['F / V', 'Klappen eine Stufe ausfahren / einfahren'], ['Umschalt + F', 'Fahrwerk ein- und ausfahren (nur Bussard 36)'], ['T / G', 'Trimmung: Nase schwerer / leichter (Shift+↑↓ geht auch)'],
+  ['F / V', 'Klappen eine Stufe ausfahren / einfahren'], ['Umschalt + F', 'Fahrwerk ein- und ausfahren (nur Bussard 36 und Habicht 58)'], ['T / G', 'Trimmung: Nase schwerer / leichter (Shift+↑↓ geht auch)'],
   ['B oder Leertaste', 'Radbremse'], ['C', 'Ansicht wechseln'],
     ['J / L, I / K', 'Blick nach links / rechts, hoch / runter (im Cockpit: K = nach hinten). Außen dreht sich die Kamera ums Flugzeug, + und − = näher und weiter'],
       ['U', 'Blick wieder geradeaus'], ['R', 'Flugweg der Platzrunde an / aus'], ['H', 'Hilfen: leicht, mittel, echt'], ['P', 'Pause'], ['N', 'neu anfangen (Menü)'],

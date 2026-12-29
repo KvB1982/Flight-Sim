@@ -37,6 +37,8 @@ function fahrt(g, x, y, r, f) {
   const v = f.T.v, bis = v.nie > 180 ? 220 : 190, w = kn => -Math.PI / 2 + clamp(kn, 0, bis) / bis * 330 * GRAD;
   bogen(g, r, w(v.abriss0), w(v.klappenMax), '#f2f2f2', 0.78); bogen(g, r, w(v.abriss), w(v.normalMax), '#2fbf4f'); bogen(g, r, w(v.normalMax), w(v.nie), '#f0c020');
   g.strokeStyle = '#e62e2e'; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(Math.cos(w(v.nie)) * r * 0.78, Math.sin(w(v.nie)) * r * 0.78); g.lineTo(Math.cos(w(v.nie)) * r * 0.95, Math.sin(w(v.nie)) * r * 0.95); g.stroke();
+  // Zweimotorig: rote Marke = langsamer reicht das Seitenruder mit einem Motor nicht mehr, blaue = damit steigt man mit einem Motor am besten
+  if (v.vEin) for (const [t, farbe] of [[v.vEin, '#e62e2e'], [v.vEinSteig, '#3f8cff']]) { g.strokeStyle = farbe; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(Math.cos(w(t)) * r * 0.74, Math.sin(w(t)) * r * 0.74); g.lineTo(Math.cos(w(t)) * r * 0.95, Math.sin(w(t)) * r * 0.95); g.stroke(); }
   const oben = bis === 220 ? 200 : 180; striche(g, r, w(0), w(oben), oben / 10, 0.12); striche(g, r, w(0), w(oben), oben / 5, 0.06, 0.012);
   for (let k = 40; k <= oben; k += 20) zahl(g, r, w(k), String(k), 0.64, 0.15);
   zeiger(g, r, w((f.iasZeigt ?? f.ias) / KN)); g.restore();

@@ -50,6 +50,7 @@ export function neuesFlugzeug(art = 'lerche', opt = {}) {
     art, T,
     p: [0, 0, 0], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0],     // Ort, Tempo (Welt), Lage, Drehtempo (Körper)
     sprit: opt.sprit ?? T.tank * 0.6, zuladung: opt.zuladung ?? T.zuladung,
+    triebwerk: [1, 1], segel: [false, false],                       // nur mit zwei Motoren (links, rechts): Kraft 0…1 und Propeller in Segelstellung
     gas: 0, motorAn: true, klappen: 0, klappenStufe: 0, trimm: 0,
     ruder: { hoehe: 0, quer: 0, seite: 0 }, bremse: 0,
     fahrwerk: 1, fahrwerkRaus: true,                                // 1 = ausgefahren, 0 = eingefahren (nur Muster mit fahrwerkEin)
@@ -154,10 +155,16 @@ export function schritt(f, e, dt, welt) {
   const hoehenFaktor = clamp(1.132 * rho / RHO0 - 0.132, 0, 1);
   const leistung = dreh > 0 ? T.leistung * Math.pow(dreh / T.vollDreh, 3) * hoehenFaktor * (f.motorKraft ?? 1) : 0;      // motorKraft: Vereisung und Schäden (systeme.js)
   const vVor = Math.max(0, vl[2]);
-  let schub = leistung * T.propGut / Math.hypot(vVor, T.propV0);
-  schub -= stau * 0.2 * Math.max(0, 1 - 3 * leistung / T.leistung);            // ein langsam drehender Propeller bremst ein wenig
+  let schub = leistung * T.propGut / Math.hypot(vVor, T.propV0), einseitig = 0;
+  if (!T.motoren) schub -= stau * 0.2 * Math.max(0, 1 - 3 * leistung / T.leistung);            // ein langsam drehender Propeller bremst ein wenig
+  else {
+    // Zwei Motoren an den Flügeln: Jeder gibt die Hälfte. Fällt einer aus, zieht der andere das Flugzeug zur toten Seite (einseitig = Drehmoment um die Hochachse).
+    // Der tote Propeller dreht im Fahrtwind mit und bremst stark – bis man seine Blätter in den Wind stellt („Segelstellung“, f.segel).
+    const jeder = schub / 2, voll = leistung / T.leistung; schub = 0;
+    T.motoren.forEach((x, i) => { const k = f.triebwerk[i], s = jeder * k - stau * (f.segel[i] ? 0.02 : 0.28 * Math.max(0, 1 - 3 * voll * k)); schub += s; einseitig -= x * s; });
+  }
   kraft[2] += schub;
-  if (dreh > 0) f.sprit = Math.max(0, f.sprit - T.verbrauch * (0.08 + 0.92 * leistung / T.leistung) * dt);
+  if (dreh > 0) f.sprit = Math.max(0, f.sprit - T.verbrauch * (0.08 + 0.92 * leistung / T.leistung) * (T.motoren ? (f.triebwerk[0] + f.triebwerk[1]) / 2 : 1) * dt);
   f.drehzahl = dreh > 0 ? dreh + (1 - f.gas) * vVor * 6 : Math.min(900, vVor * 12);
   f.schub = schub;
 
@@ -169,7 +176,7 @@ export function schritt(f, e, dt, welt) {
   const cn = T.cnSchiebe * sB + T.cnRoll * pb + T.cnGier * rb + T.cnQuer * dq + T.cnSeite * ds;
   const propGier = -schub * T.propDreh * clamp(1 - vVor / 60, 0, 1);    // Propeller zieht die Nase nach links
   // Nicken um die Querachse [0], Gieren um die Hochachse [1], Rollen um die Längsachse [2]
-  const moment = [-stau * S * T.tiefe * cm, -(stau * S * T.spann * cn + propGier), stau * S * T.spann * cl];
+  const moment = [-stau * S * T.tiefe * cm, -(stau * S * T.spann * cn + propGier) + einseitig, stau * S * T.spann * cl];
   // ---- Trudeln. Reißt die Strömung ab, während der Pilot den Knüppel ganz gezogen hält und das Flugzeug giert (Seitenruder,
   // Schieben), sackt der eine Flügel tiefer in den Abriss als der andere: Er trägt weniger und bremst mehr, das Flugzeug dreht
   // sich von allein immer weiter (Autorotation). Das genau zu rechnen ist schwer – wir lassen es deshalb auf ein Trudeln

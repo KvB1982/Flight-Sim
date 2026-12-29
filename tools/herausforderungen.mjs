@@ -1,5 +1,5 @@
 // Flugsimulator – Prüfwerkzeug für die Herausforderungen (Stufe 6):  node tools/herausforderungen.mjs  [laut] [nur=ziellandung]
-// 1. Jede der 30 Herausforderungen ist vollständig (Texte, drei Ziele, Start über dem Gelände, Platz und ILS gibt es).
+// 1. Jede Herausforderungen ist vollständig (Texte, drei Ziele, Start über dem Gelände, Platz und ILS gibt es).
 // 2. „Beim ersten Versuch nicht“: Wer gar nichts tut (Knüppel los), schafft keine drei Sterne.
 // 3. „Mit drei Sternen schaffbar“: Ein künstlicher Pilot mit Schrecksekunde (0,2 s) fliegt jede Herausforderung
 //    und muss drei Sterne holen. Er sieht nur, was ein Mensch auch sieht (Instrumente, Bahn, Boden), und drückt die Knöpfe im Notfall-Kasten.
@@ -34,7 +34,7 @@ const richtungZu = (x, z, zx, zz) => Math.atan2(-(zx - x), zz - z);
 function fliege(H, pilot, { hilfe = 'mittel', verzug = 0.2 } = {}) {
   const pr = new Pruefung(H), w = pr.wetter(WETTER), luft = pr.luft(WETTER);
   const umwelt = { wind: (p, t) => luft.wind([p[0], p[1] - bodenHoehe(p[0], p[2]), p[2]], t), boden: bodenHoehe };
-  const lage = pr.lage, f = neuesFlugzeug('lerche');
+  const lage = pr.lage, f = neuesFlugzeug(H.flugzeug || 'lerche', H.flugzeug ? { sprit: 200 } : {});
   setze(f, { boden: 0, ...lage }); f.nn = NN;
   if (lage.tempo) { const v = luft.wind(f.p, 0); f.v[0] += v[0]; f.v[2] += v[2]; }
   const heimat = naechsterPlatz(f.p[0], f.p[2]).platz, decke = wolkenDecke(w, heimat.hoehe);
@@ -265,6 +265,13 @@ const PILOTEN = {
     if (!M.feld) { M.feld = wiese(c, { vor: [250, 900], breit: 35 }) || { ...wiese(c, { vor: [200, 1200], breit: 45 }) }; M.k0 = c.f.kurs; }
     gleitLanden(c, M.feld, { final: 250, steil: 0.12 });
   },
+  einmotorig: c => {
+    const M = c.merk, m = c.pr.m, R = B('memmingen', 0), f = c.f;
+    if (m.triebwerkAus !== undefined && m.segel === undefined && c.t > m.triebwerkAus + 6) c.druecke('segel' + c.pr.aus[0].i);      // sechs Sekunden zum Erkennen
+    if (M.final && lok(R, f.p[0], f.p[2]).l > -5000) f.fahrwerkRaus = true;
+    if (M.final) M.bremsAb = 70;
+    runde(c, R, { v: 94, ab: 2400, punkte: [[1200, -2400, 1500, 125, 0], [-1500, -2400, 1500, 118, 0], [-4500, -2400, 1300, 110, 0], [-6200, -1500, 1200, 108, 0], [-6400, 0, 1150, 106, 0]], klappen: (a, hb) => a.l > -1200 ? 2 : a.l > -3500 ? 1 : 0 });
+  },
   notlandung: c => {
     const M = c.merk;
     if (c.pr.m.warnung === undefined) return halten(c, c.merk.k0 ??= c.f.kurs, c.merk.y0 ??= c.f.p[1]);
@@ -301,7 +308,7 @@ const PILOTEN = {
 console.log('Herausforderungen: vollständig');
 {
   const H = HERAUSFORDERUNGEN, fehlt = [];
-  pruefe('30 Herausforderungen in sechs Gruppen, je Gruppe vier bis sechs', H.length === 30 && GRUPPEN.every(g => { const n = H.filter(h => h.gruppe === g.id).length; return n >= 4 && n <= 6; }), GRUPPEN.map(g => g.name + ' ' + H.filter(h => h.gruppe === g.id).length).join(', '));
+  pruefe('31 Herausforderungen in sechs Gruppen, je Gruppe vier bis sechs', H.length === 31 && GRUPPEN.every(g => { const n = H.filter(h => h.gruppe === g.id).length; return n >= 4 && n <= 6; }), GRUPPEN.map(g => g.name + ' ' + H.filter(h => h.gruppe === g.id).length).join(', '));
   pruefe('jede Kennung nur einmal', new Set(H.map(h => h.id)).size === H.length);
   for (const h of H) {
     if (!h.name || !h.kurz || !h.lage || !h.ziel || !h.tipp || !GRUPPEN.some(g => g.id === h.gruppe)) fehlt.push(h.id + ': Text');

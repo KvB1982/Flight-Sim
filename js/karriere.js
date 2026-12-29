@@ -5,7 +5,7 @@
 //
 // Ein neuer Job ist ein Eintrag in JOBS, eine neue Lizenz ein Eintrag in LIZENZEN.
 import { PLAETZE, platzVon, ORTE, SEEN, hoechstesZwischen, NN, NM } from './region.js';
-import { FT } from './flugzeuge.js';
+import { FT, literVoll } from './flugzeuge.js';
 import { rechne, punktVon } from './navigation.js';
 import { flugplan } from './flugplan.js';
 import { routen } from './routen.js';
@@ -30,6 +30,7 @@ export const JOBS = {
   foto: { name: 'Fotoflug', brauch: null, satz: 1.05, art: 'rund', motive: 1, bitten: ['ruhig'], texte: [['📷', 'Luftbild: {motiv}', 'Die Gemeinde braucht ein neues Bild für ihre Webseite. Hinfliegen, genau darüber, zurück.'], ['🗺️', 'Kartenbild: {motiv}', 'Das Vermessungsamt will wissen, was sich verändert hat.']] },
   rundflug: { name: 'Rundflug mit Gästen', brauch: 'gaeste', satz: 1.35, art: 'rund', motive: 2, bitten: ['ruhig', 'sanft'], texte: [['👨‍👩‍👧', 'Familienrundflug: {motiv}', 'Drei Gäste, ein Fotoapparat und viele Fragen.'], ['💍', 'Verlobungsflug: {motiv}', 'Er ist schrecklich nervös. Sie ahnt noch nichts.'], ['🎁', 'Geschenkflug: {motiv}', 'Der Gutschein lag unter dem Weihnachtsbaum.']] },
   reise: { name: 'Geschäftsreise', brauch: 'bussard', satz: 1.5, art: 'hin', weit: [55, 175], flugzeug: 'bussard', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft'], texte: [['💼', 'Chefin nach {ziel}', 'Um drei beginnt ihre Sitzung. Mit der Bahn wäre sie zu spät.'], ['🎤', 'Eine Sängerin nach {ziel}', 'Sie singt sich auf dem Rücksitz schon einmal ein.'], ['🧑‍⚕️', 'Ein Ärzteteam nach {ziel}', 'Drei Leute, viel Gepäck und keine Zeit für den Stau.']] },
+  charter: { name: 'Charterflug', brauch: 'habicht', satz: 2.2, art: 'hin', weit: [75, 240], flugzeug: 'habicht', nurAsphalt: true, bitten: ['ruhig', 'eilig', 'sanft', 'schoen'], texte: [['⚽', 'Eine Fußballmannschaft nach {ziel}', 'Die halbe jedenfalls. Die andere Hälfte fährt Bus und ärgert sich.'], ['🎬', 'Filmteam nach {ziel}', 'Fünf Leute, neun Koffer und eine Kamera, die niemand außer ihnen anfassen darf.'], ['🏥', 'Spenderorgan nach {ziel}', 'Eine Kühlbox, ein Arzt, und in der Klinik läuft schon die Uhr.']] },
   nachtpost: { name: 'Nachtpost', brauch: 'nacht', satz: 1.6, art: 'hin', zeit: 'nacht', nurAsphalt: true, bitten: ['eilig', 'sanft'], texte: [['🌙', 'Nachtpost nach {ziel}', 'Morgen früh um sechs muss alles sortiert sein.'], ['🗞️', 'Die Morgenzeitung nach {ziel}', 'Druckfrisch und noch warm.']] },
   kurier: { name: 'Schlechtwetter-Kurier', brauch: 'instrumente', satz: 2.1, art: 'hin', wetter: 'tief', nurGross: true, bitten: ['schoen', 'sanft'], texte: [['🌧️', 'Eilkurier nach {ziel}', 'Bei diesem Wetter fliegt sonst niemand. Du landest mit dem ILS.'], ['🏥', 'Medizin nach {ziel}', 'Die Wolken hängen tief, aber die Klinik wartet.']] }
 };
@@ -48,7 +49,9 @@ export const LIZENZEN = [
     wenn: [{ text: 'Lizenz „Gäste mitnehmen“', ist: K => hat(K, 'gaeste') ? 1 : 0, soll: 1 }, { text: 'Ruf 25', ist: K => K.ruf, soll: 25 }],
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Prüfflug bei Nacht', text: 'Von Lerchenfeld nach Augsburg, im Dunkeln.', punkte: ['lerchenfeld', 'augsburg'], hoehe: 4000, bitte: 'sanft', zeit: 'nacht' } },
   { id: 'instrumente', bild: '📡', name: 'Instrumentenflug', titel: 'Schlechtwetterflieger', kosten: 900, text: 'Landen, wenn man die Bahn erst im letzten Moment sieht.', bringt: 'Kurierflüge bei schlechtem Wetter, doppelt bezahlt',
-    wenn: [{ text: 'Lizenz „Nachtflug“', ist: K => hat(K, 'nacht') ? 1 : 0, soll: 1 }, { text: 'Ruf 40', ist: K => K.ruf, soll: 40 }], pruefung: { aufgabe: 'ilsnuernberg', sterne: 2, name: 'Prüfung: ILS bis zum Minimum' } }
+    wenn: [{ text: 'Lizenz „Nachtflug“', ist: K => hat(K, 'nacht') ? 1 : 0, soll: 1 }, { text: 'Ruf 40', ist: K => K.ruf, soll: 40 }], pruefung: { aufgabe: 'ilsnuernberg', sterne: 2, name: 'Prüfung: ILS bis zum Minimum' } },
+  { id: 'habicht', bild: '🛫', name: 'Berufspilot: Habicht 58', titel: 'Berufspilot', kosten: 1500, text: 'Zwei Motoren, sechs Plätze. Geprüft wird, was jeder Berufspilot können muss: landen, wenn einer davon stehen bleibt.', bringt: 'Charterflüge mit dem zweimotorigen Habicht 58, der Habicht auch im freien Flug',
+    wenn: [{ text: 'Lizenz „Bussard 36“', ist: K => hat(K, 'bussard') ? 1 : 0, soll: 1 }, { text: 'Lizenz „Instrumentenflug“', ist: K => hat(K, 'instrumente') ? 1 : 0, soll: 1 }, { text: 'Ruf 50', ist: K => K.ruf, soll: 50 }], pruefung: { aufgabe: 'einmotorig', sterne: 2, name: 'Prüfung: Mit einem Motor' } }
 ];
 export const lizenzVon = id => LIZENZEN.find(L => L.id === id);
 export const kannAnmelden = (K, L) => !K.lizenzen[L.id] && L.wenn.every(b => b.ist(K) >= b.soll) && K.geld >= L.kosten;
@@ -66,7 +69,7 @@ const istZiel = (P, T, K) => (!T.nurAsphalt || P.belag !== 'gras') && (!T.nurGro
 // Den Plan fertig machen: Höhe über allen Bergen, und zu kurz zum Steigen darf die Strecke auch nicht sein. null = geht nicht
 function planFuer(ids, wetter, flugzeug) {
   const punkte = ids.map(punktVon), hoehe = Math.max(4000, rechne({ punkte, hoehe: 4000, sprit: Infinity, flugzeug }).mindest); if (hoehe > 9000) return null;
-  const plan = { punkte, hoehe, sprit: Infinity, flugzeug }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 180) return null;
+  const plan = { punkte, hoehe, sprit: Infinity, flugzeug }, R = rechne(plan, WETTER[wetter]); if (!R.ok || R.noetig > 0.86 * literVoll(flugzeug)) return null;
   const F = flugplan(plan, WETTER[wetter]); return !F.stuecke.length || F.gekuerzt ? null : { hoehe, R };
 }
 export function baueJob(K, typ, w) {

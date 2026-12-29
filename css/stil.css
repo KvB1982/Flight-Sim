@@ -396,3 +396,5 @@ body.gefuehrt #funk { z-index: 9; } body.gefuehrt.mit-touch #funk { top: calc(ma
 /* Drei Lampen für das Fahrwerk (Bussard 36): grün = Räder unten */
 #daten .dz[data-id="raeder"] b { color: #5fe07a; letter-spacing: 1px; } #daten .dz.warn[data-id="raeder"] b { color: #ff9a5a; }
 body.mit-touch #daten .dz { min-width: 48px; padding: 2px 3px; }
+/* Auf dem iPhone ist mit zwei Motoren kein Platz für alle Zellen */
+@media (max-height: 500px) { #daten:has([data-id="motoren"]) .dz:is([data-id="nick"], [data-id="trimm"]) { display: none; } }

@@ -694,18 +694,18 @@ export function baueCockpit3d(eltern) {
   teil(rolle(0.016, 0.016, 0.008, 18).rotateX(Math.PI / 2), 'chrom', schluessel);
   teil(kiste(0.012, 0.03, 0.003).translate(0, 0, -0.01), 'metall', schluessel);
 
-  // Nur im Bussard 36: der Fahrwerk-Hebel mit dem kleinen Rad als Griff, darüber drei Lampen (grün = Rad unten und eingerastet, gelb = unterwegs)
+  // Nur mit Einziehfahrwerk (Bussard, Habicht): der Fahrwerk-Hebel mit dem kleinen Rad als Griff, darüber drei Lampen (grün = Rad unten und eingerastet, gelb = unterwegs)
   // und ein eigenes Schild über dem der Lerche
   const rad3 = new THREE.Group(); rad3.position.set(0.253, 0.002, V); rad3.visible = false; brettG.add(rad3);
   teil(kiste(0.075, 0.086, 0.004), 'schwarz', rad3);
   const lampen = [[0, 0.03], [0.02, 0.012], [-0.02, 0.012]].map(([x, y]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 12, 8), new THREE.MeshBasicMaterial({ color: 0x22262a })); m.position.set(x, y, -0.003); m.renderOrder = 56; rad3.add(m); return m; });
   const radHebel = new THREE.Group(); radHebel.position.set(0, -0.018, 0); rad3.add(radHebel);
   teil(kiste(0.006, 0.006, 0.04).translate(0, 0, -0.02), 'chrom', radHebel); teil(rolle(0.012, 0.012, 0.009, 18).rotateZ(Math.PI / 2).translate(0, 0, -0.042), 'weiss', radHebel);
-  const schild = new THREE.CanvasTexture(leinwand(512, 336, (g, w, h) => {
-    g.fillStyle = '#8b9096'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9ccd0'; g.fillRect(0, 0, w, 128); g.textAlign = 'center'; g.fillStyle = '#0f5566'; g.font = 'bold italic 58px sans-serif'; g.fillText('BUSSARD 36', w / 2, 66); g.font = '27px sans-serif'; g.fillText('Lerchenwerke · Reiseflugzeug', w / 2, 108);
-    g.fillStyle = '#f0f1f2'; g.font = '27px sans-serif'; ['RÄDER AUS- UND EINFAHREN: HÖCHSTENS 140 KN', 'KLAPPEN: HÖCHSTENS 120 KN', 'KEIN KUNSTFLUG – KEIN TRUDELN'].forEach((t, i) => g.fillText(t, w / 2, 178 + i * 52, w - 10));
-  }));
-  const schildM = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.118), new THREE.MeshBasicMaterial({ map: schild, color: 0xb8b8b8 })); schildM.rotation.y = Math.PI; schildM.position.set(-0.39, 0.156, V - 0.002); schildM.visible = false; brettG.add(schildM);
+  const SCHILDER = {}, schildBild = T => SCHILDER[T.name] || (SCHILDER[T.name] = new THREE.CanvasTexture(leinwand(512, 336, (g, w, h) => {
+    g.fillStyle = '#8b9096'; g.fillRect(0, 0, w, h); g.fillStyle = '#c9ccd0'; g.fillRect(0, 0, w, 128); g.textAlign = 'center'; g.fillStyle = '#24303e'; g.font = 'bold italic 58px sans-serif'; g.fillText(T.schild[0], w / 2, 66); g.font = '27px sans-serif'; g.fillText(T.schild[1], w / 2, 108);
+    g.fillStyle = '#f0f1f2'; g.font = '27px sans-serif'; T.schild.slice(2).forEach((t, i) => g.fillText(t, w / 2, 178 + i * 52, w - 10));
+  })));
+  const schildM = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.118), new THREE.MeshBasicMaterial({ color: 0xb8b8b8 })); schildM.rotation.y = Math.PI; schildM.position.set(-0.39, 0.156, V - 0.002); schildM.visible = false; brettG.add(schildM);
 
   // ================================================================ 6. Fertige 3D-Modelle (Meshy): ersetzen die selbst gebauten Formen, sobald sie geladen sind
   ladeTeil('sitz').then(m => {
@@ -751,7 +751,7 @@ export function baueCockpit3d(eltern) {
     primer.position.z = V - 0.008;
     klappe.position.y = -0.04 - clamp(f.klappen || 0, 0, 1) * 0.09;
     rad3.visible = schildM.visible = !!f.T.fahrwerkEin;
-    if (rad3.visible) { radHebel.position.y = f.fahrwerkRaus ? -0.03 : -0.006; const farbe = f.fahrwerk > 0.98 ? 0x35e05a : f.fahrwerk < 0.02 ? 0x22262a : 0xf0b020; for (const m of lampen) m.material.color.setHex(farbe); }
+    if (rad3.visible) { const b = schildBild(f.T); if (schildM.material.map !== b) { schildM.material.map = b; schildM.material.needsUpdate = true; } radHebel.position.y = f.fahrwerkRaus ? -0.03 : -0.006; const farbe = f.fahrwerk > 0.98 ? 0x35e05a : f.fahrwerk < 0.02 ? 0x22262a : 0xf0b020; for (const m of lampen) m.material.color.setHex(farbe); }
     trimm.rotation.x = (f.trimm || 0) * 6; trimmZ.position.y = -0.22 + (f.trimm || 0) * 0.05;
     hahn.rotation.y = sys && !sys.hahn ? Math.PI / 2 : 0;
     const strom = sys ? !!sys.haupt : f.drehzahl > 300;

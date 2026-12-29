@@ -171,5 +171,25 @@ export class Notruf extends Ausfall {
   }
 }
 
-export const AUSFAELLE = { motor: Motor, vergaser: Vergaser, fahrtmesser: Fahrtmesser, strom: Strom, klappen: Klappen, reifen: Reifen, vogel: Vogel, oel: Oel, notruf: Notruf };
+// ---------------------------------------------------------------- Zweimotorig: ein Motor fällt aus (Habicht 58)
+// o.ab = nach so vielen Sekunden. Welcher es ist (o.seite: 0 = links, 1 = rechts, sonst gewürfelt), muss man selbst merken: Die Nase zieht zur toten Seite,
+// und der Fuß, der nichts zu tun hat, zeigt den toten Motor. Dann den Propeller in Segelstellung bringen. Wer den falschen nimmt, hat gar keinen Motor mehr.
+export class Triebwerk extends Ausfall {
+  constructor(o) { super(o); this.los = null; this.i = o.seite ?? (Math.random() < 0.5 ? 0 : 1); this.zu = [false, false]; }
+  schritt(f, dt, m) {
+    this.t += dt; if (this.los === null) { if (this.t < (this.o.ab ?? 8)) return; this.los = this.t; this.sag('Ein Motor stottert! Halte die Richtung und schau, wohin die Nase zieht.'); }
+    const seit = this.t - this.los; this.tot = seit >= (this.o.stottern ?? 4);
+    if (this.tot && !this.gesagt) { this.gesagt = true; m.triebwerkAus = m.t; this.sag('Ein Motor ist ausgefallen! Vollgas. Die Nase zieht zur Seite des toten Motors: Seitenruder dagegen und seinen Propeller in Segelstellung.', 'schlimm'); }
+    for (const k of [0, 1]) { f.segel[k] = this.zu[k]; f.triebwerk[k] = this.zu[k] ? 0 : k === this.i ? this.tot ? 0 : 0.25 + 0.6 * stotter(this.t) : 1; }
+  }
+  anzeige() { return this.los === null ? [] : [this.zu[this.i] ? '🟠 Du fliegst mit einem Motor' : this.tot ? '🔴 Ein Motor steht, sein Propeller bremst' : '🟠 Ein Motor stottert', ...(this.zu[1 - this.i] ? ['🔴 Der gesunde Motor ist abgestellt!'] : [])]; }
+  knoepfe() { return this.los === null ? [] : ['Linker', 'Rechter'].map((n, k) => ({ id: 'segel' + k, text: `${n} Propeller: ${this.zu[k] ? 'Segelstellung ✔' : 'Segelstellung'}`, an: this.zu[k] })); }
+  druecke(id, f, m) {
+    const k = { segel0: 0, segel1: 1 }[id]; if (k === undefined || this.los === null) return; this.zu[k] = !this.zu[k];
+    if (k === this.i) { if (this.zu[k]) { m.segel ??= m.t; this.sag('Richtig: Die Blätter stehen im Wind, der tote Propeller bremst nicht mehr. Jetzt in Ruhe zur Bahn.', 'gut'); } }
+    else if (this.zu[k]) { m.falscherMotor = true; this.sag('Das war der gesunde Motor! Knopf noch einmal drücken, dann läuft er wieder an.', 'schlimm'); } else this.sag('Der gesunde Motor läuft wieder.', 'gut');
+  }
+}
+
+export const AUSFAELLE = { triebwerk: Triebwerk, motor: Motor, vergaser: Vergaser, fahrtmesser: Fahrtmesser, strom: Strom, klappen: Klappen, reifen: Reifen, vogel: Vogel, oel: Oel, notruf: Notruf };
 export const baueAusfall = ([art, o]) => new AUSFAELLE[art](o || {});

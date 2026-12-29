@@ -32,6 +32,8 @@ export function datenZeilen(f, soll) {
   ];
   // Einziehfahrwerk: drei grüne Lampen = Räder unten und eingerastet
   if (f.T.fahrwerkEin) z.push({ id: f.fahrwerk > 0.98 ? 'raeder' : 'raederZu', name: 'Räder', wert: f.fahrwerk > 0.98 ? '●●●' : f.fahrwerk < 0.02 ? '○○○' : '…', einheit: f.fahrwerk > 0.98 ? 'unten' : f.fahrwerk < 0.02 ? 'drin' : 'fahren', soll: null, warn: f.fahrwerk < 0.98 && !f.amBoden && f.hoeheGrund < 150 });
+// Zwei Motoren. Fällt einer aus, steht hier nur „welcher?“ – das soll man selbst an der Nase merken. Erst die Segelstellung zeigt es an.
+  if (f.T.motoren) { const krank = f.triebwerk.some(k => k < 0.95), weiss = f.segel.some(Boolean); z.push({ id: 'motoren', name: 'Motoren', wert: !krank ? '● ●' : weiss ? f.triebwerk.map((k, i) => f.segel[i] ? '▮' : k > 0.95 ? '●' : '✕').join(' ') : 'welcher?', einheit: 'links rechts', soll: null, warn: krank }); }
   return z;
 }
 

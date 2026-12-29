@@ -50,3 +50,5 @@ jobs:
         run: node tools/karriere.mjs
       - name: Bussard 36
         run: node tools/bussard.mjs
+      - name: Habicht 58
+        run: node tools/bussard.mjs habicht

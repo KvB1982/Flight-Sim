@@ -9,6 +9,7 @@
 //   wetter = Wetter wie in atmosphaere.js (auch ein eigenes), zeit = tag / abend / nacht, ils = [platz, ende] = ILS schon eingestellt
 //   hilfeMin = mindestens diese Hilfe (Steilkurve und Abriss gehen mit „leicht“ nicht), ausfaelle = Liste aus ausfaelle.js
 //   ziele = drei { text, ok(m), wert(m) }, limit = Sekunden, fertig(f, m) = endet schon vorher, beob(f, m, dt) = schreibt Eigenes mit
+//   flugzeug = Kennung aus flugzeuge.js (ohne: die Lerche)
 //   luft(w) = eigene Luft (für Scherwind), soll = 'final' / 'runde' / null (gestrichelter Soll-Weg in der Nachbesprechung)
 import { KN, FT, GRAD } from './flugzeuge.js';
 import { platzVon, platzWelt, bahnLage, bahnKurs, bodenArt, naechsterPlatz } from './region.js';
@@ -63,7 +64,7 @@ const stehtBis = n => ({ text: `Nach höchstens ${n} m Bahn zum Stehen gekommen`
 const band = (b, von, bis, wo) => ({ text: `${wo}: immer zwischen ${von} und ${bis} kn`, ok: m => !!m[b] && m[b].min >= von && m[b].max <= bis, wert: m => m[b] ? `${rund(m[b].min)} bis ${rund(m[b].max)} kn` : '–' });
 const notrufBis = n => ({ text: `Notruf „Mayday“ spätestens ${n} s nach dem Ausfall`, ok: m => m.mayday !== undefined && m.mayday - (m.ausfall ?? 0) <= n, wert: m => m.mayday === undefined ? 'kein Notruf' : rund(Math.max(0, m.mayday - (m.ausfall ?? 0))) + ' s' });
 
-// ---------------------------------------------------------------- Die 30 Herausforderungen
+// ---------------------------------------------------------------- Die Herausforderungen
 const L = () => platzVon('lerchenfeld');
 export const HERAUSFORDERUNGEN = [
   // ======================== Landungen
@@ -215,6 +216,14 @@ export const HERAUSFORDERUNGEN = [
     tipp: 'Die wichtigste Regel: Nie zurückdrehen! Sofort Nase runter auf 65 kn, dann ein Feld vor dir aussuchen. Notruf mit dem Knopf „Mayday“ (oder Taste 1).',
     ziele: [{ text: 'Heil gelandet auf Wiese, Feld oder Bahn', ok: m => !m.bruch && !!m.landung && m.motorAus !== undefined && ['feld', 'alm'].includes(m.landung.art) || (!m.bruch && !!m.landung && m.landung.aufIrgend && m.motorAus !== undefined), wert: m => m.bruch ? 'Bruch' : !m.landung ? 'nicht gelandet' : m.landung.aufIrgend ? 'auf der Bahn' : ART[m.landung.art] || m.landung.art },
       { text: 'Geradeaus gelandet (höchstens 45° vom Startkurs)', ok: m => !!m.landung && Math.abs(winkel(m.landung.kurs - m.kurs0)) <= 45 * GRAD, wert: m => m.landung ? rund(Math.abs(winkel(m.landung.kurs - m.kurs0)) / GRAD) + '°' : '–' }, notrufBis(30)] },
+  { id: 'einmotorig', gruppe: 'koennen', flugzeug: 'habicht', name: 'Mit einem Motor', kurz: 'Habicht 58: Ein Motor fällt aus', platz: 'memmingen', ende: 0, wetter: { aus: 250, kn: 6, boe: 1, unruhe: 0.2 }, soll: 'runde', ausfaelle: [['triebwerk', { ab: 8 }]], limit: 600,
+    start: () => ({ ...lage(platzVon('memmingen'), 0, 1200, -2400, { hoch: 1500 * FT, tempo: 130 * KN, trimm: -0.3, gas: 0.7, dreh: Math.PI }), fahrwerk: false }),
+    lage: 'Du fliegst den zweimotorigen Habicht 58 im Gegenanflug auf Memmingen, die Bahn liegt links. Die Räder sind noch drin. Gleich fällt ein Motor aus – welcher, musst du selbst merken.',
+    ziel: 'Richtung halten, den richtigen Propeller in Segelstellung bringen, Räder raus und auf der Bahn landen.',
+    tipp: 'Fliegerspruch: „Toter Fuß, toter Motor.“ Zieht die Nase nach links, ist der linke Motor aus. Bleib immer schneller als die rote Marke (75 kn), am besten bei 100 kn (blaue Marke), und fahr Räder und Klappen erst aus, wenn du die Bahn sicher erreichst.',
+    ziele: [heilAufBahn, { text: 'Richtiger Propeller in höchstens 20 s in Segelstellung, nie der falsche', ok: m => m.segel !== undefined && m.segel - (m.ausfall ?? 0) <= 20 && !m.falscherMotor, wert: m => m.falscherMotor ? 'der gesunde Motor war aus' : m.segel === undefined ? 'nicht gemacht' : rund(Math.max(0, m.segel - (m.ausfall ?? 0))) + ' s' },
+      { text: 'Über 50 ft nie langsamer als 80 kn', ok: m => m.minEin !== undefined && m.minEin >= 80, wert: m => m.minEin === undefined ? '–' : rund(m.minEin) + ' kn' }],
+    beob: (f, m) => { if (!f.amBoden && !m.landung && f.hoeheGrund > 50 * FT) m.minEin = Math.min(m.minEin ?? Infinity, kn(f.ias)); } },
   { id: 'notlandung', gruppe: 'schaeden', name: 'Notlandung im Feld', kurz: 'Motorausfall über Land', wetter: { aus: 270, kn: 8, boe: 2, unruhe: 0.4 }, ausfaelle: [['motor', { ab: 8, stottern: 6 }], ['notruf']],
     start: () => START.reise(L(), 0, 14000, 3000, 3000, 25 * GRAD),
     lage: 'Reiseflug in 3000 ft nördlich von Lerchenfeld, alles ruhig. Dann fängt der Motor an zu stottern …',
