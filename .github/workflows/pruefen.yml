@@ -54,5 +54,7 @@ jobs:
         run: node tools/bussard.mjs
       - name: Habicht 58
         run: node tools/bussard.mjs habicht
+      - name: Verkehrsflugzeug Reiher 72 (Messwerte, Landung, Überlandflug)
+        run: node tools/bussard.mjs reiher
       - name: Bodenkarte und Vorfeld-Licht
         run: node tools/boden.mjs

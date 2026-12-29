@@ -50,7 +50,7 @@ export class Klang {
   schritt(f, pause) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, an = !this.stumm && !pause && !f.bruch;
-    for (const m of this.motor) m.o.frequency.setTargetAtTime(Math.max(12, f.drehzahl / 60 * 2 * m.k), t, 0.05);    // Zweiblatt-Propeller: zwei „Schläge“ pro Umdrehung
+    for (const m of this.motor) m.o.frequency.setTargetAtTime(Math.max(12, f.drehzahl / 60 * (f.T.turbine ? 6 : 2) * m.k), t, 0.05);    // Zweiblatt-Propeller: zwei „Schläge“ pro Umdrehung
     this.motorLaut.gain.setTargetAtTime(an && f.drehzahl > 100 ? 0.12 + 0.3 * f.gas : 0, t, 0.08);
     this.windLaut.gain.setTargetAtTime(an ? Math.min(0.5, Math.pow(f.tas / 70, 2) * 0.35) : 0, t, 0.1);
     // Die Warnung kommt schon kurz vor dem Abriss, wie in echt

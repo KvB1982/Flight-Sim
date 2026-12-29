@@ -1,6 +1,7 @@
 // Flugsimulator – wo ein Flug beginnen kann. Ohne Grafik, damit auch die Prüfwerkzeuge die Starts kennen.
 import { KN, GRAD, FLUGZEUGE } from './flugzeuge.js';
 import { PLATZ } from './platz.js';
+import { platzVon, platzWelt } from './region.js';
 
 // Wo ein Flug beginnen kann. Trimmung und Gas sind mit tools/trimm.mjs ausgemessen, damit es ruhig losgeht.
 export const STARTS = {
@@ -15,7 +16,12 @@ export const STARTS = {
 // Ein Start in der Luft für ein anderes Muster: etwas schneller, mit eigenem Gas und eigener Trimmung, die Räder sind schon draußen
 export function startLage(lage, T) {
   if (T === FLUGZEUGE.lerche) return lage;
-  if (!lage.tempo) return { ...lage, trimm: T.trimmStart };
+  // Ein Verkehrsflugzeug braucht eine lange Bahn: Sein freier Flug beginnt an seinem Heimatflughafen, an derselben Stelle wie sonst in Lerchenfeld
+  if (T.heimat) {
+    const P = platzVon(T.heimat), am = Math.abs(lage.x || 0) < 200 && !lage.tempo && lage.x, [x, z] = am ? platzWelt(P, P.vorfeld.x, P.vorfeld.z) : platzWelt(P, (lage.x || 0) * (lage.x > 1000 ? 1.6 : 1), lage.z * (lage.z < -5000 ? 1.3 : 1));
+    lage = { ...lage, x, z, kurs: (lage.kurs || 0) + P.kurs, boden: P.hoehe, ...(lage.hoehe !== undefined ? { hoehe: P.hoehe + lage.hoehe * (lage.x > 1000 ? 1.4 : 1) + 1.1 } : {}) };
+  }
+  if (!lage.tempo) return { ...lage, trimm: T.trimmStart, klappen: T.klappenStart || 0 };
   const L = lage.klappen === 2 ? T.lagen.k20sink : lage.klappen === 1 ? T.lagen.k10 : T.lagen.runde;
   return { ...lage, tempo: lage.tempo * T.tempoMal, gas: L.gas, trimm: L.trimm, fahrwerk: true };
 }

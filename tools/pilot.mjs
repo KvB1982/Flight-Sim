@@ -12,6 +12,7 @@ export class Pilot {
   constructor(f, welt, opt = {}) {
     this.f = f; this.welt = welt; this.hilfe = opt.hilfe || 'mittel'; this.verzug = opt.verzug || 0;
     this.e = { hoehe: 0, quer: 0, seite: 0, gas: 0, bremse: 0 };
+    this.k = f.T.turbine ? 0.45 : 1;      // ein Verkehrsflugzeug führt man mit kleineren, ruhigeren Bewegungen
     this.iV = 0; this.iH = 0; this.alt = []; this.log = [];
   }
   // was der Pilot „sieht“: bei Verzug der Stand von vor ein paar Augenblicken
@@ -29,14 +30,14 @@ export class Pilot {
   // Tempo mit der Nase halten (zu schnell = Nase höher)
   tempoMitNase(s, vSoll, dt) {
     const fehl = s.ias - vSoll;
-    this.iV = clamp(this.iV + fehl * 0.004 * dt, -0.3, 0.3);
-    this.nase(s, clamp(0.02 * fehl + this.iV, -0.3, 0.35));
+    this.iV = clamp(this.iV + fehl * 0.004 * this.k * dt, -0.3, 0.3);
+    this.nase(s, clamp(0.02 * this.k * fehl + this.iV, -0.3, 0.35));
   }
   // Höhe mit der Nase halten
   hoeheMitNase(s, ySoll, dt) {
-    const steigSoll = clamp((ySoll - s.y) * 0.25, -5, 5), fehl = steigSoll - s.steig;
-    this.iH = clamp(this.iH + fehl * 0.006 * dt, -0.25, 0.3);
-    this.nase(s, clamp(0.03 * fehl + this.iH, -0.25, 0.3));
+    const steigSoll = clamp((ySoll - s.y) * 0.25 * this.k, this.k < 1 ? -8 : -5, 5), fehl = steigSoll - s.steig;
+    this.iH = clamp(this.iH + fehl * 0.006 * this.k * dt, -0.25, 0.3);
+    this.nase(s, clamp(0.03 * this.k * fehl + this.iH, -0.25, 0.3));
   }
   // n Sekunden fliegen; tu(s, dt, t) stellt jedes Mal die Ruder
   flieg(sek, tu) {

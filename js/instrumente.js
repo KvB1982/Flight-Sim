@@ -40,12 +40,12 @@ function zeiger(g, r, a, lang = 0.85, breit = 0.045, farbe = '#fff') {
 // Fahrtmesser: 0 oben, im Uhrzeigersinn. Bögen: weiß = Klappen erlaubt, grün = normal, gelb = nur in ruhiger Luft, rot = nie.
 function fahrt(g, x, y, r, f) {
   rund(g, x, y, r, 'kn');
-  const v = f.T.v, bis = v.nie > 180 ? 220 : 190, w = kn => -Math.PI / 2 + clamp(kn, 0, bis) / bis * 330 * GRAD;
+  const v = f.T.v, bis = v.nie > 220 ? 280 : v.nie > 180 ? 220 : 190, w = kn => -Math.PI / 2 + clamp(kn, 0, bis) / bis * 330 * GRAD;
   bogen(g, r, w(v.abriss0), w(v.klappenMax), '#f2f2f2', 0.78); bogen(g, r, w(v.abriss), w(v.normalMax), '#2fbf4f'); bogen(g, r, w(v.normalMax), w(v.nie), '#f0c020');
   g.strokeStyle = '#e62e2e'; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(Math.cos(w(v.nie)) * r * 0.78, Math.sin(w(v.nie)) * r * 0.78); g.lineTo(Math.cos(w(v.nie)) * r * 0.95, Math.sin(w(v.nie)) * r * 0.95); g.stroke();
   // Zweimotorig: rote Marke = langsamer reicht das Seitenruder mit einem Motor nicht mehr, blaue = damit steigt man mit einem Motor am besten
   if (v.vEin) for (const [t, farbe] of [[v.vEin, '#e62e2e'], [v.vEinSteig, '#3f8cff']]) { g.strokeStyle = farbe; g.lineWidth = r * 0.05; g.beginPath(); g.moveTo(Math.cos(w(t)) * r * 0.74, Math.sin(w(t)) * r * 0.74); g.lineTo(Math.cos(w(t)) * r * 0.95, Math.sin(w(t)) * r * 0.95); g.stroke(); }
-  const oben = bis === 220 ? 200 : 180; striche(g, r, w(0), w(oben), oben / 10, 0.12); striche(g, r, w(0), w(oben), oben / 5, 0.06, 0.012);
+  const oben = bis === 280 ? 260 : bis === 220 ? 200 : 180; striche(g, r, w(0), w(oben), oben / 10, 0.12); striche(g, r, w(0), w(oben), oben / 5, 0.06, 0.012);
   for (let k = 40; k <= oben; k += 20) zahl(g, r, w(k), String(k), 0.64, 0.15);
   zeiger(g, r, w((f.iasZeigt ?? f.ias) / KN)); g.restore();
 }
@@ -117,6 +117,13 @@ function vario(g, x, y, r, f) {
   zeiger(g, r, w(steigZeigt(f) / FT * 60)); g.restore();
 }
 function drehzahl(g, x, y, r, f) {
+  // Turbinen zeigt man in Prozent an: 100 = volle Kraft
+  if (f.T.turbine) {
+    rund(g, x, y, r, '%'); const w = p => 0.75 * Math.PI + clamp(p, 0, 110) / 110 * 1.5 * Math.PI;
+    bogen(g, r, w(50), w(97), '#2fbf4f'); bogen(g, r, w(100), w(106), '#e62e2e'); striche(g, r, w(0), w(100), 5, 0.13); striche(g, r, w(0), w(100), 20, 0.06, 0.012);
+    for (let p = 0; p <= 100; p += 20) zahl(g, r, w(p), String(p), 0.64, 0.15);
+    zeiger(g, r, w(f.drehzahl / f.T.vollDreh * 100)); g.restore(); return;
+  }
   rund(g, x, y, r, G > 1 ? '×100' : 'U/min ×100');
   const w = u => 0.75 * Math.PI + clamp(u, 0, 3500) / 3500 * 1.5 * Math.PI;
   bogen(g, r, w(2100), w(2700), '#2fbf4f'); bogen(g, r, w(2700), w(2760), '#e62e2e');
