@@ -68,8 +68,13 @@ export const LIZENZEN = [
     pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Reiher 72', text: 'Von München nach Stuttgart, noch ohne Fluggäste. Alles dauert länger als gewohnt: früh sinken, früh langsam werden.', punkte: ['muenchen', 'o:Augsburg', 'stuttgart'], hoehe: 9000, bitte: 'sanft', flugzeug: 'reiher' } },
   { id: 'kranich', bild: '🛩️', name: 'Jetpilot: Kranich 320', kosten: 4000, text: 'Sechzig Tonnen, zwei Düsen, 250 Knoten. Der Flugcomputer fliegt den Plan, und mit dem ILS landet der Jet sogar selbst.', bringt: 'Jetflüge und ganze Dienste mit dem Kranich 320 bei der Alpenflug, der Kranich auch im freien Flug',
     wenn: [brauchtLizenz('reiher', 'Verkehrspilot: Reiher 72'), { text: 'Fünf Linienflüge', ist: K => (K.je.linie || 0) + (K.je.umlauf || 0), soll: 5 }, { text: 'Ruf 70', ist: K => K.ruf, soll: 70 }],
-    pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Kranich 320', text: 'Von München nach Stuttgart, ohne Fluggäste. Starte von Hand, dann probier den Flugcomputer aus. Landen darfst du selbst oder zusehen.', punkte: ['muenchen', 'o:Augsburg', 'stuttgart'], hoehe: 12000, bitte: 'sanft', flugzeug: 'kranich' } }
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Einweisung auf den Kranich 320', text: 'Von München nach Stuttgart, ohne Fluggäste. Starte von Hand, dann probier den Flugcomputer aus. Landen darfst du selbst oder zusehen.', punkte: ['muenchen', 'o:Augsburg', 'stuttgart'], hoehe: 12000, bitte: 'sanft', flugzeug: 'kranich' } },
+  // Die letzte Prüfung: kommando = diese Lagen aus js/kommandant.js kommen der Reihe nach. Bestanden wird mit guten Entscheidungen und einer heilen Landung
+  { id: 'kapitaen', bild: '👨‍✈️', name: 'Kapitän', kosten: 5000, text: 'Fliegen kannst du längst. Jetzt geht es darum, was du tust, wenn etwas nicht nach Plan läuft.', bringt: 'Den linken Sitz und vier Streifen. Auf dem Kranich entscheidest ab jetzt du, neben dir sitzt ein Erster Offizier, und das Gehalt ist um die Hälfte höher',
+    wenn: [brauchtLizenz('kranich', 'Jetpilot: Kranich 320'), { text: 'Fünf Flüge mit dem Kranich 320', ist: K => (K.je.jet || 0) + (K.je.jetdienst || 0), soll: 5 }, { text: 'Ruf 85', ist: K => K.ruf, soll: 85 }],
+    pruefung: { typ: 'pruefung', bild: '📋', name: 'Ein Tag, an dem alles schiefgeht', text: 'Von Friedrichshafen nach Nürnberg. So steht es jedenfalls im Plan.', punkte: ['friedrichshafen', 'nuernberg'], hoehe: 12000, bitte: 'sanft', flugzeug: 'kranich', wetter: 'wolken', zeit: 'abend', kommando: ['anschluss', 'eis', 'gewitter', 'offizier', 'triebwerk'] } }
 ];
+export const KAPITAEN_MEHR = 1.5;      // so viel mehr verdient ein Kapitän auf dem Kranich
 export const lizenzVon = id => LIZENZEN.find(L => L.id === id);
 export const kannAnmelden = (K, L) => !K.lizenzen[L.id] && L.wenn.every(b => b.ist(K) >= b.soll) && K.geld >= L.kosten;
 const bucht = (K, text, betrag) => { const vor = K.geld; K.geld = Math.max(0, Math.round(K.geld + betrag)); K.buch.unshift({ text, betrag: K.geld - vor }); K.buch.length = Math.min(K.buch.length, 40); return K.geld - vor; };
@@ -115,7 +120,7 @@ export function baueJob(K, typ, w, kunde = null) {
   }
   const P = planFuer(ids, wetter, T.flugzeug, T.hoehe); if (!P) return null;
   const T1 = nimm(T.texte, w), n = kunde ? herzen(K, kunde.id) : 0, [bild, name, text, spruch] = kunde ? [kunde.bild, kunde.jobs[typ][0], n ? kunde.saetze[n - 1] : `${kunde.name} fragt zum ersten Mal an.`, kunde.jobs[typ][1]] : T1, fuell = t => t.replace('{ziel}', wo.ziel).replace('{motiv}', wo.motiv);
-  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), ...(T.sonder ? { sonder: T.sonder } : {}), ...(spruch ? { spruch } : {}), ...(kunde ? { kunde: kunde.id } : {}), min: Math.round(P.R.zeit) + (T.dazu || 0), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (T.gast && hatAusbau(K, 'sitze') ? 1.15 : 1) * (1 + n * MEHR_JE_HERZ) * (1 + K.ruf / 200) / 5) * 5 };
+  return { typ, bild, name: fuell(name), text: fuell(text), punkte: ids, hoehe: P.hoehe, bitte: nimm(T.bitten, w), wetter, zeit: T.zeit || 'tag', ...(T.flugzeug ? { flugzeug: T.flugzeug } : {}), ...(T.sonder ? { sonder: T.sonder } : {}), ...(spruch ? { spruch } : {}), ...(kunde ? { kunde: kunde.id } : {}), min: Math.round(P.R.zeit) + (T.dazu || 0), nm: Math.round(P.R.weit), lohn: Math.round((25 + 2.6 * P.R.weit) * T.satz * (T.gast && hatAusbau(K, 'sitze') ? 1.15 : 1) * (typ === 'jet' && hat(K, 'kapitaen') ? KAPITAEN_MEHR : 1) * (1 + n * MEHR_JE_HERZ) * (1 + K.ruf / 200) / 5) * 5 };
 }
 // Vier neue Angebote (mit der Anzeige in der Zeitung fünf). Von jeder Art, die man fliegen darf, hängt möglichst eins da; ein Botenflug ist immer dabei
 export function neuesBrett(K) {
@@ -170,8 +175,10 @@ export function rechneAb(K, job, r, bitteOk, gelandetIn) {
   if (r.liter > 0.5 && !firma) bu(`${Math.round(r.liter)} Liter Sprit`, -Math.round(r.liter * PREIS.liter));
   if (gelandetIn && !firma) bu(`Landegebühr ${platzVon(gelandetIn).name}`, -Math.ceil(PREIS.gebuehr(platzVon(gelandetIn)) * (hatAusbau(K, 'karte') ? 0.5 : 1)));
   if (r.bruch && !firma) bu('Werkstatt: dein Anteil', -(hatAusbau(K, 'schutz') ? PREIS.bruchVersichert : PREIS.bruch));
-  if (da) { ruf = 1 + (r.landung >= 4 ? 1 : 0) + (bitteOk ? 1 : 0); if (!ex) { K.jobs++; K.je[job.typ] = (K.je[job.typ] || 0) + 1; } } else ruf = r.bruch ? -3 : r.gesprungen ? 0 : -1;
-  if (ex && da && r.sterne >= 3 && bitteOk) lizenz = job.lizenz;
+  if (da) { ruf = 1 + (r.landung >= 4 ? 1 : 0) + (bitteOk ? 1 : 0); if (!ex) { K.jobs++; K.je[job.typ] = (K.je[job.typ] || 0) + 1; if (r.kommando !== undefined) K.je.kapitaen = (K.je.kapitaen || 0) + 1; } } else ruf = r.bruch ? -3 : r.gesprungen ? 0 : -1;
+  if (ex && da && (job.kommando ? r.kommando && r.kommando.ok && r.kommando.alle && r.landung >= 2 : r.sterne >= 3 && bitteOk)) lizenz = job.lizenz;
+  // Als Kapitän zählt auch, was du unterwegs entschieden hast (r.kommando = urteil aus js/kommandant.js, null = es war nichts zu entscheiden)
+  if (da && !ex && r.kommando) { if (r.kommando.ok) { bu('Bonus: gut entschieden', Math.round(job.lohn * 0.2 / 5) * 5); ruf++; } else if (!r.kommando.p) ruf--; }
   // Ein Stammkunde ist zufrieden, wenn auch seine Bitte erfüllt ist
   const herz = da && bitteOk && job.kunde ? herzDazu(K, job.kunde) : null; if (herz && herz.geschenk) bu(`Geschenk von: ${kundeVon(job.kunde).name}`, herz.geschenk);
   const vor = K.ruf; K.ruf = klemme(K.ruf + ruf, 0, 100);

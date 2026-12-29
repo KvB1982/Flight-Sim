@@ -167,7 +167,7 @@ export class ReiseAnsicht {
   // Unterwegs umgeleitet: neuer Flugplan, und wir sind schon auf dem letzten Bein
   nachUmleitung() {
     const R = this.reise, F = flugplan(R.plan, R.wetter); if (!F.stuecke.length) return; this.F = F; this.ziele = sprungZiele(F); this.abflugWeg = null;
-    const bein = R.plan.punkte.length - 2; this.nachSprung(F.stuecke.find(q => q.bein === bein) || F.stuecke[F.stuecke.length - 1], false);
+    const bein = R.navi.nr - 1; this.nachSprung(F.stuecke.find(q => q.bein === bein) || F.stuecke[F.stuecke.length - 1], false);
   }
   // Geführter Flug: Jule hat das Flugzeug hingestellt (min = Minute im Plan, null = am Start) oder zurückgespult (abNr, planNr wie gemerkt)
   anStelle(min) { if (this.F) this.nachSprung(min === null ? this.F.stuecke[0] : planBei(this.F, min).stueck, min === null); this.verlauf = []; }

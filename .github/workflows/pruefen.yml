@@ -60,6 +60,8 @@ jobs:
         run: node tools/bussard.mjs kranich
       - name: Jet mit Flugcomputer und automatischer Landung
         run: node tools/jet.mjs
+      - name: Entscheidungen als Kapitän und Kapitäns-Prüfung
+        run: node tools/kommandant.mjs
       - name: Umlauf und Abfertigung am Tor
         run: node tools/umlauf.mjs
       - name: Der Kollege im Cockpit

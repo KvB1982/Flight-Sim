@@ -22,14 +22,30 @@ export const KAPITAENE = [
     plausch: ['Wir verbrauchen gerade genau 0,3 Prozent weniger als geplant. Schön, oder?', 'Ich habe meine Socken nach Flugnummern sortiert.', 'Wusstest du, dass bei uns jede Schraube eine Nummer hat? Ich kenne einige davon.', 'Pünktlich ist nicht zu früh und nicht zu spät. Pünktlich ist pünktlich.'],
     zeugnis: ['Ich habe eine Liste geschrieben. Sie hat zwei Seiten.', 'Die meisten Werte waren in der Toleranz.', 'Null Abweichungen. Diesen Flug hefte ich ab.'] }
 ];
-export const kapitaenVon = id => KAPITAENE.find(k => k.id === id) || KAPITAENE[0];
+// Bist du selbst Kapitän, sitzt rechts ein Erster Offizier. Derselbe Aufbau wie oben.
+export const OFFIZIERE = [
+  { id: 'okoro', bild: '👨🏾‍✈️', name: 'Offizier Okoro', art: 'wach',
+    hallo: 'Kofi Okoro, dein Erster Offizier heute. Du entscheidest, ich passe auf. Und ich sage auch etwas, versprochen.', mahnt: t => `Kapitän! ${t}`, gut: 'Stimmt.',
+    plausch: ['Vor zwei Jahren bin ich noch Pakete geflogen. Mit einer Lerche. Kennst du die?', 'Meine Oma ruft bei jedem Flug an. Sie sieht uns auf ihrem Handy.', 'Was war dein schwerster Tag im Cockpit? Ich frage für später.', 'Ich übe jeden Abend Ansagen vor dem Spiegel. Der Spiegel ist begeistert.'],
+    zeugnis: ['Ich hätte öfter etwas sagen sollen.', 'Guter Flug, Kapitän. Zwei Sachen habe ich mir aufgeschrieben.', 'So will ich das auch einmal können.'] },
+  { id: 'weidner', bild: '👨🏼‍✈️', name: 'Offizier Weidner', art: 'gemütlich',
+    hallo: 'Jonas Weidner. Ich habe Butterbrote dabei, für zwei. Kann losgehen, Kapitän.', mahnt: t => `Du, ${t[0].toLowerCase()}${t.slice(1)}`, gut: 'Passt wackelt nicht.',
+    plausch: ['Ich komme von einem Bauernhof. Unser Traktor hatte mehr Hebel als der hier.', 'Noch ein Butterbrot? Das mit der Gurke ist frei.', 'Von hier oben sehen die Kühe aus wie Ameisen mit Flecken.', 'Ich mag Nachtflüge. Da ist unten alles aufgeräumt.'],
+    zeugnis: ['Mir ist das Butterbrot heruntergefallen. Zweimal.', 'War gut. Ein, zwei Ecken hatte es noch.', 'Hinten haben sie nicht einmal gemerkt, dass wir gelandet sind.'] },
+  { id: 'tan', bild: '👩🏻‍✈️', name: 'Offizierin Tan', art: 'schnell',
+    hallo: 'Mei Tan. Checkliste fertig, Wetter gelesen, Kaffee geholt. Was machen wir mit den restlichen vier Minuten?', mahnt: t => `Sofort: ${t}`, gut: 'Check.',
+    plausch: ['Ich habe ausgerechnet, wie viele Runden um den Tisch ein Flug nach Stuttgart ist. Frag nicht.', 'Schau, da unten. Diese Straße bin ich früher zur Flugschule geradelt.', 'Wenn wir zwei Knoten schneller fliegen, gewinnen wir elf Sekunden. Nur so.', 'Ich kann alle Frequenzen von hier bis Nürnberg auswendig. Auch rückwärts.'],
+    zeugnis: ['Drei Dinge, dann sind wir schneller fertig. Erstens …', 'Ordentlich. Beim nächsten Mal sind wir beide früher dran.', 'Null Fehler. Ich habe zweimal nachgesehen.'] }
+];
+export const kapitaenVon = id => [...KAPITAENE, ...OFFIZIERE].find(k => k.id === id) || KAPITAENE[0];
 
 const R10 = x => Math.round(x / 10) * 10;
 // w = Würfel (0…1), wer = Kennung aus KAPITAENE oder nichts (dann wird gewürfelt)
 export class Kollege {
-  constructor({ wer = null, w = Math.random, hallo = true, ap = null } = {}) {
+  // alsKapitaen: Du bist der Kapitän, also sitzt ein Erster Offizier daneben
+  constructor({ wer = null, w = Math.random, hallo = true, ap = null, alsKapitaen = false } = {}) {
     this.ap = ap;      // der Autopilot, damit er den Flugcomputer einschalten kann
-    this.K = wer ? kapitaenVon(wer) : KAPITAENE[Math.floor(w() * KAPITAENE.length)]; this.w = w; this.meldungen = []; this.fehler = new Map(); this.war = {}; this.zeit = {}; this.t = 0; this.oben = false; this.gelandet = false;
+    this.K = wer ? kapitaenVon(wer) : (l => l[Math.floor(w() * l.length)])(alsKapitaen ? OFFIZIERE : KAPITAENE); this.krank = false; this.klappenBis = 9; this.w = w; this.meldungen = []; this.fehler = new Map(); this.war = {}; this.zeit = {}; this.t = 0; this.oben = false; this.gelandet = false;
     this.plauschBei = 60 + w() * 120; this.reiseZeit = 0; if (hallo) this.sag(this.K.hallo);
   }
   sag(text, art = 'info') { this.meldungen.push({ text: `${this.K.bild} ${this.K.name.split(' ')[1]}: ${text}`, art }); }
@@ -40,7 +56,7 @@ export class Kollege {
   }
   // jedes Bild. L = { weit: Meter bis zum Ziel, letztes: letztes Bein?, hoch: Meter über dem Zielplatz, ein: fliegt schon in Richtung der Landebahn? }
   schritt(f, dt, L) {
-    const v = f.T.v, kn = f.ias / KN, h = f.hoeheGrund; this.t += dt; this.L = L; if (f.bruch) return;
+    const v = f.T.v, kn = f.ias / KN, h = f.hoeheGrund; this.t += dt; this.L = L; if (f.bruch || this.krank) return;      // krank = ihm ist schlecht (js/kommandant.js), dann fliegst du allein
     // Startlauf: Tempo ansagen
     if (f.amBoden && !this.oben) {
       if (kn > R10(v.abheben * 0.7)) this.einmal('mitte', `${R10(v.abheben * 0.7)} Knoten.`); if (kn > v.abheben * 0.94) this.einmal('v1', 'V eins. Jetzt starten wir auf jeden Fall.'); if (kn > v.abheben) this.einmal('rot', 'Rotieren! Sanft ziehen.', 'gut');
@@ -60,14 +76,14 @@ export class Kollege {
       this.mahne('schnell', L.hoch < 300 && kn > v.anflug * 1.25, dt, 3, () => `${Math.round(kn)} Knoten, wir wollen ${v.anflug}. Gas weg.`);
       this.mahne('sinkt', f.steig < (f.T.duese ? -7.2 : -6.2), dt, 1.5, () => `Sinkrate! ${Math.round(-f.steig / FT * 60 / 100) * 100} Fuß pro Minute.`);
       this.mahne('unten', !f.fahrwerkRaus && L.weit < 5500, dt, 0.5, () => 'Die Räder sind noch drin!');
-      if (f.fahrwerk > 0.98 && f.klappenStufe >= f.T.klappen.length - 1) this.einmal('klar', 'Drei grüne Lampen, Klappen ganz draußen. Klar zur Landung.', 'gut');
+      if (f.fahrwerk > 0.98 && f.klappenStufe >= Math.min(this.klappenBis, f.T.klappen.length - 1)) this.einmal('klar', 'Drei grüne Lampen, Klappen stehen. Klar zur Landung.', 'gut');
     }
     // Reiseflug: ein bisschen reden. Ab und zu und nur, wenn gerade nichts zu tun ist.
     if (h > 900 && Math.abs(f.steig) < 1.5 && !nah) { this.reiseZeit += dt; if (this.reiseZeit > this.plauschBei && !this.war.plausch) { this.war.plausch = true; this.sag(this.K.plausch[Math.floor(this.w() * this.K.plausch.length)]); } }
   }
   // Was könnte man jetzt ansagen? { id, text } oder null. Es gibt immer nur einen Handgriff zur Zeit, der richtige zur richtigen Zeit.
   knopf(f) {
-    const L = this.L, v = f.T.v, kn = f.ias / KN, voll = f.T.klappen.length - 1; if (!L || f.amBoden || f.bruch || !this.oben) return null;
+    const L = this.L, v = f.T.v, kn = f.ias / KN, voll = Math.min(this.klappenBis, f.T.klappen.length - 1); if (!L || f.amBoden || f.bruch || !this.oben || this.krank) return null;
     const jet = !!f.T.duese, mal = jet ? 1.7 : 1, an = L.letztes && L.weit < 22000 * (jet ? 1.3 : 1) && L.hoch < 1500 && this.war.klappenEin;      // im Anflug
     if (!an) {
       if (f.fahrwerkRaus && this.war.steigt) return { id: 'raederEin', text: '🗣️ „Fahrwerk ein!“' };

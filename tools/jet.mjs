@@ -16,12 +16,13 @@ import { weltMit } from './ueberland.mjs';
 const L2 = (Z, R, f) => bahnLage(Z, R.endeZiel, f.p[0], f.p[2]).quer.toFixed(1);
 const laut = process.argv.includes('laut'), T = FLUGZEUGE.kranich; let schlecht = 0;
 const pruefe = (name, gut, wert = '') => { if (!gut) schlecht++; console.log(`${gut ? '  ok ' : 'FALSCH'}  ${name} ${wert}`); };
-export function fliege(von, nach, wetterName, { hoehe = 12000, hilfe = 'mittel' } = {}) {
-  const W = WETTER[wetterName], luft = neueLuft(W), welt = weltMit(luft), plan = { punkte: [von, nach].flat().map(punktVon), hoehe, sprit: 7000, flugzeug: 'kranich' }, R = new Reise(plan, W, {}), F = flugplan(plan, W), flug = new Flug();
-  const f = neuesFlugzeug('kranich', { sprit: 7000 * 0.72 }); setze(f, R.startLage()); f.nn = NN; f.trimm = T.trimmStart;
-  const ils = new Ils(), ap = new Autopilot(); ap.ils = ils; ap.plan = F; const p = new Pilot(f, welt, { hilfe: 'mittel', verzug: 0.15 }), bk = bahnKurs(R.start, R.endeStart), S = R.start, Z = R.ziel, M = { maxRoll: 0, ab: 0, t: 0 };
-  let tl = 0, an = false;
+export function fliege(von, nach, wetterName, { hoehe = 12000, hilfe = 'mittel', sprit = 7000, chef = null } = {}) {      // chef(R, f, ap, dt): entscheidet unterwegs mit (tools/kommandant.mjs)
+  const W = WETTER[wetterName], luft = neueLuft(W), welt = weltMit(luft), plan = { punkte: [von, nach].flat().map(punktVon), hoehe, sprit, flugzeug: 'kranich' }, R = new Reise(plan, W, {}); let F = flugplan(plan, W), alt = R.plan; const flug = new Flug();
+  const f = neuesFlugzeug('kranich', { sprit: sprit * 0.72 }); setze(f, R.startLage()); f.nn = NN; f.trimm = T.trimmStart;
+  const ils = new Ils(), ap = new Autopilot(); ap.ils = ils; ap.plan = F; const p = new Pilot(f, welt, { hilfe: 'mittel', verzug: 0.15 }), bk = bahnKurs(R.start, R.endeStart), S = R.start, M = { maxRoll: 0, ab: 0, t: 0 };
+  let tl = 0, an = false, Z = R.ziel;
   for (let t = 0; t < 4000 && !f.bruch; t += TAKT) {
+    if (chef) { chef(R, f, ap, TAKT); if (R.plan !== alt) { alt = R.plan; Z = R.ziel; ap.plan = F = flugplan(R.plan, W); if (ap.an.route) ap.ladePlan(f); M.drauf = false; } }
     M.t = t; const s = p.sicht(), hg = f.hoeheGrund / FT;
     if (!an) {
       p.e.gas = 1; const L = bahnLage(S, R.endeStart, s.x, s.z);
@@ -39,8 +40,9 @@ export function fliege(von, nach, wetterName, { hoehe = 12000, hilfe = 'mittel' 
     if (laut) { for (const m of ap.meldungen.splice(0)) console.log(`      ${t.toFixed(0)} s: ${m.text}`); if (t > tl) { tl += f.hoeheGrund < 80 && an ? 2 : 20; console.log(`   ${t.toFixed(0).padStart(4)} s ${ap.soll.route || '-'} ${Math.round((f.p[1] + NN) / FT)} ft (${Math.round(ap.soll.hoehe / FT)}) ${Math.round(f.ias / KN)} kn (${Math.round(ap.soll.tempo / KN)}) roll ${(f.roll / GRAD).toFixed(0)} nick ${(f.nick / GRAD).toFixed(1)} quer ${L2(Z, R, f)} steig ${Math.round(f.steig / FT * 60)} gas ${f.gas.toFixed(2)} kl ${f.klappenStufe} rad ${f.fahrwerk.toFixed(0)} grund ${Math.round(hg)} ${ils.m ? `loc ${ils.m.loc.toFixed(2)} gs ${ils.m.gs.toFixed(2)}` : ''} apr ${ap.soll.anflug}`); } }
     if (an && f.amBoden && (f.grund < 5 || !ap.aktiv)) break; if (an && !ap.aktiv) { M.weg = true; break; }
   }
-  const L = bahnLage(Z, R.endeZiel, f.p[0], f.p[2]); return { f, flug, F, M, L, Z, ap };
+  const L = bahnLage(Z, R.endeZiel, f.p[0], f.p[2]); return { f, flug, F, M, L, Z, ap, R };
 }
+if (process.argv[1].endsWith('jet.mjs')) {
 for (const [von, nach, w, hilfe] of [['muenchen', ['o:Augsburg', 'stuttgart'], 'ruhig'], ['stuttgart', 'muenchen', 'boeig'], ['muenchen', 'nuernberg', 'seite'], ['nuernberg', 'memmingen', 'tief'], ['stuttgart', 'friedrichshafen', 'leicht', 'leicht'], ['muenchen', 'nuernberg', 'ruhig', 'leicht'], ['nuernberg', 'stuttgart', 'boeig', 'echt']]) {
   if (!WETTER[w]) { console.log('Wetter?', Object.keys(WETTER)); process.exit(1); }
   const x = fliege(von, nach, w, { hilfe }), n = x.flug.note; console.log(`\n${von} → ${[nach].flat().at(-1)} (${w}${hilfe ? ', Hilfe ' + hilfe : ''})`);
@@ -49,3 +51,4 @@ for (const [von, nach, w, hilfe] of [['muenchen', ['o:Augsburg', 'stuttgart'], '
   pruefe('Zeit wie geplant', Math.abs(x.M.t / 60 / x.F.zeit - 1) < 0.25, `${(x.M.t / 60).toFixed(0)} statt ${x.F.zeit.toFixed(0)} Minuten`);
 }
 console.log(schlecht ? `\n${schlecht} Dinge falsch.` : '\nAlles in Ordnung.'); process.exit(schlecht ? 1 : 0);
+}

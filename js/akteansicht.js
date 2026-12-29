@@ -32,8 +32,9 @@ export function maleKopf(D, lohn, weiter, akte) {
 }
 
 // Die Seite „Pilotenakte“: Zahlen, Ränge mit Bedingungen, Abzeichen
-export function maleAkte(k, D) {
-  k.innerHTML = ''; const a = D.a, nr = rangVon(D);
+// zeigeEnde = Knopf zum Rückblick, den es erst als Kapitän gibt
+export function maleAkte(k, D, zeigeEnde) {
+  k.innerHTML = ''; if (rangVon(D) === RAENGE.length - 1) el('button', '', '👨‍✈️ Dein Rückblick als Kapitän', k).onclick = zeigeEnde; const a = D.a, nr = rangVon(D);
   const z = el('div', 'akZahlen', null, k);
   for (const [wert, was] of [[stunden(a.zeit), 'in der Luft'], [a.fluege, a.fluege === 1 ? 'Flug' : 'Flüge'], [a.landungen, 'Landungen auf der Bahn'], [a.weich === null ? '–' : `${a.weich} ft/min`, 'weichste Landung'],
     [a.serieBest, 'beste Serie mit 4 Sternen'], [`${D.plaetze} von ${PLAETZE.length}`, 'Plätze besucht'], [a.auftraege, a.auftraege === 1 ? 'Auftrag erledigt' : 'Aufträge erledigt'], [a.ueberraschungen, 'Aufgaben unterwegs'],

@@ -93,6 +93,9 @@ export function navi(g, w, h, f, mehr = {}, { gelaende = false, weit = null } = 
       if (!(d % 30)) schrift(g, d % 90 ? d / 10 : 'NOSW'[d / 90], cx + sa * (r - 6.5 * e), cy - ca * (r - 6.5 * e), 5 * e, d % 90 ? '#fff' : GELB); }
     // Flughäfen
     for (const P of PLAETZE) { const p = ort(P.mx ?? P.x, P.mz ?? P.z); if (!da(p) || Math.hypot(p[0] - cx, p[1] - cy) < 9 * e || p[1] < 12 * e) continue; g.strokeStyle = CYAN; g.lineWidth = 0.9 * e; g.beginPath(); g.arc(...p, 2.2 * e, 0, TAU); g.stroke(); schrift(g, P.name.slice(0, 11), p[0] + 3.6 * e, p[1], 4.2 * e, CYAN, 'left'); }
+    // Wetterradar: eine Wolke, die der Kapitän umfliegen kann (js/kommandant.js). Grün = Regen, rot in der Mitte = Gewitter
+    const Z = mehr.reise && mehr.reise.unterwegs && mehr.reise.unterwegs.radar;
+    if (Z) for (const [k, farbe] of [[1.25, '#1f9d3a'], ...(Z.rot ? [[0.85, '#d9c02a'], [0.5, '#e02a1e']] : [[0.6, '#2fbf4c']])]) { g.fillStyle = farbe; for (const [dx, dz, m] of [[0, 0, 1], [0.7, 0.3, 0.6], [-0.6, 0.5, 0.55], [0.1, -0.7, 0.6]]) { g.beginPath(); g.arc(...ort(Z.x + dx * Z.r * k, Z.z + dz * Z.r * k), Math.max(1, Z.r * k * m * px), 0, TAU); g.fill(); } }
     // Flugplan
     if (hin) { const W = hin.plan.punkte.map(p => ort(p.x, p.z)); strich(g, ROSA, 1.1 * e, ...W); W.forEach((p, i) => { if (!da(p, 40)) return; g.fillStyle = i === hin.nr ? ROSA : '#fff'; g.beginPath(); g.moveTo(p[0], p[1] - 2.6 * e); g.lineTo(p[0] + 2 * e, p[1]); g.lineTo(p[0], p[1] + 2.6 * e); g.lineTo(p[0] - 2 * e, p[1]); g.fill(); }); }
     // Landekurs-Strahl des eingestellten ILS
